@@ -160,8 +160,10 @@ export async function migrateAll(providers: readonly AnyProvider[]): Promise<voi
  */
 export async function retryKeys(providers: readonly AnyProvider[]): Promise<void> {
   if (useKeyStore.getState().unsaved) {
-    // Stored, it is read again (`landVault`), the unreadable file replaced included.
-    if (!await landVault()) return;
+    // Stored, it is read again (`landVault`), the unreadable file replaced included. A step after it that failed (a
+    // reference, plain copies) is tried again with the next change and holds nothing up here.
+    await landVault();
+    if (useKeyStore.getState().unsaved) return;
   } else {
     await retryVault();
   }

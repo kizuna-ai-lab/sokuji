@@ -254,6 +254,48 @@ describe('nothing to move', () => {
     expect(vault.document.keys.map((k) => k.values.apiKey).sort()).toEqual(['sk-new', 'sk-old']);
     expect([...stored.values()]).not.toContain('sk-old');
   });
+
+  it('leaves in use the key in use that the user edits while Try again moves an old one', async () => {
+    vault = memoryBackend({ version: 1, migrated: {}, keys: [key('x', 'sk-in-use')] });
+    stored.set('settings.openai.keyId', 'x');
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let held = false;
+    launch({
+      read: async () => (locked ? { state: 'unreadable' } : vault.read()),
+      write: async (next, before) => { if (!held) { held = true; await gate; } await vault.write(next, before); },
+    });
+    await load('openai');
+    locked = false;
+    const retry = retryKeys(PROVIDERS);
+    await vi.waitFor(() => expect(held).toBe(true));
+    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-edited');
+    open();
+    await retry;
+    await useProviderStore.getState().flush();
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-edited' });
+    expect(useKeyStore.getState().refs.openai).toBe('x');
+  });
+
+  it('moves them when Try again stored the change but a step after it failed', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    let refuse = true;
+    launch({
+      read: async () => (locked ? { state: 'unreadable' } : vault.read()),
+      write: async (next, before) => { if (refuse) throw new Error('denied'); await vault.write(next, before); locked = false; },
+    });
+    await load('openai');
+    let afterOk = false;
+    expect(await changeVault((d) => ({ ...d, keys: [...d.keys, key('g', 'gm', 'gemini')] }), { after: async () => afterOk })).toBe(false);
+    refuse = false;
+    await retryKeys(PROVIDERS);
+    expect(useKeyStore.getState()).toMatchObject({ state: 'ok', unsaved: false });
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
+    afterOk = true;
+  });
 });
 
 describe('every service at launch', () => {

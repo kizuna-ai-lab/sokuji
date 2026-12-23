@@ -220,7 +220,8 @@ export function retryVault(): Promise<void>;                 // after 'unreadabl
 export function loadRef(place: string): Promise<string>;     // storage, else the place's only entry (then stored), else ''
 export function setRef(place: string, id: string): Promise<boolean>;
 export function showRef(place: string, id: string): void;    // shown in use, not stored (an entry that did not land)
-export function refVersion(place: string): number;           // how often the place's reference changed in this launch
+export function refVersion(place: string): number;           // how often the place's key was chosen, entered or edited in this launch
+export function noteKeyChange(place: string): void;          // the user changed the place's key, its entry in use the same or not
 export function entryOf(place: string): KeyEntry | null;     // what the reference names
 export function entriesOf(place: string): readonly KeyEntry[];
 /** Read-modify-write under the lock. `after`: what follows once it is stored; `safe`: nothing is lost when it is not. */
@@ -301,7 +302,7 @@ place not in `migrated`; the desktop, whenever plain values are there (a downgra
    it is; else a new entry (`with` = the stored values of `boundSettings`, those never stored left out).
    Write it with `migrated[place]`.
 3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`, unless the
-   place's reference changed since step 2 began (`refVersion`): the user chose or entered a key meanwhile, and it stays.
+   place's key changed since step 2 began (`refVersion`): the user chose, entered or edited a key meanwhile, and it stays.
 4. `removesOld`: `removeSettings(oldCredentialKeys(p))`.
 
 Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated,
@@ -382,7 +383,7 @@ The tasks above are kept in step with the code. What changed on the way, and why
   serves this launch; there is one path for reading a key.
 - `replaceUnreadable` sets the old file aside also when it decrypted but is of another version: the main process does not
   look inside.
-- `forgetSecrets` in the e2e support deletes `secrets.bin` too, and e2e runs on Linux use `--password-store=basic` unless
+- `forgetSecrets` in the e2e support deletes every `secrets.*` file too (the temporary one, which a later launch would put in place, and those set aside), and e2e runs on Linux use `--password-store=basic` unless
   `SOKUJI_E2E_KEYRING=1`.
 - `electron/secret-vault.js` needed its line in `vite.config.ts`'s entry map (`electron/entry-map.consistency.test.js`).
 - After the review of the whole branch: a changed key also stores the reference and removes the plain copies once it
@@ -397,7 +398,8 @@ The tasks above are kept in step with the code. What changed on the way, and why
   too (`retryKeys` calls `landVault` when `unsaved`); a key the user enters while Try again moves an old one stays in use
   (`refVersion`); a file that may not even be copied is moved aside, and a read finishes a replacement the app stopped in;
   the keychain is named only when the system would not decrypt the file (`cause`); a switch derives the pair again for a
-  provider that landed while it read storage. Left as it is: a file whose bytes are damaged is told apart from one the
+  provider that landed while it read storage. After the third: editing the key in use counts as a choice too
+  (`noteKeyChange`), and Try again moves what waited once the change is stored, even when a step after it failed. Left as it is: a file whose bytes are damaged is told apart from one the
   keychain refused only by asking the system again, which on macOS would show its question once more right after the user
   said no; so it is named as the keychain's.
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it

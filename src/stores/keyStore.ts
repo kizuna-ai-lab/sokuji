@@ -136,13 +136,18 @@ export function entryOf(place: string, state: Pick<KeyStoreState, 'document' | '
   return (id && entriesOf(place, state.document).find((k) => k.id === id)) || null;
 }
 
-/** By place, how often its entry in use changed in this launch: a step that waited tells a choice made meanwhile by it. */
+/**
+ * By place, how often its key was chosen, entered or edited in this launch: a step that waited tells by it that the
+ * user acted meanwhile.
+ */
 const refChanges = new Map<string, number>();
 export const refVersion = (place: string): number => refChanges.get(place) ?? 0;
+/** The user changed the key of a place (`refVersion`), its entry in use the same or not. */
+export const noteKeyChange = (place: string): void => { refChanges.set(place, refVersion(place) + 1); };
 
 /** Shows an entry in use without storing the choice: one that did not reach the vault yet. */
 export const showRef = (place: string, id: string): void => {
-  refChanges.set(place, refVersion(place) + 1);
+  noteKeyChange(place);
   useKeyStore.setState((s) => ({ refs: { ...s.refs, [place]: id } }));
 };
 

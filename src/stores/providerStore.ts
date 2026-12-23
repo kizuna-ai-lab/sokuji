@@ -23,7 +23,7 @@ import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, setRef, useKeyStore, type KeyStoreState } from './keyStore';
+import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, setRef, useKeyStore, type KeyStoreState } from './keyStore';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
 
@@ -493,6 +493,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       put(p, { ...entry, credentials });
       forgetReadiness(p);
       const place = placeOf(p);
+      // Newer than a key that a move under way would put in use, also when it edits the one in use.
+      noteKeyChange(place);
       const id = entryOf(place)?.id ?? crypto.randomUUID();
       const isNew = entryOf(place) === null;
       const label = credentialKey(p, key);
