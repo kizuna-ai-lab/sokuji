@@ -219,7 +219,7 @@ describe('the settings page — its frame', () => {
     render(<SettingsPage onClose={onClose} bodies={bodies} />);
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /^Accounts and keys/ }));
-    expect(screen.getByText(/each service is filled in once/)).toBeInTheDocument();
+    expect(screen.getByText(/each preset uses the key chosen here/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back to the session' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

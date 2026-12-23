@@ -2021,7 +2021,20 @@
       },
       "findModels": "Hitta modeller",
       "configure": "Konfigurera",
-      "manageModels": "Hantera modeller"
+      "manageModels": "Hantera modeller",
+      "keys": {
+        "unused": "Används inte",
+        "replace": "Byt ut",
+        "remove": "Ta bort",
+        "another": "En annan nyckel",
+        "usedBy": "Används av",
+        "replaceNote": "De här förvalen använder sedan den nya nyckeln:",
+        "removeNote": "De här förvalen behöver sedan en nyckel:",
+        "removeSynced": "Den tas också bort från dina andra datorer.",
+        "replaceFor": "Byt ut {{key}}",
+        "removeFor": "Ta bort {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Uppsättning",
@@ -2131,7 +2144,7 @@
       "empty": "Inget visas här just nu: båda sidorna är inställda på ”Inget”."
     },
     "intro": {
-      "accounts": "Konton och nycklar: varje tjänst fylls i en gång. Vad den gör väljer du sedan under ”Session och ljud”.",
+      "accounts": "Nycklar och konton för varje tjänst. Med förval använder varje förval den nyckel som väljs här; vad en tjänst gör väljer du under ”Session och ljud”.",
       "models": "Alla modeller som laddats ner till den här datorn hanteras här: sessionernas, hjälpmodellerna och importerade röster.",
       "audio": "Mikrofon, tal och den andra sidans ljud. Allt utom ”Översättning som den andra sidan hör” och ”Granska innan du talar” kan ändras under en session.",
       "display": "Samma värden som knapparna ovanför samtalet och i textningsfältet: var du än ändrar gäller det direkt. Huvudfönstret och textningsläget har var sina."
@@ -2634,14 +2647,14 @@
     "label": "Förval",
     "none": "Aktuella inställningar (inte i ett förval)",
     "saveAs": "+ Spara som förval…",
-    "hint": "Inställningarna på den här sidan och på ”Ordlista och bakgrund”, sparade som en uppsättning och växlade med ett klick. Ändringar sparas i det aktuella förvalet.",
+    "hint": "Inställningarna på ”Session och ljud” och ”Ordlista och bakgrund”, och nyckeln som varje tjänst använder, sparade som en uppsättning och växlade med ett klick. Ändringar sparas i det aktuella förvalet.",
     "new": "Nytt förval…",
     "rename": "Byt namn på ”{{name}}”…",
     "delete": "Ta bort ”{{name}}”…",
     "name": "Namn",
     "save": "Spara",
     "cancel": "Avbryt",
-    "newHint": "Kopierar de aktuella inställningarna; senare ändringar på dessa två sidor sparas i det nya förvalet.",
+    "newHint": "Kopierar de aktuella inställningarna; senare ändringar sparas i det nya förvalet.",
     "deleteConfirm": "Ta bort ”{{name}}”? De aktuella inställningarna förblir som de är.",
     "deleteAction": "Ta bort",
     "full": "Du kan spara upp till {{count}} förval.",

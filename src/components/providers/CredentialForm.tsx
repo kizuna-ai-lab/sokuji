@@ -15,6 +15,8 @@ interface CredentialFormProps {
   saved: CredentialValues;
   /** What the check found about `saved`. */
   readiness: Readiness;
+  /** Stands for a key that is not saved yet: what it shows is stored even when nothing was typed over it. */
+  fresh?: boolean;
   /** Stores what is shown: on Enter or the button, never while typing. */
   onSave(input: KeyInput): Promise<KeyResult>;
   /** Checks the key in use, after it was stored or when nothing was changed. Absent: no button — a local provider checks itself. */
@@ -27,7 +29,7 @@ interface CredentialFormProps {
  * stores and checks the key. The markup is ProviderSection's multi-field credential groups; a credential choice (F4) is
  * its Palabra group's segmented control above them (`CredentialChoiceControl`), stored with the key it goes with.
  */
-export function CredentialForm({ provider, settings, saved, readiness, onSave, onCheck, disabled }: CredentialFormProps) {
+export function CredentialForm({ provider, settings, saved, readiness, fresh = false, onSave, onCheck, disabled }: CredentialFormProps) {
   const { t } = useTranslation();
   const cautionId = useId();
   /** What was typed and picked over the saved key, not stored yet. */
@@ -41,7 +43,7 @@ export function CredentialForm({ provider, settings, saved, readiness, onSave, o
   const fields = provider.credentials.fields((choice ? { ...(settings as Record<string, unknown>), [choice.setting]: chosen } : settings) as never);
   const valueOf = (key: string) => typed[key] ?? saved[key] ?? '';
   const values = Object.fromEntries(fields.map((f) => [f.key, valueOf(f.key)]));
-  const changed = chosen !== inEffect || fields.some((f) => valueOf(f.key) !== (saved[f.key] ?? ''));
+  const changed = fresh || chosen !== inEffect || fields.some((f) => valueOf(f.key) !== (saved[f.key] ?? ''));
   const caution = provider.credentials.caution?.({ ...saved, ...values }) ?? null;
 
   const checking = readiness.state === 'checking';

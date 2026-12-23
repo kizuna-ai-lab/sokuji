@@ -59,7 +59,7 @@ const ICONS: Record<CategoryId, LucideIcon> = {
 };
 /** The line under a category's title (the mock's): what the category is for. Categories without one show none. */
 const INTROS: Partial<Record<CategoryId, string>> = {
-  accounts: 'Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in "Session and audio".',
+  accounts: 'The keys and accounts of each service. With session presets, each preset uses the key chosen here; what a service does is chosen in "Session and audio".',
   models: 'Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.',
   display: 'The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own.',
 };
@@ -219,7 +219,7 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
             <ChevronLeft size={14} aria-hidden="true" /> {t('settingsPage.backToList', 'Back to the list')}
           </button>
         )}
-        {currentCategory.id === 'lineup' || currentCategory.id === 'words' ? (
+        {currentCategory.id === 'lineup' || currentCategory.id === 'words' || currentCategory.id === 'accounts' ? (
           <div className="settings-page__title-row">
             <h2 ref={heading} tabIndex={-1}>{title(currentCategory)}</h2>
             <PresetTitleControl />

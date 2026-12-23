@@ -2021,7 +2021,20 @@
       },
       "findModels": "Modelle suchen",
       "configure": "Einrichten",
-      "manageModels": "Modelle verwalten"
+      "manageModels": "Modelle verwalten",
+      "keys": {
+        "unused": "Nicht verwendet",
+        "replace": "Ersetzen",
+        "remove": "Entfernen",
+        "another": "Weiterer Schlüssel",
+        "usedBy": "Verwendet von",
+        "replaceNote": "Diese Voreinstellungen verwenden dann den neuen Schlüssel:",
+        "removeNote": "Diese Voreinstellungen brauchen dann einen Schlüssel:",
+        "removeSynced": "Er wird auch von deinen anderen Computern entfernt.",
+        "replaceFor": "{{key}} ersetzen",
+        "removeFor": "{{key}} entfernen",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Aufstellung",
@@ -2131,7 +2144,7 @@
       "empty": "Hier wird gerade nichts angezeigt: Beide Seiten stehen auf „Nichts“."
     },
     "intro": {
-      "accounts": "Konten und Schlüssel: Für jeden Dienst trägt man sie einmal ein. Was er danach übernimmt, wählt man unter „Sitzung und Audio“.",
+      "accounts": "Die Schlüssel und Konten der einzelnen Dienste. Gibt es Voreinstellungen, verwendet jede den hier gewählten Schlüssel; was ein Dienst übernimmt, wählt man unter „Sitzung und Audio“.",
       "models": "Alle auf diesen Computer geladenen Modelle werden hier verwaltet: die der Sitzungen, die Hilfsmodelle und importierte Stimmen.",
       "audio": "Mikrofon, Sprachausgabe und der Ton der Gegenseite. Außer „Übersetzung, die die Gegenseite hört“ und „Vor dem Sprechen prüfen“ lässt sich alles während einer Sitzung ändern.",
       "display": "Dieselben Werte wie die Knöpfe über dem Gespräch und auf der Untertitelleiste: wo man sie ändert, ist gleich, sie gelten sofort. Hauptfenster und Untertitel-Modus haben jeweils eigene."
@@ -2634,14 +2647,14 @@
     "label": "Voreinstellung",
     "none": "Aktuelle Einstellungen (in keiner Voreinstellung)",
     "saveAs": "+ Als Voreinstellung speichern…",
-    "hint": "Die Einstellungen dieser Seite und von „Wortliste und Hintergrund“, als Satz gespeichert und mit einem Klick umgeschaltet. Änderungen werden in der aktuellen Voreinstellung aufgezeichnet.",
+    "hint": "Die Einstellungen von „Sitzung und Audio“ und „Wortliste und Hintergrund“ sowie der Schlüssel jedes Dienstes, als Satz gespeichert und mit einem Klick umgeschaltet. Änderungen werden in der aktuellen Voreinstellung aufgezeichnet.",
     "new": "Neue Voreinstellung…",
     "rename": "„{{name}}“ umbenennen…",
     "delete": "„{{name}}“ löschen…",
     "name": "Name",
     "save": "Speichern",
     "cancel": "Abbrechen",
-    "newHint": "Kopiert die aktuellen Einstellungen; spätere Änderungen auf diesen beiden Seiten werden in der neuen Voreinstellung aufgezeichnet.",
+    "newHint": "Kopiert die aktuellen Einstellungen; spätere Änderungen werden in der neuen Voreinstellung aufgezeichnet.",
     "deleteConfirm": "„{{name}}“ löschen? Die aktuellen Einstellungen bleiben unverändert.",
     "deleteAction": "Löschen",
     "full": "Du kannst bis zu {{count}} Voreinstellungen behalten.",

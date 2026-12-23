@@ -1,0 +1,51 @@
+@use '../Settings/shared/variables' as vars;
+
+// A saved key by its first and last characters: digits and letters of one width, so two keys compare at a glance.
+.key-mask { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: vars.$text-primary; overflow-wrap: anywhere; }
+
+// A preset's name is the user's: cut when long, whole in its tooltip.
+.preset-chip { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+// The mock's box: one line per key, then the field for another.
+.key-list {
+  padding: 6px 14px 4px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: vars.$radius-md;
+  background: vars.$bg-surface;
+
+  &__line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 34px; }
+  &__choice {
+    display: inline-flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer;
+    input { flex: none; margin: 0; accent-color: vars.$color-primary; &:focus-visible { @include vars.focus-ring; } }
+  }
+  &__detail { font-size: 12px; color: vars.$text-secondary; }
+  &__used {
+    display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; margin-inline-start: auto; min-width: 0;
+    &--none { font-size: 12px; color: vars.$text-muted; }
+  }
+  // The key in use by no preset has no chips: its buttons keep to the end all the same.
+  &__actions { display: inline-flex; gap: 12px; }
+  &__choice + &__actions { margin-inline-start: auto; }
+  &__action {
+    padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: vars.$text-secondary; cursor: pointer;
+    &:hover:not(:disabled) { color: vars.$text-primary; text-decoration: underline; text-underline-offset: 2px; }
+    &:focus-visible { @include vars.focus-ring; }
+    &:disabled { opacity: 0.5; cursor: default; }
+    &--remove:hover:not(:disabled) { color: vars.$color-error; }
+  }
+  &__panel { margin: 2px 0 10px; padding: 10px 12px; border: 1px solid vars.$border-subtle; border-radius: vars.$radius-md; background: vars.$bg-control; }
+  &__title { margin: 0 0 6px; font-size: 12px; font-weight: vars.$weight-medium; color: vars.$text-primary; }
+  &__note { margin: 0 0 8px; font-size: 12px; color: vars.$text-secondary; }
+  &__names { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0 0 8px; font-size: 12px; color: vars.$text-secondary; }
+  &__panel .accounts-row__chip { background: vars.$bg-elevated; }
+  &__buttons { display: flex; gap: 8px; }
+  &__button {
+    padding: 5px 12px; font-size: 12px; border: 1px solid vars.$border-subtle; border-radius: vars.$radius-md;
+    background: vars.$bg-elevated; color: vars.$text-primary; cursor: pointer;
+    &:hover:not(:disabled) { background: vars.$bg-hover; }
+    &:focus-visible { @include vars.focus-ring; }
+    &:disabled { opacity: 0.5; cursor: default; }
+    &--danger { color: vars.$color-error; border-color: vars.$color-error; }
+  }
+  &__another { margin-top: 6px; padding-top: 10px; border-top: 1px solid vars.$border-subtle; }
+}

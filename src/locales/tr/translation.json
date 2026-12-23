@@ -2021,7 +2021,20 @@
       },
       "findModels": "Modelleri bul",
       "configure": "Yapılandır",
-      "manageModels": "Modelleri yönet"
+      "manageModels": "Modelleri yönet",
+      "keys": {
+        "unused": "Kullanılmıyor",
+        "replace": "Değiştir",
+        "remove": "Kaldır",
+        "another": "Başka bir anahtar",
+        "usedBy": "Kullanan ön ayarlar",
+        "replaceNote": "Bu ön ayarlar yeni anahtarı kullanacak:",
+        "removeNote": "Bu ön ayarlara bir anahtar gerekecek:",
+        "removeSynced": "Diğer bilgisayarlarınızdan da kaldırılır.",
+        "replaceFor": "{{key}} anahtarını değiştir",
+        "removeFor": "{{key}} anahtarını kaldır",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Düzen",
@@ -2131,7 +2144,7 @@
       "empty": "Şu anda burada hiçbir şey görünmüyor: iki taraf da \"Hiçbiri\" olarak ayarlı."
     },
     "intro": {
-      "accounts": "Hesaplar ve anahtarlar: her hizmet bir kez doldurulur. Ne yapacağı ardından “Oturum ve ses” bölümünde seçilir.",
+      "accounts": "Her hizmetin anahtarları ve hesapları. Ön ayarlarınız varsa her biri burada seçilen anahtarı kullanır; bir hizmetin ne yapacağı “Oturum ve ses” bölümünde seçilir.",
       "models": "Bu bilgisayara indirilen tüm modeller burada yönetilir: oturumların kullandıkları, yardımcı modeller ve içe aktarılan sesler.",
       "audio": "Mikrofon, konuşma ve karşı tarafın sesi. “Karşı tarafın duyduğu çeviri” ve “Konuşmadan önce incele” dışında her şey oturum sırasında değiştirilebilir.",
       "display": "Konuşmanın üstündeki ve altyazı çubuğundaki düğmelerle aynı değerler: nerede değiştirirseniz değiştirin hemen uygulanır. Ana pencere ve altyazı modu ayrı değerler tutar."
@@ -2634,14 +2647,14 @@
     "label": "Ön ayar",
     "none": "Geçerli ayarlar (bir ön ayarda değil)",
     "saveAs": "+ Ön ayar olarak kaydet…",
-    "hint": "Bu sayfanın ve “Kelime listesi ve arka plan” sayfasının ayarları, bir set olarak kaydedilir ve tek tıkla değiştirilir. Değişiklikler geçerli ön ayara kaydedilir.",
+    "hint": "“Oturum ve ses” ile “Kelime listesi ve arka plan” sayfalarının ayarları ve her hizmetin kullandığı anahtar, bir set olarak kaydedilir ve tek tıkla değiştirilir. Değişiklikler geçerli ön ayara kaydedilir.",
     "new": "Yeni ön ayar…",
     "rename": "“{{name}}” adını değiştir…",
     "delete": "“{{name}}” sil…",
     "name": "Ad",
     "save": "Kaydet",
     "cancel": "İptal",
-    "newHint": "Geçerli ayarları kopyalar; bu iki sayfadaki sonraki değişiklikler yeni ön ayara kaydedilir.",
+    "newHint": "Geçerli ayarları kopyalar; sonraki değişiklikler yeni ön ayara kaydedilir.",
     "deleteConfirm": "“{{name}}” silinsin mi? Geçerli ayarlar olduğu gibi kalır.",
     "deleteAction": "Sil",
     "full": "En fazla {{count}} ön ayar saklayabilirsiniz.",

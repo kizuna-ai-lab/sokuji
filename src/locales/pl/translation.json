@@ -2021,7 +2021,20 @@
       },
       "findModels": "Znajdź modele",
       "configure": "Skonfiguruj",
-      "manageModels": "Zarządzaj modelami"
+      "manageModels": "Zarządzaj modelami",
+      "keys": {
+        "unused": "Nieużywany",
+        "replace": "Zastąp",
+        "remove": "Usuń",
+        "another": "Inny klucz",
+        "usedBy": "Używany przez",
+        "replaceNote": "Te presety będą używać nowego klucza:",
+        "removeNote": "Te presety będą wymagać klucza:",
+        "removeSynced": "Zostanie też usunięty z Twoich innych komputerów.",
+        "replaceFor": "Zastąp {{key}}",
+        "removeFor": "Usuń {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Zestaw",
@@ -2131,7 +2144,7 @@
       "empty": "Nic tu teraz nie widać: obie strony mają ustawione „Nic”."
     },
     "intro": {
-      "accounts": "Konta i klucze: każdą usługę wypełnia się raz. Potem jej zadania wybiera się w „Sesja i dźwięk”.",
+      "accounts": "Klucze i konta poszczególnych usług. Jeśli masz presety, każdy używa klucza wybranego tutaj; zadania usługi wybiera się w „Sesja i dźwięk”.",
       "models": "Tutaj zarządzasz wszystkimi modelami pobranymi na ten komputer: sesyjnymi, pomocniczymi i zaimportowanymi głosami.",
       "audio": "Mikrofon, mowa i dźwięk drugiej strony. Wszystko poza „Tłumaczenie, które słyszy druga strona” i „Sprawdź przed mówieniem” można zmienić w trakcie sesji.",
       "display": "Te same wartości co przyciski nad rozmową i na pasku napisów: gdziekolwiek je zmienisz, działają od razu. Okno główne i tryb napisów mają osobne."
@@ -2634,14 +2647,14 @@
     "label": "Preset",
     "none": "Bieżące ustawienia (poza presetem)",
     "saveAs": "+ Zapisz jako preset…",
-    "hint": "Ustawienia tej strony oraz „Listy słów i kontekstu”, zapisane jako zestaw i przełączane jednym kliknięciem. Zmiany są zapisywane w bieżącym presecie.",
+    "hint": "Ustawienia „Sesji i dźwięku” oraz „Listy słów i kontekstu”, a także klucz każdej usługi, zapisane jako zestaw i przełączane jednym kliknięciem. Zmiany są zapisywane w bieżącym presecie.",
     "new": "Nowy preset…",
     "rename": "Zmień nazwę „{{name}}”…",
     "delete": "Usuń „{{name}}”…",
     "name": "Nazwa",
     "save": "Zapisz",
     "cancel": "Anuluj",
-    "newHint": "Kopiuje bieżące ustawienia; późniejsze zmiany na tych dwóch stronach są zapisywane w nowym presecie.",
+    "newHint": "Kopiuje bieżące ustawienia; późniejsze zmiany są zapisywane w nowym presecie.",
     "deleteConfirm": "Usunąć „{{name}}”? Bieżące ustawienia pozostają bez zmian.",
     "deleteAction": "Usuń",
     "full": "Możesz zachować do {{count}} presetów.",

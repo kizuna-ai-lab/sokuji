@@ -57,7 +57,8 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setUseOwnBalance(false); });
 
 describe('accounts and keys during a session: partly locked', () => {
-  it('locks the keys but leaves every row openable and the Kizuna AI sign-in usable; unlocked after, keys unchanged', () => {
+  it('locks the keys but leaves every row openable and the Kizuna AI sign-in usable; unlocked after, keys unchanged', async () => {
+    await saveTestKey(sonioxProvider, { apiKey: 'sk-us' });
     authState.signedIn = false;
     const { rerender } = render(<AccountsCategory locked />);
     for (const toggle of screen.getAllByRole('button', { name: /^(View|Add key|Hide)$/ })) expect(toggle).toBeEnabled();
@@ -91,6 +92,7 @@ describe('the Soniox row after its key is removed', () => {
     expect(state('Soniox')).toHaveTextContent('Key saved');
     fireEvent.click(within(row('Soniox')).getByRole('button', { name: 'View' }));
     fireEvent.click(within(row('Soniox')).getByRole('button', { name: 'Remove the key for United States' }));
+    fireEvent.click(within(within(row('Soniox')).getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(state('Soniox')).toHaveTextContent('Needs a key'));
     expect(state('Soniox')).not.toHaveClass('is-ok');
     expect(row('Soniox').querySelector('.soniox-key__line')).toBeNull();

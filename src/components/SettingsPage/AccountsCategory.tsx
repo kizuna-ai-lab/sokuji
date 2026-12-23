@@ -9,7 +9,6 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { openExternalUrl } from '../../utils/openExternalUrl';
 import { useTranslation } from 'react-i18next';
-import { removeKey, saveKey } from '../../app/apiKeys';
 import { caps, carriedTogether } from '../../lib/lineup/catalog';
 import { RUN_STAGES, type RunStage } from '../../lib/lineup/types';
 import { planFromStores } from '../../lib/plan/fromStores';
@@ -20,8 +19,10 @@ import { providerNameKey } from '../../providers/nameKey';
 import { useNativeRunsHere } from '../../lib/lineup/useStagesToNative';
 import { stageProviderId } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
-import { entryOf } from '../../stores/keyStore';
-import { placeOf } from '../../lib/keys/types';
+import { entryOf, useKeyStore } from '../../stores/keyStore';
+import { entryLabel } from '../../lib/keys/mask';
+import { placeOf, type KeyEntry } from '../../lib/keys/types';
+import { asSonioxRegion, SONIOX_REGION_LABELS } from '../../lib/soniox/regions';
 import { useModelStore, useModelStatuses, useStorageUsedMb } from '../../stores/modelStore';
 import { useAccountStore } from '../../stores/accountStore';
 import { useNavigateToSettings } from '../../stores/settingsStore';
@@ -34,6 +35,7 @@ import { VaultNotice } from './VaultNotice';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
 import { CredentialForm } from '../providers/CredentialForm';
 import { KizunaAIIcon } from '../Icons/ProviderIcons';
+import { KeyList, type KeyForm } from './KeyList';
 import { SonioxKeyForm } from './SonioxKeyForm';
 import { ManagedAccountRow } from '../providers/ManagedAccountRow';
 import { UserAccountInfo } from '../Auth/UserAccountInfo';
@@ -63,6 +65,8 @@ interface Account {
   icon?: ComponentType<{ size?: string | number }>;
 }
 
+const sonioxRegion = (key: KeyEntry) => SONIOX_REGION_LABELS[asSonioxRegion(key.with.region)];
+
 export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps) {
   const { t } = useTranslation();
   const auth = useAuthContext();
@@ -70,6 +74,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   const providers = useMemo(() => presentProviders(), []);
   const entries = useProviderStore((s) => s.entries);
   const readiness = useProviderStore((s) => s.readiness);
+  const keys = useKeyStore();
   const [open, setOpen] = useState<string | null>(null);
   const navigateToSettings = useNavigateToSettings();
   // The balance the title bar shows: a member's wallet the next Start spends, else the account's own.
@@ -212,6 +217,24 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
     );
   };
 
+  /** The fields of a key: the one in use, another, or what comes in place of one. A key that is to go is never shown. */
+  const keyForm = (p: AnyProvider, { kind, entry: replaced, disabled, onSave, onRemove, onCheck }: KeyForm) => {
+    // Soniox's key is kept by region, found by asking every region (B-11).
+    if (p.id === 'soniox') return <SonioxKeyForm provider={p} blank={kind !== 'inUse'} disabled={disabled} onSave={onSave} onRemove={onRemove} onCheck={onCheck} />;
+    const entry = entries[p.id]!;
+    const settings = replaced ? { ...(entry.settings as Record<string, unknown>), ...replaced.with } : entry.settings;
+    // What is not secret (an address, an app id) is likely to stay as it is.
+    const kept = replaced ? Object.fromEntries(p.credentials.fields(settings as never).filter((f) => !f.secret).map((f) => [f.key, replaced.values[f.key] ?? ''])) : {};
+    return (
+      <CredentialForm provider={p} settings={settings} saved={kind === 'inUse' ? entry.credentials : kept} fresh={kind !== 'inUse'}
+        readiness={(kind === 'inUse' && readiness[p.id]) || { state: 'unknown' }} onSave={onSave} onCheck={() => void onCheck()} disabled={disabled} />
+    );
+  };
+  const maskOf = (p: AnyProvider | undefined) => {
+    const inUse = p && entryOf(placeOf(p), keys);
+    return inUse ? entryLabel(p, inUse) : '';
+  };
+
   return (
     <div className="config-section accounts-category" id="provider-section" data-tour="provider-section">
       <VaultNotice />
@@ -233,6 +256,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
                 </span>
                 <span className={`accounts-row__state${ready(a) ? ' is-ok' : ''}`}>
                   {stateOf(a)}
+                  {a.kind === 'key' && maskOf(p) && <bdi className="key-mask">{maskOf(p)}</bdi>}
                   {a.guide && (
                     <a className="accounts-row__guide" href={a.guide} onClick={(e) => { e.preventDefault(); openExternalUrl(a.guide!); }}>
                       <ExternalLink size={12} aria-hidden="true" />
@@ -268,14 +292,9 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
             {isOpen && a.kind === 'kizuna' && (auth.signedIn
               ? <div className="accounts-row__account"><UserAccountInfo idle={run.phase === 'idle'} runPayer={run.phase === 'idle' ? undefined : payer} /></div>
               : <ManagedAccountRow auth={auth} />)}
-            {/* Soniox's key is kept by region, found by asking every region (B-11). */}
-            {isOpen && a.kind === 'key' && p && entry && p.id === 'soniox' && (
-              <SonioxKeyForm provider={p} disabled={locked} onSave={(input) => saveKey(p, input)}
-                onRemove={() => { const inUse = entryOf(placeOf(p)); if (inUse) void removeKey(p, inUse.id); }} onCheck={() => checkKey(p)} />
-            )}
-            {isOpen && a.kind === 'key' && p && entry && p.id !== 'soniox' && (
-              <CredentialForm provider={p} settings={entry.settings} saved={entry.credentials} readiness={readiness[p.id] ?? { state: 'unknown' }}
-                onSave={(input) => saveKey(p, input)} onCheck={() => void checkKey(p)} disabled={locked} />
+            {isOpen && a.kind === 'key' && p && entry && (
+              <KeyList provider={p} name={a.name} disabled={locked} onCheck={() => checkKey(p)} renderForm={(form) => keyForm(p, form)}
+                {...(p.id === 'soniox' ? { detail: sonioxRegion, formRemoves: true } : {})} />
             )}
             {/* A compatible service's models, asked with the address and key as they stand (spec 2026-11-22 §7). */}
             {isOpen && a.kind === 'key' && p && entry && p.id === 'openai_compatible' && (
