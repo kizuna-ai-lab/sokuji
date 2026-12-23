@@ -8,7 +8,7 @@ vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsS
 
 import { setVaultBackend, type VaultBackend } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
-import { landVault, useKeyStore } from '../../stores/keyStore';
+import { changeVault, landVault, useKeyStore } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useLogStore from '../../stores/logStore';
 import { PROVIDERS } from '../../providers/registry';
@@ -209,6 +209,49 @@ describe('nothing to move', () => {
     await retryKeys(PROVIDERS);
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
     expect(vault.document.keys).toHaveLength(1);
+    expect([...stored.values()]).not.toContain('sk-old');
+  });
+
+  it('moves them too when Try again stores a change over a vault that could not be read', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    let refuse = true;
+    launch({
+      read: async () => (locked ? { state: 'unreadable' } : vault.read()),
+      // The unreadable file replaced: what is read next is the new one.
+      write: async (next, before) => { if (refuse) throw new Error('denied'); await vault.write(next, before); locked = false; },
+    });
+    await load('openai');
+    expect(await changeVault((d) => ({ ...d, keys: [...d.keys, key('g', 'gm', 'gemini')] }))).toBe(false);
+    expect(useKeyStore.getState()).toMatchObject({ state: 'unreadable', unsaved: true });
+    refuse = false;
+    await retryKeys(PROVIDERS);
+    expect(useKeyStore.getState()).toMatchObject({ state: 'ok', unsaved: false });
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
+    expect([...stored.values()]).not.toContain('sk-old');
+  });
+
+  it('leaves in use the key the user entered while Try again was moving the old one', async () => {
+    stored.set('settings.openai.apiKey', 'sk-old');
+    let locked = true;
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    let held = false;
+    launch({
+      read: async () => (locked ? { state: 'unreadable' } : vault.read()),
+      write: async (next, before) => { if (!held) { held = true; await gate; } await vault.write(next, before); },
+    });
+    await load('openai');
+    locked = false;
+    const retry = retryKeys(PROVIDERS);
+    await vi.waitFor(() => expect(held).toBe(true));
+    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    open();
+    await retry;
+    await useProviderStore.getState().flush();
+    expect(entry('openai').credentials).toEqual({ apiKey: 'sk-new' });
+    // The old one is stored all the same, and its plain copy gone.
+    expect(vault.document.keys.map((k) => k.values.apiKey).sort()).toEqual(['sk-new', 'sk-old']);
     expect([...stored.values()]).not.toContain('sk-old');
   });
 });

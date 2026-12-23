@@ -136,8 +136,15 @@ export function entryOf(place: string, state: Pick<KeyStoreState, 'document' | '
   return (id && entriesOf(place, state.document).find((k) => k.id === id)) || null;
 }
 
+/** By place, how often its entry in use changed in this launch: a step that waited tells a choice made meanwhile by it. */
+const refChanges = new Map<string, number>();
+export const refVersion = (place: string): number => refChanges.get(place) ?? 0;
+
 /** Shows an entry in use without storing the choice: one that did not reach the vault yet. */
-export const showRef = (place: string, id: string): void => useKeyStore.setState((s) => ({ refs: { ...s.refs, [place]: id } }));
+export const showRef = (place: string, id: string): void => {
+  refChanges.set(place, refVersion(place) + 1);
+  useKeyStore.setState((s) => ({ refs: { ...s.refs, [place]: id } }));
+};
 
 async function takeOnlyEntry(place: string): Promise<string> {
   const entries = useKeyStore.getState().state === 'ok' ? entriesOf(place) : [];

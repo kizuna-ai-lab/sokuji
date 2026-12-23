@@ -3,7 +3,7 @@
 import { useTranslation } from 'react-i18next';
 import { retryKeys } from '../../lib/keys/migrate';
 import { PROVIDERS } from '../../providers/registry';
-import { landVault, useKeyStore } from '../../stores/keyStore';
+import { useKeyStore } from '../../stores/keyStore';
 
 export function VaultNotice() {
   const { t } = useTranslation();
@@ -25,7 +25,7 @@ export function VaultNotice() {
             : t('settingsPage.accounts.vaultUnprotected', 'This computer has no keyring, so the keys saved here are not protected by the system.')}
       </p>
       {(unsaved || unreadable) && (
-        <button type="button" className="accounts-row__toggle" onClick={() => void (unsaved ? landVault() : retryKeys(PROVIDERS))}>
+        <button type="button" className="accounts-row__toggle" onClick={() => void retryKeys(PROVIDERS)}>
           {t('settingsPage.accounts.vaultRetry', 'Try again')}
         </button>
       )}

@@ -117,6 +117,9 @@ describe('loadSessionStores', () => {
     useWordList.setState({ load: words });
     let answer!: () => void;
     const answered = new Promise<void>((resolve) => { answer = resolve; });
+    let second: Promise<unknown> | undefined;
+    // Answered and awaited however the test ends: no load of this launch is left for the next test.
+    onTestFinished(async () => { answer(); await second; });
     const vault = memoryBackend();
     const waiting = { ...vault, read: () => answered.then(() => vault.read()) };
     setVaultBackend(waiting);
@@ -129,7 +132,7 @@ describe('loadSessionStores', () => {
     // Worked out from the provider: the launch before stored its own.
     stored.delete('settings.lineup');
     stored.set('settings.common.provider', 'openai');
-    const second = loadSessionStores();
+    second = loadSessionStores();
     await vi.waitFor(() => expect(words).toHaveBeenCalledTimes(2));
     expect(useProviderStore.getState().entries.openai).toBeUndefined();
     // Answered at last: no load of this launch is left for the next test.
