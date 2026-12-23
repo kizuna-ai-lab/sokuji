@@ -35,7 +35,10 @@
  *      match is coincidence, and
  *   2. enough strong observations must agree on ONE lag bin over the voting
  *      history (`stepDecision`). An acoustic path has a fixed delay;
- *      conversational turn-taking scatters across the search range.
+ *      conversational turn-taking scatters across the search range, and
+ *   3. those observations must come from several separate windows of audio.
+ *      Consecutive ticks share most of their window, so one coincidence votes
+ *      again on every tick until it slides out.
  */
 
 /** One detection tick's raw measurement against a single reference. */
@@ -85,6 +88,10 @@ export interface EchoVerdict {
   lagMs: number;
   /** Votes currently backing the leading lag bin. */
   votes: number;
+  /** Probe level, dBFS: the median over the votes when detected, this tick's otherwise. */
+  probeDb: number;
+  /** Estimated level of the echo inside the probe, dBFS; same choice as `probeDb`. */
+  echoDb: number;
 }
 
 export interface EchoDetectorOptions {
@@ -122,6 +129,10 @@ export interface EchoDetectorOptions {
   historyTicks?: number;
   /** Votes needed, within one lag bin, to declare a detection. */
   minVotes?: number;
+  /** How many separate (non-overlapping) windows those votes must come from. */
+  minWindows?: number;
+  /** Ticks after which two windows no longer overlap: `windowMs` over the tick period. */
+  windowTicks?: number;
   /** Ticks with no qualifying vote before an existing detection is dropped. */
   clearAfterTicks?: number;
   /**
@@ -145,6 +156,13 @@ const DEFAULTS: Omit<Required<EchoDetectorOptions>, 'sampleRate'> = {
   lagToleranceMs: 40,
   historyTicks: 80,
   minVotes: 16,
+  // On 30 h of simulated echo-free conversation (recorded speech, headphones),
+  // votes alone raised 15 false alarms; four separate windows left 4, with none
+  // of its 240 echo scenes lost and a median detection 0-5 s later. Five left 1,
+  // but the slowest scenes then took 38 s longer. The cost is in the sweep's
+  // worst case, a user talking without a break over the echo: 11% to 4%.
+  minWindows: 4,
+  windowTicks: 8, // 2 s at the 250 ms tick
   // 15 s of sustained silence from every reference before an active notice
   // clears. Long enough that the user talking over the echo for a few phrases
   // does not flap the notice, short enough that fixing the problem (putting
@@ -342,6 +360,40 @@ export function peakCorrelation(
   return { rho: bestRho, lagFrames: bestLag, decoyRho, contrast: bestRho - decoyRho, valid: true };
 }
 
+/** Mean power, dBFS, of the envelope frames `pick` accepts; -Infinity when it accepts none. */
+function meanDb(frames: Float32Array, pick: (i: number) => boolean): number {
+  let power = 0;
+  let count = 0;
+  for (let i = 0; i < frames.length; i++) {
+    if (!pick(i)) continue;
+    power += Math.pow(10, frames[i] / 10);
+    count++;
+  }
+  return count === 0 ? -Infinity : 10 * Math.log10(power / count);
+}
+
+/** Reference frames within this of its loudest count as playing. */
+const PLAYING_DB = 15;
+/** Reference frames further than this below its loudest count as a pause. */
+const PAUSE_DB = 30;
+
+/**
+ * How loud the echo is inside the probe, dBFS: the probe's power while the
+ * aligned reference plays, less its power while the reference pauses. With no
+ * pause in the window nothing can be subtracted and this is an upper bound;
+ * near-end speech over the reference raises it the same way.
+ *
+ * `off` is the index in `ref` where the window aligned with the probe begins.
+ */
+function echoLevel(probe: Float32Array, ref: Float32Array, off: number, floorDb: number): number {
+  let peak = -Infinity;
+  for (let i = 0; i < probe.length; i++) peak = Math.max(peak, ref[off + i]);
+  const playing = meanDb(probe, i => ref[off + i] > peak - PLAYING_DB);
+  const paused = meanDb(probe, i => ref[off + i] < peak - PAUSE_DB);
+  const power = Math.pow(10, playing / 10) - Math.pow(10, paused / 10);
+  return power > 0 ? Math.max(floorDb, 10 * Math.log10(power)) : floorDb;
+}
+
 /** What one tick observed, before any temporal smoothing. */
 export interface Observation {
   /** Reference with the strongest evidence, or null when nothing was measurable. */
@@ -349,6 +401,10 @@ export interface Observation {
   rho: number;
   contrast: number;
   lagFrames: number;
+  /** Mean probe level over the window, dBFS. Reported, never part of the decision. */
+  probeDb?: number;
+  /** Estimated echo level inside the probe, dBFS. Reported, never part of the decision. */
+  echoDb?: number;
 }
 
 export interface DecisionParams {
@@ -360,6 +416,10 @@ export interface DecisionParams {
   historyTicks: number;
   /** Votes needed, within one lag bin, to declare a detection. */
   minVotes: number;
+  /** Separate windows those votes must come from. */
+  minWindows: number;
+  /** Ticks after which two windows no longer overlap. */
+  windowTicks: number;
   /** Width of a lag agreement bin, in frames. */
   lagBinFrames: number;
   /** Ticks with no qualifying vote before an existing detection is dropped. */
@@ -375,10 +435,30 @@ export interface DecisionState {
   cause: string | null;
   lagFrames: number;
   votes: number;
+  /** Median levels over the votes behind the detection, dBFS. */
+  probeDb: number;
+  echoDb: number;
 }
 
 export function initialDecisionState(): DecisionState {
-  return { history: [], idleTicks: 0, detected: false, cause: null, lagFrames: 0, votes: 0 };
+  return {
+    history: [], idleTicks: 0, detected: false, cause: null, lagFrames: 0, votes: 0,
+    probeDb: -Infinity, echoDb: -Infinity,
+  };
+}
+
+/** The observations agreeing on one (reference, lag bin). */
+interface Tally {
+  cause: string;
+  votes: Observation[];
+  /** Separate windows the votes come from, and the tick the latest one began at. */
+  windows: number;
+  windowStart: number;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
 }
 
 /**
@@ -399,6 +479,13 @@ export function initialDecisionState(): DecisionState {
  * has one fixed delay, so its evidence piles up in a single lag bin, whereas two
  * people happening to talk over each other produce strong peaks at lags that
  * scatter across the search range.
+ *
+ * ## Why the votes must also come from separate windows
+ *
+ * Consecutive ticks share most of their window, so a single coincidental match
+ * votes at the same lag on every tick until it slides out of the window. Two
+ * of those reach `minVotes`. An echo path is there the whole time, so its votes
+ * come from every stretch of audio in which the reference plays.
  */
 export function stepDecision(
   state: DecisionState,
@@ -414,19 +501,31 @@ export function stepDecision(
   // across a bin boundary (e.g. 9/10/11 frames with a 4-frame bin) split their
   // votes and accumulate at half speed even though they agree within tolerance.
   // Overlapping bins make agreement within one bin width always accumulate.
-  const tally = new Map<string, { votes: number; lagSum: number }>();
-  let best: { key: string; votes: number; lagSum: number } | null = null;
-
-  for (const o of history) {
-    if (o.winner === null || o.rho < p.rhoThreshold || o.contrast < p.contrastThreshold) continue;
+  const tally = new Map<string, Tally>();
+  history.forEach((o, tick) => {
+    if (o.winner === null || o.rho < p.rhoThreshold || o.contrast < p.contrastThreshold) return;
     const base = Math.floor(o.lagFrames / p.lagBinFrames);
     for (const bin of [base, base + 1]) {
       const key = `${o.winner}#${bin}`;
-      const entry = tally.get(key) ?? { votes: 0, lagSum: 0 };
-      entry.votes++;
-      entry.lagSum += o.lagFrames;
+      const entry = tally.get(key) ?? { cause: o.winner, votes: [], windows: 0, windowStart: -Infinity };
+      entry.votes.push(o);
+      if (tick - entry.windowStart >= p.windowTicks) {
+        entry.windows++;
+        entry.windowStart = tick;
+      }
       tally.set(key, entry);
-      if (best === null || entry.votes > best.votes) best = { key, ...entry };
+    }
+  });
+
+  // A bin with enough evidence outranks one that merely has more votes.
+  const qualifies = (t: Tally) => t.votes.length >= p.minVotes && t.windows >= p.minWindows;
+  let best: Tally | null = null;
+  for (const entry of tally.values()) {
+    if (
+      best === null ||
+      (qualifies(entry) === qualifies(best) ? entry.votes.length > best.votes.length : qualifies(entry))
+    ) {
+      best = entry;
     }
   }
 
@@ -445,7 +544,7 @@ export function stepDecision(
   const qualifiedThisTick =
     obs.winner !== null && obs.rho >= p.rhoThreshold && obs.contrast >= p.contrastThreshold;
   next.idleTicks = qualifiedThisTick ? 0 : state.idleTicks + 1;
-  next.votes = best.votes;
+  next.votes = best.votes.length;
 
   // Idle clearing outranks the tally: votes linger in the history ring for
   // `historyTicks` after the echo stops, so without this ordering a detection
@@ -453,10 +552,12 @@ export function stepDecision(
   if (next.idleTicks >= p.clearAfterTicks) {
     next.detected = false;
     next.cause = null;
-  } else if (best.votes >= p.minVotes) {
+  } else if (qualifies(best)) {
     next.detected = true;
-    next.cause = best.key.slice(0, best.key.lastIndexOf('#'));
-    next.lagFrames = Math.round(best.lagSum / best.votes);
+    next.cause = best.cause;
+    next.lagFrames = Math.round(best.votes.reduce((sum, o) => sum + o.lagFrames, 0) / best.votes.length);
+    next.probeDb = median(best.votes.map(o => o.probeDb ?? -Infinity));
+    next.echoDb = median(best.votes.map(o => o.echoDb ?? -Infinity));
   }
 
   return next;
@@ -520,6 +621,8 @@ export class EchoDetector {
       contrastThreshold: this.opts.contrastThreshold,
       historyTicks: this.opts.historyTicks,
       minVotes: this.opts.minVotes,
+      minWindows: this.opts.minWindows,
+      windowTicks: this.opts.windowTicks,
       lagBinFrames: Math.max(1, Math.round(this.opts.lagToleranceMs / frameMs)),
       clearAfterTicks: this.opts.clearAfterTicks,
     };
@@ -582,7 +685,7 @@ export class EchoDetector {
     const none: Observation = { winner: null, rho: 0, contrast: 0, lagFrames: 0 };
     if (!this.mic.copyLast(this.windowFrames, this.micWindow)) return none;
 
-    let winner: string | null = null;
+    let winner: Reference | null = null;
     let bestRho = 0;
     let bestContrast = -Infinity;
     let bestLag = 0;
@@ -607,12 +710,19 @@ export class EchoDetector {
         bestRho = result.rho;
         bestContrast = result.contrast;
         bestLag = result.lagFrames;
-        winner = ref.id;
+        winner = ref;
       }
     }
 
     if (winner === null) return none;
-    return { winner, rho: bestRho, contrast: bestContrast, lagFrames: bestLag };
+    return {
+      winner: winner.id,
+      rho: bestRho,
+      contrast: bestContrast,
+      lagFrames: bestLag,
+      probeDb: meanDb(this.micWindow, () => true),
+      echoDb: echoLevel(this.micWindow, winner.window, winner.maxDecoyFrames - bestLag, this.opts.floorDb),
+    };
   }
 
   tick(): EchoVerdict {
@@ -625,6 +735,8 @@ export class EchoDetector {
       contrast: obs.contrast,
       lagMs: (this.state.detected ? this.state.lagFrames : obs.lagFrames) * this.opts.frameMs,
       votes: this.state.votes,
+      probeDb: this.state.detected ? this.state.probeDb : obs.probeDb ?? this.opts.floorDb,
+      echoDb: this.state.detected ? this.state.echoDb : obs.echoDb ?? this.opts.floorDb,
     };
   }
 

@@ -394,8 +394,13 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const { notice: echo, dismiss: dismissEcho } = useEchoNotice(
     useMemo(() => (audio ? echoSource(audio.capture.echo) : null), [audio]),
     (state) => {
-      reportWarning('MainPanel', `Echo detected: ${state.cause} (lag ${Math.round(state.lagMs)}ms, rho ${state.rho.toFixed(2)})`, { dedupeKey: 'echo' });
-      trackEvent('echo_detected', { cause: state.cause, lag_ms: Math.round(state.lagMs) });
+      reportWarning('MainPanel', `Echo detected: ${state.cause} (lag ${Math.round(state.lagMs)}ms, rho ${state.rho.toFixed(2)}, level ${Math.round(state.probeDb)} dBFS, echo ${Math.round(state.echoDb)} dBFS)`, { dedupeKey: 'echo' });
+      trackEvent('echo_detected', {
+        cause: state.cause,
+        lag_ms: Math.round(state.lagMs),
+        probe_db: Math.round(state.probeDb),
+        echo_db: Math.round(state.echoDb),
+      });
     },
   );
   const setEntryHint = useSetSubtitleEntryHint();

@@ -137,6 +137,10 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   'echo_detected': {
     cause: 'tts-echo' | 'meeting-echo' | 'far-end-echo' | 'self-capture' | 'routing-loop';
     lag_ms: number;
+    /** Level of the stream the echo was found in, dBFS. */
+    probe_db: number;
+    /** Estimated level of the echo inside it, dBFS. */
+    echo_db: number;
   };
   
   // Settings & Configuration

@@ -81,6 +81,8 @@ function params(rho: number, minVotes: number, contrast: number, historyTicks: n
     contrastThreshold: contrast,
     historyTicks,
     minVotes,
+    minWindows: 4,
+    windowTicks: 8, // WINDOWS[0] over TICK_MS
     lagBinFrames: 4, // 40 ms
     // Long enough that a detection survives the user talking through it.
     clearAfterTicks: 120,
