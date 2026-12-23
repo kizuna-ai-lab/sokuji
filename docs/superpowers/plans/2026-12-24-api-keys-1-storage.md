@@ -1,0 +1,347 @@
+# API keys, part 1: storage. Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** API keys move out of the plain settings into a key vault (encrypted by the system on the desktop, closed to
+content scripts in the extension), are migrated without the user doing anything, and the app works as before with one
+key per service.
+
+**Architecture:** One vault document of key entries, with a backend per platform, held in memory by a `keyStore`. A
+setting per place, `settings.<place>.keyId`, names the entry in use. `providerStore` fills `ProviderEntry.credentials`
+from the entry the reference names, so every reader of credentials is unchanged.
+
+**Tech Stack:** Electron 44 `safeStorage` (async API), `chrome.storage`, zustand, TypeScript, Vitest, i18next (30 catalogs).
+
+**Spec:** `docs/superpowers/specs/2026-12-24-api-keys-per-preset-design.md` (§3, §4, §6, §7). Part 2 is
+`2026-12-24-api-keys-2-presets.md`.
+
+## Global Constraints
+
+- `place` = `p.credentials.storedAt?.key ?? p.settings.key`. Reference key: `settings.<place>.keyId`, a string, `''` for none.
+- Vault document: `{ version: 1, migrated: Record<place, id>, keys: KeyEntry[] }`; entry: `{ id, place, values, with }`.
+- Another version, a damaged document or an unreadable file is never written over.
+- Desktop: `secrets.bin` in `userData`, mode 0600, temporary file then rename; **async** safeStorage only; channels
+  `secrets-read` and `secrets-write`, main window's own page only.
+- Extension: `chrome.storage.sync`, one item `secrets.key.<id>` per entry; `migrated` in `chrome.storage.local`; keys go on
+  syncing with the Google account; both areas `TRUSTED_CONTEXTS`; Chrome 116 is the oldest supported.
+- A reference that names no entry reads as no key. Never fall to another entry.
+- No key, and no part of one, in a log line, report, telemetry property, history record or preset.
+- `ProviderEntry.credentials` keeps its shape. New UI text goes in all 30 catalogs.
+- Web Lock names: `sokuji.secretVault` (vault). Never hold it together with `sokuji.sessionPresets`.
+
+## Review Focus
+
+- A launch cut short, or a failed write, at any step of the migration: the key still works and nothing is duplicated (Task 5).
+- The keychain is locked or refused at launch: keys read as missing with a reason and Try again; the file is untouched (Tasks 2, 6).
+- A second computer migrates after the first already replaced the key: the newer key stays (Task 5).
+- A key that parses as JSON (`123456`, `true`): comes back as the same text (Task 5).
+- Typing or pasting quickly, then quitting at once: the last value is the stored one (Task 4).
+
+---
+
+### Task 1: Vault document and backends' contract
+
+**Files:**
+- Create: `src/lib/keys/types.ts`, `src/services/vault/backend.ts`, `src/services/vault/plainBackend.ts`
+- Modify: `src/lib/provider/types.ts` (credentials), `src/providers/soniox/settings.ts`, `src/providers/volcengine_ast2/settings.ts`, `src/providers/palabraai/settings.ts`, `src/setupTests.ts`
+- Test: `src/lib/keys/types.test.ts`, `src/services/vault/plainBackend.test.ts`
+
+**Interfaces — Produces:**
+
+```ts
+// src/lib/keys/types.ts
+export interface KeyEntry { id: string; place: string; values: Record<string, string>; with: Record<string, unknown> }
+export interface VaultDocument { version: 1; migrated: Record<string, string>; keys: KeyEntry[] }
+export const EMPTY_VAULT: VaultDocument;
+export function placeOf(p: Pick<AnyProvider, 'settings' | 'credentials'>): string;
+export function keyRef(place: string): string;                       // `settings.${place}.keyId`
+export function parseVault(raw: unknown): VaultDocument | null;      // null: another version or damaged
+export function sameValues(a: KeyEntry['values'], b: KeyEntry['values']): boolean; // trimmed; an absent field equals ''
+// src/services/vault/backend.ts
+export type VaultProtection = 'os' | 'none' | 'account' | 'plain';   // 'account': the extension
+export type VaultRead = { state: 'ok'; document: VaultDocument; protection: VaultProtection } | { state: 'unreadable' };
+export interface VaultBackend {
+  read(): Promise<VaultRead>;                                        // an empty vault reads as ok with EMPTY_VAULT
+  write(next: VaultDocument, before: VaultDocument, options?: { replaceUnreadable?: boolean }): Promise<void>; // rejects on failure
+  onChange?(listener: () => void): void;
+  /** The old plain values go as soon as they are migrated (desktop); else they stay for this version. */
+  readonly removesOld: boolean;
+  /** Makes migrated entries' ids: the extension's are `migrated-<place>`. */
+  migratedId(place: string): string;
+}
+export function vaultBackend(): VaultBackend;                        // picked once by environment
+export function setVaultBackend(b: VaultBackend | null): void;       // tests
+```
+
+`Provider['credentials']` gains `boundSettings?: readonly string[]`: settings that only work with their key. `soniox` →
+`['region']`, `volcengine_ast2` and `palabraai` → `['authMode']`.
+
+`plainBackend` keeps the document in `localStorage` under `sokuji.secretVault` (a page that is neither Electron nor the
+extension: development). `setupTests.ts` installs a fresh in-memory backend before each test.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+it('puts OpenAI and Gemini services at one place each', () => {
+  expect(placeOf(byId('openai_live'))).toBe('openai');
+  expect(placeOf(byId('gemini_text'))).toBe('gemini');
+  expect(placeOf(byId('soniox'))).toBe('soniox');
+});
+it('refuses another version and damaged entries', () => {
+  expect(parseVault({ version: 2, migrated: {}, keys: [] })).toBeNull();
+  expect(parseVault({ version: 1, migrated: {}, keys: [{ id: 'a' }] })).toBeNull();
+});
+it('compares values by trimmed text', () => {
+  expect(sameValues({ apiKey: ' k ' }, { apiKey: 'k', baseUrl: '' })).toBe(true);
+});
+it('names only real settings in boundSettings', () => { /* each is in p.settings.defaults, for every provider */ });
+// plainBackend: read of nothing is ok/EMPTY_VAULT; write then read returns the document; damaged JSON reads 'unreadable'.
+```
+
+- [ ] **Step 2:** `npx vitest run src/lib/keys src/services/vault` → FAIL (modules missing)
+- [ ] **Step 3:** Implement the two modules and the backend, add `boundSettings` to the three providers.
+- [ ] **Step 4:** Same command → PASS
+- [ ] **Step 5:** Commit `feat(keys): key vault document and backend contract`
+
+### Task 2: Desktop vault
+
+**Files:**
+- Create: `electron/secret-vault.js`, `electron/secret-vault.test.js`, `src/services/vault/desktopBackend.ts`, `src/services/vault/desktopBackend.test.ts`
+- Modify: `electron/ipc-channels.js`, `electron/main.js` (beside `setupTextModelHandlers`)
+
+**Interfaces — Produces:**
+
+```js
+// electron/secret-vault.js
+setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platform = process.platform, fs })
+// 'secrets-read'  → { ok: true, state: 'empty'|'ok'|'unreadable', text?: string, protection: 'os'|'none' } | { ok: false, error }
+// 'secrets-write' { text: string, replaceUnreadable?: boolean } → { ok: true } | { ok: false, error }
+```
+
+Reads and writes run one at a time in the main process. `protection` is `none` only when `platform === 'linux'` and
+`getSelectedStorageBackend()` is `basic_text`. A write is refused while the last read found the file unreadable, unless
+`replaceUnreadable`: then the file is renamed to `secrets.unreadable.bin` first. The document is not parsed here and no
+message repeats its text; `write` refuses text over 1 MB. The renderer backend parses it with `parseVault`; null is
+`unreadable`. `migratedId` is `crypto.randomUUID()`; `removesOld` is true.
+
+- [ ] **Step 1: Write the failing tests** (fake `safeStorage` that reverses bytes, a real temporary directory)
+
+```js
+test('a round trip leaves no plain text and mode 0600', async () => {
+  await invoke('secrets-write', { text: '{"k":"sk-secret"}' });
+  expect(readFileSync(file).includes('sk-secret')).toBe(false);
+  expect(statSync(file).mode & 0o777).toBe(0o600);
+  expect(await invoke('secrets-read')).toEqual({ ok: true, state: 'ok', text: '{"k":"sk-secret"}', protection: 'os' });
+});
+test('no file reads empty');                                       // state 'empty'
+test('a file that does not decrypt is unreadable and stays');       // bytes unchanged; a plain write → { ok: false }
+test('replaceUnreadable keeps the old file aside');                 // secrets.unreadable.bin has the old bytes
+test('decryption that works again after a refusal reads ok');       // Try again
+test('shouldReEncrypt writes the document again');
+test('a write that fails half way leaves the old file');            // rename rejects → old document still reads
+test('basic_text on Linux reports none; elsewhere os');
+test('another window is refused on both channels');
+```
+
+- [ ] **Step 2:** `npx vitest run electron/secret-vault.test.js electron/ipc-channels.test.js src/services/vault/desktopBackend.test.ts` → FAIL
+- [ ] **Step 3:** Implement; add both channels to `INVOKE_CHANNELS`; register in `main.js` with `dir: app.getPath('userData')`.
+- [ ] **Step 4:** Same command → PASS
+- [ ] **Step 5:** Commit `feat(desktop): keep API keys encrypted by the system`
+
+### Task 3: Extension vault
+
+**Files:**
+- Create: `src/services/vault/extensionBackend.ts`, `src/services/vault/extensionBackend.test.ts`
+- Modify: `extension/background/background.js` (top level, beside the imports), `src/services/SettingsService.ts` (`chromeArea`)
+
+**Interfaces — Produces:** `extensionBackend(): VaultBackend`; `SettingsService` keeps every key matching
+`/^settings\.\w+\.keyId$/` in `chrome.storage.local`.
+
+`write` sets only entries that differ from `before` and removes only those gone from it, so a change made on another
+computer meanwhile is not undone. `migrated` is `secrets.migrated` in `local`. A single damaged item reads as
+`unreadable` for that item only: it is skipped, never written or removed. `onChange` fires for `secrets.key.*` in the
+`sync` area. `lockAreas()` calls `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on both areas where the method
+exists; its failure is a warning, not a refusal to store. `protection` is `account`, `removesOld` false,
+`migratedId(place)` is `migrated-${place}`.
+
+- [ ] **Step 1: Write the failing tests** (the `chrome.storage` fake of `SettingsService.test.ts`)
+
+```ts
+it('stores one sync item per entry and migrated in local');
+it('writes only what changed', async () => {
+  await b.write(doc([k1, k2changed]), doc([k1, k2]));
+  expect(sync.set).toHaveBeenCalledTimes(1);
+  expect(Object.keys(sync.set.mock.calls[0][0])).toEqual(['secrets.key.k2']);
+});
+it('removes an entry that went');                        // sync.remove(['secrets.key.k2'])
+it('skips a damaged item and leaves it stored');
+it('rejects with the storage error');                    // chrome.runtime.lastError → rejects
+it('restricts both areas before the first write');       // call order
+it('works where setAccessLevel is missing');
+it('keeps keyId on this computer');                      // SettingsService → local, not sync
+```
+
+- [ ] **Step 2:** `npx vitest run src/services` → FAIL
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Same command → PASS
+- [ ] **Step 5:** Commit `feat(extension): keep API keys away from content scripts`
+
+### Task 4: The key store, and credentials read from it
+
+**Files:**
+- Create: `src/stores/keyStore.ts`, `src/stores/keyStore.test.ts`
+- Modify: `src/stores/providerStore.ts` (`readProvider`, `load`, `setCredential`, `write`/`unsaved`, `flush`), `src/lib/presets/classified.test.ts`, tests that assert a credential's old storage key
+- Test: `src/stores/providerStore.test.ts`
+
+**Interfaces**
+- Consumes: Task 1's types and `vaultBackend()`.
+- Produces:
+
+```ts
+export interface KeyStoreState {
+  state: 'loading' | 'ok' | 'unreadable';
+  protection: VaultProtection | null;
+  document: VaultDocument;
+  /** place -> id in use; absent until read, '' for none. */
+  refs: Readonly<Record<string, string>>;
+}
+export const useKeyStore: UseBoundStore<StoreApi<KeyStoreState>>;
+export function loadVault(): Promise<void>;                  // once; later calls wait for the first
+export function retryVault(): Promise<void>;                 // after 'unreadable'
+export function loadRef(place: string): Promise<string>;     // storage, else the place's only entry (then stored), else ''
+export function setRef(place: string, id: string): Promise<boolean>;
+export function entryOf(place: string): KeyEntry | null;     // what the reference names
+export function entriesOf(place: string): readonly KeyEntry[];
+export function changeVault(change: (d: VaultDocument) => VaultDocument): Promise<boolean>; // read-modify-write under the lock
+```
+
+`changeVault` shows the change in memory at once and queues the write; writes land in order. In `unreadable` it passes
+`replaceUnreadable` (only a user's entry reaches it then: Task 5 does not migrate in that state). A failed write is one
+report without values, answers false, and stays in memory for this launch.
+
+`providerStore`:
+- `readProvider` awaits `loadVault()` and `loadRef(place)`, and fills each `credentials.keys` field from `entryOf`, `''` where absent.
+- `setCredential(p, key, value)` keeps its signature. It changes the entry in use in place, or makes one
+  (`crypto.randomUUID()`, `with` = the current values of `boundSettings`) and sets the reference. When every value is
+  empty the entry is removed and the reference is `''`.
+- `unsaved` holds a retry per key (`() => Promise<boolean>`), so `flush` waits for vault writes and answers for them.
+- One subscription to `useKeyStore`: when a loaded provider's resolved values changed, its `credentials` are put and its
+  readiness forgotten. This replaces the sync between providers of one place, and applies another computer's change. A
+  backend change heard while `currentRunPhase() !== 'idle'` is read when the run ends.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+it('takes the only entry when no reference was ever set, and stores it');
+it('leaves the choice open with several entries and no reference');           // credentials ''
+it('reads a reference to a missing entry as no key, though another exists');  // credentials ''
+it('keeps an empty reference empty');                                         // '' stored, one entry → ''
+it('shows a key set through one OpenAI service in the others at once');
+it('lands the last of several quick edits', async () => {
+  for (const v of ['a', 'ab', 'abc']) store.setCredential(openai, 'apiKey', v);
+  expect(await store.flush(openai, ['apiKey'])).toBe(true);
+  expect((await backend.read()).document.keys).toEqual([expect.objectContaining({ values: { apiKey: 'abc' } })]);
+});
+it('removes the entry when its last value is cleared');
+it('flush answers false when the vault did not take the key, and writes it again');
+it('reports a failed write without the key');                                 // no log entry contains the value
+it('applies another computer\'s change only once the session ended');
+```
+
+- [ ] **Step 2:** `npx vitest run src/stores/keyStore.test.ts src/stores/providerStore.test.ts` → FAIL
+- [ ] **Step 3:** Implement. In `classified.test.ts`, assert `isPresetKey(keyRef(place))` is false for every place (part 2 turns it).
+- [ ] **Step 4:** Same command, then `npx vitest run src/stores src/app src/components src/providers` → PASS
+- [ ] **Step 5:** Commit `feat(keys): read credentials from the key vault`
+
+### Task 5: Migration
+
+**Files:**
+- Create: `src/lib/keys/migrate.ts`, `src/lib/keys/migrate.test.ts`
+- Modify: `src/services/SettingsService.ts` and `interfaces/ISettingsService.ts` (`removeSettings`), `src/stores/providerStore.ts` (`readProvider`), `src/app/loadStores.ts` (`loadSessionStores`), `e2e/README.md`
+
+**Interfaces**
+- Consumes: Task 4.
+- Produces:
+
+```ts
+// ISettingsService
+removeSettings(keys: readonly string[]): Promise<SettingsOperationResult>;   // both areas in the extension
+// migrate.ts
+/** Moves one place's plain keys into the vault, once per launch; answers the values to use this launch when it could not. */
+export function migratePlace(p: AnyProvider): Promise<Readonly<Record<string, string>> | null>;
+export function migrateAll(providers: readonly AnyProvider[]): Promise<void>;
+export function oldCredentialKeys(p: AnyProvider): string[];                 // the place's keys, then the fallbacks'
+```
+
+`readProvider` awaits `migratePlace(p)` before it resolves, so no load order matters. `loadSessionStores` also calls
+`migrateAll(PROVIDERS)`, so a service nobody opens leaves plain storage too. The extension runs steps 1–4 only for a
+place not in `migrated`; the desktop, whenever plain values are there (a downgrade can write new ones):
+
+1. Read the old values, strict, with today's `storedAt.fallbacks` rule and text conversion (move that code here).
+   All empty: record `migrated[place] = ''`, touch no reference, stop.
+2. An entry of the place with the same values is used; else, in the extension, an existing `migrated-<place>` is used as
+   it is; else a new entry (`with` = the stored values of `boundSettings`, those never stored left out).
+   Write it with `migrated[place]`.
+3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`.
+4. `removesOld`: `removeSettings(oldCredentialKeys(p))`.
+
+Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated.
+In the extension, removing an entry (Task 4) also removes `oldCredentialKeys`.
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+it.each(['read', 'vault write', 'read back', 'reference', 'removal'])('cut short at %s, the next launch finishes with one entry', …);
+//   after each cut: this launch's credentials are the old key; after the next: 1 entry, reference set, plain values gone
+it('keeps "123456" and "true" as text');
+it('takes a fallback place\'s key when the shared one was never stored, not when it was cleared');
+it('never touches a reference when there was nothing to move');
+it('extension: keeps plain values, and a second computer reuses migrated-openai');
+it('extension: does not undo a key replaced on another computer');     // entry values stay the newer ones
+it('extension: removing the key removes the old copies');
+it('desktop: a key entered in an older version becomes the one in use');
+it('moves Soniox keys of several regions into one entry, with its region');
+it('migrates nothing while the vault is unreadable');
+```
+
+- [ ] **Step 2:** `npx vitest run src/lib/keys src/app/loadStores.test.ts` → FAIL
+- [ ] **Step 3:** Implement. The e2e seeds (`settings.openai.apiKey`) stay: they now exercise the migration; say so in `e2e/README.md`.
+- [ ] **Step 4:** Same command, then the whole suite in four shards at once: `npx vitest run --shard=N/4` → PASS
+- [ ] **Step 5:** Commit `feat(keys): move stored keys into the vault`
+
+### Task 6: What the user is told
+
+**Files:**
+- Create: `src/components/SettingsPage/VaultNotice.tsx`, `src/components/SettingsPage/VaultNotice.test.tsx`
+- Modify: `src/components/SettingsPage/AccountsCategory.tsx` (above the rows), `src/components/SetupWizard/steps/StepCredentials.tsx`, `src/locales/*/translation.json` (30), `docs/privacy-policy.html`
+
+**Interfaces — Consumes:** `useKeyStore`, `retryVault`.
+
+Copy (en):
+- `settingsPage.accounts.vaultUnreadable`: "Your saved keys could not be read: the system's keychain is locked or refused. They are still there."
+- `settingsPage.accounts.vaultRetry`: "Try again"
+- `settingsPage.accounts.vaultUnprotected`: "This computer has no keyring, so the keys saved here are not protected by the system."
+- `setup.credentials.ownKeyDescExtension`: "This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use."
+
+The two sentences of `privacy-policy.html` (lines 114 and 193) say what is true per platform: system encryption on the
+desktop; browser storage, synced with the user's Google account when Chrome sync is on, in the extension. The website's
+`/privacy` page is in kizuna-ai-lab/sokuji-backend: draft its change and ask the owner before a pull request there.
+
+- [ ] **Step 1: Write the failing tests:** unreadable shows the sentence, and Try again calls `retryVault` and the notice goes when it reads; `none` shows the keyring line; `os`, `account` and `plain` show nothing; the wizard shows the extension's sentence only when `isExtension()`; every catalog has the four keys.
+- [ ] **Step 2:** `npx vitest run src/components/SettingsPage src/components/SetupWizard src/locales` → FAIL
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Same command → PASS
+- [ ] **Step 5:** Commit `feat(keys): say when keys cannot be read or protected`
+
+### Task 7: Checks in the real app
+
+**Files:** Create `e2e/specs/key-vault.spec.ts`.
+
+- [ ] **Step 1:** e2e: seed `settings.openai.apiKey`, launch, expect the notes request to carry it, `localStorage` without
+  it and `secrets.bin` without its text; relaunch, same key. Run once more with `--password-store=basic`: the keyring line shows.
+- [ ] **Step 2:** `npm run e2e:build`, then `npm run e2e -- key-vault notes-openai text-model-line-up` → PASS
+- [ ] **Step 3:** Built extension in Chrome (scratch script): keys migrate, a content script's `chrome.storage.sync.get` is
+  refused, the subtitle overlay still shows captions, two side panels show the same key.
+- [ ] **Step 4:** macOS (Sophie) and Windows, from a build of the branch: update from v0.59.1 with saved keys; whether macOS
+  asks for the keychain, and what Deny then Try again does. Report what was and was not tested.
+- [ ] **Step 5:** `npx tsc --noEmit`, all four test shards, commit `test(e2e): key vault`
