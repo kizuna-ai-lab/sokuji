@@ -38,7 +38,7 @@ import { appSpeed, appMicMuted, appParticipantSpeech, appReplayAudio, ensureRead
 import type { LegName } from '../lib/conversation/types';
 import { createLiveTally, type LiveTally } from '../lib/notes/live/tally';
 import { setAppTrack } from './appTrack';
-import type { AnalyticsPort, ControlMethod, FramePort } from '../lib/session/ports';
+import type { AnalyticsPort, ControlMethod, FramePort, PlaybackPort } from '../lib/session/ports';
 import { createRunner, type Runner } from '../lib/session/runner';
 import type { OpenSource } from '../lib/session/source';
 import { appSubtitleSession } from '../lib/subtitle/appSession';
@@ -180,6 +180,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   const voiceIdleListeners = new Set<(voice: LegName) => void>();
   /** The runs' clip-report listeners, forwarded the same way. */
   const clipReportListeners = new Set<(r: ClipReport) => void>();
+  /** The runs' clip-end listeners, forwarded the same way. */
+  const clipEndListeners = new Set<Parameters<NonNullable<PlaybackPort['onClipEnd']>>[0]>();
   /** The runs' stretch-off listeners, forwarded the same way. */
   const stretchOffListeners = new Set<(voice: LegName) => void>();
   /** One live `attach()` at a time. */
@@ -215,6 +217,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     speechReview: {
       update: (items) => useSpeechReviewStore.getState().update(items),
       clear: () => useSpeechReviewStore.getState().clear(),
+      outcome: (id, outcome) => useSpeechReviewStore.getState().outcome(id, outcome),
     },
     playback: {
       audio: (leg, ref, pcm, voice, facts, index) => playback?.audio(leg, ref, pcm, voice, facts, index) ?? [],
@@ -228,6 +231,10 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       onClipReport: (listener) => {
         clipReportListeners.add(listener);
         return () => { clipReportListeners.delete(listener); };
+      },
+      onClipEnd: (listener) => {
+        clipEndListeners.add(listener);
+        return () => { clipEndListeners.delete(listener); };
       },
       onStretchOff: (listener) => {
         stretchOffListeners.add(listener);
@@ -591,6 +598,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
         playback.onVoiceIdle((voice) => { for (const listener of [...voiceIdleListeners]) listener(voice); });
         // Optional chaining: a stand-in playback (tests, previews) may not report clips.
         playback.onClipReport?.((r) => { for (const listener of [...clipReportListeners]) listener(r); });
+        playback.onClipEnd?.((voice, key, how) => { for (const listener of [...clipEndListeners]) listener(voice, key, how); });
         playback.onStretchOff?.((voice) => { for (const listener of [...stretchOffListeners]) listener(voice); });
         openLeg = options.capture ? options.capture(capture.openSource) : capture.openSource;
         if (!karaokeReal) {

@@ -10,7 +10,7 @@ import type { PlaybackPort } from '../session/ports';
 import { SpeedStage, type SpeedOptions, type ClipReport } from './speed/stage';
 import { SPEED_OFF } from './speed/setting';
 import type { ClipKey } from './clipKey';
-import { ClipQueue, type QueueView } from './clipQueue';
+import { ClipQueue, type ClipEnd, type QueueView } from './clipQueue';
 import type { AudioGraph, BusMeter, OneShot } from './graph';
 import { LiveStream } from './liveStream';
 import type { PcmTap } from './pcmTap';
@@ -21,16 +21,10 @@ import { routesFor, type Edge, type Outlet, type RoutingSettings } from './route
 /** How long playback must be quiet — no run live, nothing queued, no preview — before its context rests. */
 export const QUIET_MS = 5_000;
 
-export type { ClipKey } from './clipKey';
+export { parseClipKey, type ClipKey } from './clipKey';
 
 export function clipKey(leg: LegName, ref: number | undefined, index: number): ClipKey {
   return `${leg}:${ref ?? 'none'}:${index}`;
-}
-
-/** A clip key's parts; `ref` is undefined for audio that names no segment. Surfaces read keys through this, never by splitting them. */
-export function parseClipKey(key: ClipKey): { leg: LegName; ref: number | undefined; index: number } {
-  const [leg, ref, index] = key.split(':') as [LegName, string, string];
-  return { leg, ref: ref === 'none' ? undefined : Number(ref), index: Number(index) };
 }
 
 /** The routing settings, live: the app reads its stores, the preview its toggles, a test a fixture. */
@@ -44,6 +38,8 @@ export interface Playback extends PlaybackPort {
   onVoiceIdle(listener: (voice: LegName) => void): () => void;
   /** As the port's, always present: one report per clip of a voice, as it is enqueued. */
   onClipReport(listener: (r: ClipReport) => void): () => void;
+  /** As the port's, always present: once per clip of a voice, when nothing more of it will play. */
+  onClipEnd(listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): () => void;
   /** Called once if the stretch worker fails and stretching is switched off for the page, with the voice of the failing call. */
   onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** As the port's, always present: the voice's queued seconds plus what the stretch worker will still return. */
@@ -184,10 +180,11 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
 
   // The clips were scheduled on a context that is gone. The indices (`counts`)
   // stay: L1's speech entries go on, so the next clip keeps its place.
-  const unsubscribeReset = graph.onReset(() => {
+  const unsubscribeReset = graph.onReset((at) => {
+    // The queues before the stage: clips end in the order they came.
+    queues.speaker.clear(at);
+    queues.participant.clear(at);
     stage.clear();
-    queues.speaker.clear();
-    queues.participant.clear();
     replayQueue.clear();
     passthroughStream.clear();
     stopPreview();
@@ -218,6 +215,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
 
     onClipReport: (listener) => stage.onReport(listener),
 
+    onClipEnd: (listener) => stage.onClipEnd(listener),
+
     onStretchOff: (listener) => stage.onStretchOff(listener),
 
     backlogS: (voice) => stage.backlogS(voice),
@@ -239,9 +238,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     },
 
     clear() {
-      stage.clear();
+      // The queues before the stage: clips end in the order they came.
       queues.speaker.clear();
       queues.participant.clear();
+      stage.clear();
       replayQueue.clear();
       // L1's `clear()` empties every segment's speech too: the indices restart together.
       counts.clear();

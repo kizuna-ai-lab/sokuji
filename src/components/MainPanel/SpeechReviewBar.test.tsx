@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
-import SpeechReviewBar from './SpeechReviewBar';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import SpeechReviewBar, { reviewControls } from './SpeechReviewBar';
+import { SpeechReviewLine } from '../Conversation/SpeechReviewLine';
 import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 
 const approveSpeech = vi.fn();
@@ -16,9 +17,9 @@ vi.mock('react-i18next', () => ({
 }));
 
 beforeEach(() => {
-  approveSpeech.mockClear();
-  skipSpeech.mockClear();
-  useSpeechReviewStore.setState({ items: [] });
+  approveSpeech.mockReset();
+  skipSpeech.mockReset();
+  useSpeechReviewStore.setState(useSpeechReviewStore.getInitialState(), true);
 });
 
 describe('SpeechReviewBar', () => {
@@ -33,6 +34,8 @@ describe('SpeechReviewBar', () => {
     expect(screen.getByText('Hello, how are you?')).toBeInTheDocument();
     expect(screen.getByText('こんにちは、お元気ですか？')).toBeInTheDocument();
     expect(screen.getByText('2 waiting')).toBeInTheDocument();
+    expect(screen.getByText('Waiting for your OK')).toBeInTheDocument();
+    expect(screen.queryByText('Still translating')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(approveSpeech).toHaveBeenCalledWith('speaker', 2);
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
@@ -46,10 +49,56 @@ describe('SpeechReviewBar', () => {
     render(<SpeechReviewBar />);
     const send = screen.getByRole('button', { name: 'Send' });
     expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription('Still translating');
+    expect(screen.getByText('Still translating')).toBeInTheDocument();
     fireEvent.click(send);
     expect(approveSpeech).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
+  });
+
+  describe('after a keyboard decision', () => {
+    const item = (n: number, id?: string) => ({ leg: 'speaker' as const, ref: n, id, source: '', translation: `t${n}`, ready: true });
+    /** As the main panel: the hint's place is empty while the oldest sentence has a row. */
+    function Panel() {
+      const inRow = useSpeechReviewStore((s) => s.items[0]?.id !== undefined);
+      return <>{['s1', 's2'].map((id) => <SpeechReviewLine key={id} id={id} controls={reviewControls} />)}{!inRow && <SpeechReviewBar />}</>;
+    }
+    const update = useSpeechReviewStore.getState().update;
+    const key = (name: string) => {
+      const button = screen.getByRole('button', { name });
+      button.focus();
+      fireEvent.click(button, { detail: 0 });
+    };
+
+    it('goes from the bar to the next sentence\'s row', () => {
+      update([item(1), item(2, 's2')]);
+      skipSpeech.mockImplementation(() => { update([item(2, 's2')]); });
+      const { container } = render(<Panel />);
+      key('Skip');
+      expect(document.activeElement).toBe(container.querySelector('[data-review-oldest]'));
+    });
+
+    it('goes from a row to the bar, and a row that comes later does not take it', () => {
+      update([item(1, 's1'), item(2)]);
+      approveSpeech.mockImplementation(() => { update([item(2)]); });
+      const { container } = render(<><Panel /><input /></>);
+      key('Send');
+      expect(document.activeElement).toBe(container.querySelector('section.speech-review'));
+      const input = container.querySelector('input')!;
+      input.focus();
+      act(() => { update([item(2, 's2')]); });
+      expect(container.querySelector('[data-review-oldest]')).not.toBeNull();
+      expect(document.activeElement).toBe(input);
+    });
+
+    it('leaves the button while the bar stays, so a second Enter decides nothing', () => {
+      update([item(1), item(2)]);
+      skipSpeech.mockImplementation(() => { update([item(2)]); });
+      const { container } = render(<Panel />);
+      key('Skip');
+      expect(document.activeElement).toBe(container.querySelector('section.speech-review'));
+    });
   });
 
   it('renders nothing while no sentence waits', () => {

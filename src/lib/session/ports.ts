@@ -1,11 +1,13 @@
 import type { AnalyticsEvents } from '../analytics';
+import type { ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import type { PlaybackSpeed } from '../audio/speed/setting';
 import type { ClipFacts, ClipReport } from '../audio/speed/stage';
 import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
 import type { Punctuator } from '../conversation/fillIn';
-import type { Leg, LegName } from '../conversation/types';
+import type { Leg, LegName, SegmentId } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
 import { redact } from '../diagnostics/redact';
 import type { LocalModels } from '../local-inference/selection/types';
@@ -13,6 +15,7 @@ import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { AnyProvider, Platform, Readiness } from '../provider/types';
 import type { NetworkType } from './reconnectEvents';
 import type { OpenSource } from './source';
+import type { SpeechOutcome } from './speechOutcomes';
 import type { RunShape } from './types';
 import type { RunNotice } from '../run/types';
 
@@ -43,6 +46,8 @@ export interface PlaybackPort {
   onVoiceIdle?(listener: (voice: LegName) => void): () => void;
   /** One report per clip of a voice, as it is enqueued (auto speed). Returns the unsubscribe. Absent: never heard. */
   onClipReport?(listener: (r: ClipReport) => void): () => void;
+  /** Once per clip of a voice given to `audio`, when nothing more of it will play, and how it ended. Returns the unsubscribe. Absent: never heard. */
+  onClipEnd?(listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): () => void;
   /** Called once if stretching is switched off for the page, with the voice of the failing call. Returns the unsubscribe. Absent: never heard. */
   onStretchOff?(listener: (voice: LegName) => void): () => void;
   /** A voice's queued seconds plus what the stretch worker will still return (auto speed's lag). Absent: unknown. */
@@ -55,15 +60,20 @@ export interface SpeechReviewItem {
   leg: LegName;
   /** The translation segment ref on `leg`; its audio waits under this ref. */
   ref: number;
+  /** The translation's segment, whose row offers Send and Skip. Absent: L1 has no such translation (yet). */
+  id?: SegmentId;
   source: string;
   translation: string;
   /** The translation is complete (closed) and nonempty: Send may approve it. */
   ready: boolean;
 }
 
-/** Where a run publishes held outgoing speech for the review bar, and when it clears. */
+/** Where a run publishes held outgoing speech for review, and when it clears. */
 export interface SpeechReviewPort {
+  /** What waits, oldest first. */
   update(items: readonly SpeechReviewItem[]): void;
+  /** What became of a sentence's speech, each time that changes. It outlives `clear` and the run, as the row does. Absent: not told. */
+  outcome?(id: SegmentId, outcome: SpeechOutcome): void;
   clear(): void;
 }
 
@@ -229,6 +239,16 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
           }
         },
       } : {}),
+      ...(playback.onClipEnd ? {
+        onClipEnd: (listener: (voice: LegName, key: ClipKey, how: ClipEnd) => void): (() => void) => {
+          try {
+            return playback.onClipEnd!(listener);
+          } catch (error) {
+            report('playback.onClipEnd', error);
+            return () => {};
+          }
+        },
+      } : {}),
       ...(playback.onStretchOff ? {
         onStretchOff: (listener: (voice: LegName) => void): (() => void) => {
           try {
@@ -258,6 +278,7 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       speechReview: {
         update: guard('speechReview.update', (items: readonly SpeechReviewItem[]) => speechReview.update(items)),
         clear: guard('speechReview.clear', () => speechReview.clear()),
+        outcome: guard('speechReview.outcome', (id: SegmentId, outcome: SpeechOutcome) => speechReview.outcome?.(id, outcome)),
       },
     } : {}),
     analytics: { track: guard('analytics.track', (event, properties) => analytics.track(event, redactValues(properties))) as AnalyticsPort['track'] },

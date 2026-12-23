@@ -333,10 +333,11 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       current = null;
       ending = null;
       lingering = null;
+      // Before the run lets go of playback, as in `end()`: it hears how each clip ended.
+      deps.playback.clear();
       run.abandon();
       deps.speechReview?.clear();
       deps.playback.live(false);
-      deps.playback.clear();
       // A lingering run already shows idle, with its own end: that stays as it is.
       if (wasCurrent) set({ phase: 'idle', lastEnd: { reason: 'user' } });
     },

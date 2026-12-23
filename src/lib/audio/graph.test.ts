@@ -654,7 +654,9 @@ describe('createAudioGraph — a wedged context (#246)', () => {
     const { first, contexts, graph } = setup;
     first.currentTime = 1_000;
     const order: string[] = [];
-    const off = graph.onReset(() => {
+    first.currentTime = 7;
+    const off = graph.onReset((at) => {
+      expect(at).toBe(7);
       order.push(`reset:${first.closed}:${contexts.length}:${graph.timeline('speaker').now() === contexts[1].currentTime}`);
     });
     await wedgeFor(setup);
