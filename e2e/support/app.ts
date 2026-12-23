@@ -226,7 +226,9 @@ export async function launch(options: {
  */
 export function forgetSecrets(userData: string): void {
   if (!isTestUserData(userData)) return;
-  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network', 'secrets.bin', 'secrets.unreadable.bin']) {
+  // The vault, its temporary file (a later launch would put it in place) and every file set aside.
+  const vault = fs.existsSync(userData) ? fs.readdirSync(userData).filter((name) => name.startsWith('secrets.')) : [];
+  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network', ...vault]) {
     fs.rmSync(path.join(userData, name), { recursive: true, force: true });
   }
 }

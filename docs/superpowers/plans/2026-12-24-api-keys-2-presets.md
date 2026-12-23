@@ -278,7 +278,9 @@ The tasks above are kept in step with the code. What changed on the way, and why
   from the list; when the vault is first read by Try again, older presets get their keys at the next launch and use the
   key in use until then.
 - From part 1's second automatic review: a preset switch that names a key (`showRefs`) counts as a choice made meanwhile
-  (`refVersion`), so a key that Try again moves at that moment is stored but not put in use over the preset's.
+  (`refVersion`), so a key that Try again moves at that moment is stored but not put in use over the preset's. From
+  the third: here a key the user saves is put in use only once its change is stored, after a move under way, so it
+  comes last and `noteKeyChange` (part 1's `setCredential`) has no caller in this part.
 - Checked in the real app on Linux: the three e2e specs, the pages in Chinese, English, German and Arabic, light and dark,
   1200 and 380 px wide. The built extension in Chromium, two profiles, the synced items carried over by hand: both have the
   keys, each keeps its own choice, a key removed on one is gone on the other, which then needs a key.
