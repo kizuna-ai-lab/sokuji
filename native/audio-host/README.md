@@ -216,9 +216,11 @@ the script — without it the script says so and keeps only the structural check
   process (QQ, Music) showed fine. The helper now walks each object's parent chain and,
   for an XPC service, the chain of its *responsible* process
   (`responsibility_get_pid_responsible_for_pid`, exported by libSystem without a header, so
-  looked up with `dlsym`), and credits the object to the first process with a Dock icon. The
-  same rule decides which objects a per-application tap covers, so picking Safari captures
-  its GPU process.
+  looked up with `dlsym`), and credits the object to the first process with a Dock icon. Each
+  walk covers the starting process and at most seven ancestors; an owner further up than that
+  is not found, which no measured browser or meeting app comes close to (Chrome is one level
+  up, Electron apps two). The same rule decides which objects a per-application tap covers,
+  so picking Safari captures its GPU process.
 - **A per-application tap must cover the process tree.** Multi-process apps do
   not render audio from the process the user picked - Chrome plays through a
   "Google Chrome Helper" child - and a tap on the parent alone never fires, so

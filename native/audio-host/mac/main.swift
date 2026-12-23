@@ -514,10 +514,21 @@ func isRegularApp(_ pid: pid_t) -> Bool {
 /// and the lookup stops at the first hit, because the capture loop asks this of
 /// every audio process object on the system four times a second.
 func isCredited(_ pid: pid_t, to roots: Set<pid_t>) -> Bool {
-    let chain = lineage(pid)
-    if chain.contains(where: roots.contains) { return true }
+    var chain: [pid_t] = []
+    var current = pid
+    for _ in 0..<8 {
+        if current <= 1 { break }
+        if roots.contains(current) { return true }
+        chain.append(current)
+        current = ppidOf(current)
+    }
     guard !chain.contains(where: isRegularApp), let r = responsiblePid(pid) else { return false }
-    return lineage(r).contains(where: roots.contains)
+    // Credit the service to the same process ownerApp lists it under - the
+    // first application on the responsible chain - and not to any process
+    // further up, or picking that one would tap audio listed under another row.
+    let rChain = lineage(r)
+    if let owner = rChain.first(where: isRegularApp) { return roots.contains(owner) }
+    return rChain.contains(where: roots.contains)
 }
 
 /// The application - a process with a Dock icon - that `pid` renders audio for,
