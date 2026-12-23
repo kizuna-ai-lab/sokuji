@@ -4,7 +4,7 @@ import { useEchoNotice } from './useEchoNotice';
 import type { EchoNoticeState } from '../../lib/modern-audio/EchoMonitor';
 import type { EchoSource } from './useEchoNotice';
 
-const state = (cause: EchoNoticeState['cause']): EchoNoticeState => ({ cause, lagMs: 120, rho: 0.8 });
+const state = (cause: EchoNoticeState['cause']): EchoNoticeState => ({ cause, lagMs: 120, rho: 0.8, probeDb: -30, echoDb: -32 });
 
 describe('useEchoNotice', () => {
   function fakeService() {

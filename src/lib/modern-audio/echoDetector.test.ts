@@ -6,7 +6,7 @@ import {
   stepDecision,
   type DecisionParams,
 } from './echoDetector';
-import { buildScene, SAMPLE_RATE, delay as delaySignal, makeRng, layoutUtterances, renderSpeech } from './echoSim';
+import { buildScene, SAMPLE_RATE, delay as delaySignal, makeRng, layoutUtterances, renderSpeech, type SceneParams } from './echoSim';
 
 /** Feed PCM in ~20 ms chunks, ticking every 250 ms; collect verdicts. */
 function run(
@@ -171,7 +171,7 @@ describe('EchoDetector — per-reference lag bands', () => {
 describe('stepDecision', () => {
   const P: DecisionParams = {
     rhoThreshold: 0.5, contrastThreshold: 0.4, historyTicks: 80, minVotes: 3,
-    lagBinFrames: 4, clearAfterTicks: 4,
+    lagBinFrames: 4, clearAfterTicks: 4, minWindows: 1, windowTicks: 8,
   };
   const strong = (lagFrames: number) => ({ winner: 'tts', rho: 0.9, contrast: 0.8, lagFrames });
   const weak = { winner: 'tts', rho: 0.2, contrast: 0.0, lagFrames: 10 };
@@ -200,5 +200,106 @@ describe('stepDecision', () => {
     expect(s.detected).toBe(true);
     for (let i = 0; i < 4; i++) s = stepDecision(s, { winner: null, rho: 0, contrast: 0, lagFrames: 0 }, P);
     expect(s.detected).toBe(false);
+  });
+
+  describe('separate windows', () => {
+    const W: DecisionParams = { ...P, minWindows: 3, clearAfterTicks: 60 };
+    const none = { winner: null, rho: 0, contrast: 0, lagFrames: 0 };
+
+    it('does not detect on one coincidence, however many overlapping ticks repeat it', () => {
+      let s = initialDecisionState();
+      // 16 ticks at a 8-tick window: two separate windows' worth of audio.
+      for (let i = 0; i < 16; i++) s = stepDecision(s, strong(10), W);
+      expect(s.votes).toBe(16);
+      expect(s.detected).toBe(false);
+    });
+
+    it('detects once the votes come from enough separate windows', () => {
+      let s = initialDecisionState();
+      for (let i = 0; i < 16; i++) s = stepDecision(s, strong(10), W);
+      s = stepDecision(s, strong(10), W);
+      expect(s.detected).toBe(true);
+    });
+
+    it('counts windows apart in time across gaps', () => {
+      let s = initialDecisionState();
+      for (let n = 0; n < 3; n++) {
+        expect(s.detected).toBe(false);
+        s = stepDecision(s, strong(10), W);
+        if (n < 2) for (let i = 0; i < 9; i++) s = stepDecision(s, none, W);
+      }
+      expect(s.detected).toBe(true);
+    });
+
+    it('does not let a burst with more votes hide a lag that has the windows', () => {
+      let s = initialDecisionState();
+      for (let n = 0; n < 2; n++) {
+        s = stepDecision(s, strong(10), W);
+        for (let i = 0; i < 7; i++) s = stepDecision(s, strong(40), W);
+      }
+      s = stepDecision(s, strong(10), W);
+      expect(s.detected).toBe(true);
+      expect(s.lagFrames).toBe(10);
+    });
+  });
+});
+
+describe('levels', () => {
+  /** Speech at a known level played into the probe `gain` times as loud, on a -60 dBFS room. */
+  function levelsAt(gain: number): { probeDb: number; echoDb: number } {
+    const p: SceneParams = {
+      durationSec: 30, seed: 3, alpha: gain, delaySec: 0.1, rt60: 0.3, noiseRms: 0.001, drrDb: 20,
+    };
+    const scene = buildScene('echo_only', p);
+    const detector = new EchoDetector({ sampleRate: SAMPLE_RATE });
+    detector.addReference('ref');
+    const step = SAMPLE_RATE / 4;
+    let last = detector.tick();
+    for (let off = 0; off + step <= scene.mic.length; off += step) {
+      detector.pushMic(scene.mic.subarray(off, off + step));
+      detector.pushReference('ref', scene.reference.subarray(off, off + step));
+      last = detector.tick();
+    }
+    expect(last.detected).toBe(true);
+    return { probeDb: last.probeDb, echoDb: last.echoDb };
+  }
+
+  it('follows the echo down by as much as the path attenuates it', () => {
+    const loud = levelsAt(0.4);
+    const quiet = levelsAt(0.1);
+    // 0.4 to 0.1 is 12 dB.
+    expect(loud.echoDb - quiet.echoDb).toBeGreaterThan(10);
+    expect(loud.echoDb - quiet.echoDb).toBeLessThan(14);
+    expect(loud.probeDb).toBeGreaterThan(quiet.probeDb);
+  });
+
+  /** The same echo path, with the reference talking in long or short bursts. */
+  function levelsWithBursts(speechRange: [number, number], pauseRange: [number, number]) {
+    const durationSec = 40;
+    const rng = makeRng(7);
+    const reference = renderSpeech(
+      layoutUtterances(durationSec, rng, { speechRange, pauseRange }), durationSec, rng, { f0: 110, level: 0.25 },
+    );
+    const mic = delaySignal(reference, 0.1).map(v => v * 0.2 + (rng() * 2 - 1) * 0.0005 * Math.SQRT2);
+    const detector = new EchoDetector({ sampleRate: SAMPLE_RATE });
+    detector.addReference('ref');
+    const step = SAMPLE_RATE / 4;
+    let last = detector.tick();
+    for (let off = 0; off + step <= mic.length; off += step) {
+      detector.pushMic(mic.subarray(off, off + step));
+      detector.pushReference('ref', reference.subarray(off, off + step));
+      last = detector.tick();
+    }
+    expect(last.detected).toBe(true);
+    return { probeDb: last.probeDb, echoDb: last.echoDb };
+  }
+
+  it('reports the echo while it plays, and the probe over the whole window', () => {
+    const dense = levelsWithBursts([1.2, 3.0], [0.4, 1.5]);
+    const sparse = levelsWithBursts([0.5, 0.8], [1.0, 1.5]);
+    // Same path, so the echo reads the same; the probe drops with the extra silence.
+    expect(Math.abs(dense.echoDb - sparse.echoDb)).toBeLessThan(1.5);
+    expect(dense.probeDb - sparse.probeDb).toBeGreaterThan(2);
+    expect(sparse.echoDb - sparse.probeDb).toBeGreaterThan(3);
   });
 });

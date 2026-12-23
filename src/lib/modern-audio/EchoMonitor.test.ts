@@ -66,6 +66,10 @@ describe('EchoMonitor cause attribution', () => {
 
     const r = drive({ tts, mic, seconds });
     expect(r.final?.cause).toBe('tts-echo');
+    // Speech at about -20 dBFS, 8 dB down on the way to the microphone.
+    expect(r.final!.echoDb).toBeGreaterThan(-35);
+    expect(r.final!.echoDb).toBeLessThan(-15);
+    expect(r.final!.probeDb).toBeLessThan(0);
   });
 
   it('reports meeting-echo when the mic hears the participant stream, not TTS', () => {

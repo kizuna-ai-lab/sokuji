@@ -77,7 +77,7 @@ describe('createEchoWatch', () => {
     const second = vi.fn();
     watch.onNotice(first);
     watch.onNotice(second);
-    const state = { cause: 'tts-echo' as const, lagMs: 120, rho: 0.7 };
+    const state = { cause: 'tts-echo' as const, lagMs: 120, rho: 0.7, probeDb: -30, echoDb: -32 };
     fake.hooks().onChange(state);
     watch.onNotice(null);
     fake.hooks().onChange(null);

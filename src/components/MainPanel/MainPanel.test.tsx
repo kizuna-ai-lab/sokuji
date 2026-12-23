@@ -711,9 +711,15 @@ describe('MainPanel', () => {
     }
   });
 
+  it('reports a detected echo with its levels', async () => {
+    await renderPanel();
+    act(() => { capture.echo.onNotice.mock.lastCall![0]({ cause: 'meeting-echo', lagMs: 120.4, rho: 0.8, probeDb: -41.26, echoDb: -47.64 }); });
+    expect(trackEvent).toHaveBeenCalledWith('echo_detected', { cause: 'meeting-echo', lag_ms: 120, probe_db: -41, echo_db: -48 });
+  });
+
   it('dismissing the echo line hides it', async () => {
     const { container } = await renderPanel();
-    act(() => { capture.echo.onNotice.mock.lastCall![0]({ cause: 'tts-echo', lagMs: 120, rho: 0.8 }); });
+    act(() => { capture.echo.onNotice.mock.lastCall![0]({ cause: 'tts-echo', lagMs: 120, rho: 0.8, probeDb: -30, echoDb: -32 }); });
     expect(container.querySelector('[data-status="echo:tts-echo"]')).not.toBeNull();
     fireEvent.click(container.querySelector('.status-line__dismiss')!);
     expect(container.querySelector('.status-line')).toBeNull();

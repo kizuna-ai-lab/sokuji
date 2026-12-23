@@ -84,7 +84,7 @@ function running(over: Partial<StatusLineInput> = {}, legs: Extract<RunState, { 
   return { ...IDLE, run: { phase: 'running', participantSpeech: false, since: 0, legs }, ...over };
 }
 
-const echo = (cause: EchoCause): EchoNoticeState => ({ cause, lagMs: 120, rho: 0.8 });
+const echo = (cause: EchoCause): EchoNoticeState => ({ cause, lagMs: 120, rho: 0.8, probeDb: -30, echoDb: -32 });
 
 export interface StatusCase {
   label: string;
