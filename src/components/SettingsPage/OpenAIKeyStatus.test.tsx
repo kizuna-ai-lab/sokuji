@@ -33,6 +33,7 @@ vi.mock('../providers/ManagedAccountRow', () => ({ ManagedAccountRow: () => <div
 vi.mock('../../contexts/UserProfileContext', () => ({ useOptionalUserProfile: () => ({ quota: null }) }));
 vi.mock('../../utils/openExternalUrl', () => ({ openExternalUrl: () => {} }));
 
+import { registerRunPhase } from '../../app/runPhase';
 import { AccountsCategory } from './AccountsCategory';
 import { LineUpCategory } from './LineUpCategory';
 import { useProviderStore } from '../../stores/providerStore';
@@ -56,6 +57,7 @@ let run = 0;
 const key = (name: string) => `sk-${name}-${run}`;
 
 beforeEach(() => {
+  registerRunPhase(() => 'idle');
   run += 1;
   calls = [];
   pending = [];
@@ -99,12 +101,15 @@ const validate = () => fireEvent.click(within(openAiRow()).getByRole('button', {
 
 describe('OpenAI key status', () => {
   it('a wrong key, then the right one: checking while the check runs, then not accepted, then working', async () => {
+    useProviderStore.setState({ entries: {} });
+    await useProviderStore.getState().load(openaiProvider);
     render(<AccountsCategory locked={false} />);
     fireEvent.click(within(openAiRow()).getByRole('button', { name: 'Add key' }));
     typeKey(key('wrong'));
     validate();
     // Checking: the button spins and cannot be pressed again.
-    expect(useProviderStore.getState().readiness.openai?.state).toBe('checking');
+    // The key is stored first, then checked.
+    await waitFor(() => expect(useProviderStore.getState().readiness.openai?.state).toBe('checking'));
     expect(within(openAiRow()).getByRole('button', { name: 'Validate' })).toBeDisabled();
     expect(openAiRow().querySelector('.validate-button .spinner')).not.toBeNull();
     await answerAll();
@@ -113,10 +118,10 @@ describe('OpenAI key status', () => {
 
     good.add(key('right'));
     typeKey(key('right'));
-    // A new key forgets what the old one's check found.
-    expect(openAiRow().querySelector('.accounts-row__state')).toHaveTextContent('Key not verified');
+    // Typed, not stored: the row still speaks of the key in use.
+    expect(openAiRow().querySelector('.accounts-row__state')).toHaveTextContent('Key not accepted');
     validate();
-    expect(useProviderStore.getState().readiness.openai?.state).toBe('checking');
+    await waitFor(() => expect(useProviderStore.getState().readiness.openai?.state).toBe('checking'));
     await answerAll();
     expect(openAiRow().querySelector('.accounts-row__state')).toHaveTextContent('Key saved');
     expect(openAiRow().querySelector('.accounts-row__state')).toHaveClass('is-ok');

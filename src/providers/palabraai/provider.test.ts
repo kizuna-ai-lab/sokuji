@@ -33,6 +33,7 @@ import { PalabraTurnDetectionControls, PalabraTurnDetectionSummary } from './Pal
 import { palabraProvider } from './provider';
 import { migratePalabraSettings, PALABRA_DEFAULTS, palabraCredentials, palabraLanguages, type PalabraSettings } from './settings';
 import { APP, AUTO_CTX, configFor, KEY, SHARED } from './testing';
+import { saveTestKey } from '../../stores/keyStore.testing';
 
 const [whole] = palabraProvider.units;
 
@@ -164,7 +165,7 @@ describe('the Palabra AI definition', () => {
     vi.stubGlobal('fetch', fetch);
     const store = useProviderStore.getState();
     await store.load(palabraProvider);
-    store.setCredential(palabraProvider, 'apiKey', 'plbr_readyKey0123456789');
+    void saveTestKey(palabraProvider, { apiKey: 'plbr_readyKey0123456789' });
     await store.refreshReadiness(palabraProvider, noAuth);
     expect(useProviderStore.getState().readiness.palabraai).toEqual({ state: 'ready', models: [] });
     store.updateSettings(palabraProvider, { segmentConfirmationSilenceThreshold: 1.1 });

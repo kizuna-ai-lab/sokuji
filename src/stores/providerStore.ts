@@ -17,13 +17,12 @@ import type { AuthContext, LanguagePair, ModelOption } from '../lib/run/types';
 import { capabilitiesAlone } from '../lib/plan/wholeUnit';
 import { languageContext, type Speaking, type SpeechInputs } from '../lib/session/shape';
 import { namingProvider } from '../lib/session/codes';
-import { migratePlace, removeOldValues } from '../lib/keys/migrate';
-import { keyRef, placeOf, type KeyEntry } from '../lib/keys/types';
+import { migratePlace } from '../lib/keys/migrate';
+import { placeOf } from '../lib/keys/types';
 import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
-import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, readRefsAgain, setRef, showRefs, useKeyStore, type KeyStoreState } from './keyStore';
+import { entryOf, loadRef, loadVault, readRefsAgain, showRefs, useKeyStore, type KeyStoreState } from './keyStore';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
 
@@ -83,7 +82,6 @@ export interface ProviderStore {
    * `p`'s entry never shows one without the other. The settings are written as `updateSettings` writes them.
    */
   changeWithKey(p: AnyProvider, patch: Readonly<Record<string, unknown>>, change: () => void): void;
-  setCredential(p: AnyProvider, key: string, value: string): void;
   setPair(p: AnyProvider, pair: LanguagePair): void;
   /**
    * Writes again every value whose last write did not land, then waits for
@@ -159,10 +157,6 @@ function storageKey(p: AnyProvider, field: string): string {
   return `settings.${p.settings.key}.${field}`;
 }
 
-/** What a credential's write is known by, for `flush`: its place and field. The value itself goes to the key vault. */
-function credentialKey(p: AnyProvider, key: string): string {
-  return `settings.${placeOf(p)}.${key}`;
-}
 
 /** `p`'s credentials: those of the entry its place uses, '' where it has none. */
 function credentialsOf(p: AnyProvider, state?: Pick<KeyStoreState, 'document' | 'refs'>): Record<string, string> {
@@ -254,12 +248,12 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
   /** Every write this store makes goes through here, so `flush` can wait for it. */
   const write = (key: string, value: unknown): void => { track(key, () => persistSetting(key, value)); };
   /** Starts a write known by `key`: `start` never rejects, reports a failure itself, and is run again by `flush` when it did not land. */
-  const track = (key: string, start: () => Promise<boolean>, again = start): void => {
+  const track = (key: string, start: () => Promise<boolean>): void => {
     const mine = ++writes;
     latest.set(key, mine);
     unsaved.delete(key);
     const done = start().then((ok) => {
-      if (!ok && latest.get(key) === mine) unsaved.set(key, again);
+      if (!ok && latest.get(key) === mine) unsaved.set(key, start);
       return ok;
     });
     writing.add(done);
@@ -468,7 +462,6 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
           }
         });
         showRefs(refs);
-        for (const place of Object.keys(refs)) supersedeWrites(keyRef(place));
         if (!edited.pair) {
           supersedeWrites(PAIR_KEYS.source);
           supersedeWrites(PAIR_KEYS.target);
@@ -506,39 +499,6 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       if (get().entries[p.id] && Object.keys(patch).length > 0) get().updateSettings(p, patch);
     },
 
-    setCredential(p, key, value) {
-      const entry = loaded(p);
-      if (!p.credentials.keys.includes(key)) throw new Error(`Provider "${p.id}" has no credential "${key}"`);
-      const credentials = { ...entry.credentials, [key]: value };
-      put(p, { ...entry, credentials });
-      forgetReadiness(p);
-      const place = placeOf(p);
-      const id = entryOf(place)?.id ?? crypto.randomUUID();
-      const isNew = entryOf(place) === null;
-      const label = credentialKey(p, key);
-      if (Object.values(credentials).every((v) => v.trim() === '')) {
-        // Nothing is left of the key: it is removed, and none is in use.
-        track(label, () => changeVault((d) => ({ ...d, keys: d.keys.filter((k) => k.id !== id) })), landVault);
-        // The extension's plain copies, kept for another computer, go with it.
-        track(`${label} (plain)`, () => removeOldValues(p));
-      } else {
-        const settings = entry.settings as Record<string, unknown>;
-        const made: KeyEntry = {
-          id, place, values: credentials,
-          with: Object.fromEntries((p.credentials.boundSettings ?? []).map((field) => [field, settings[field]])),
-        };
-        track(label, () => changeVault((d) => (d.keys.some((k) => k.id === id)
-          ? { ...d, keys: d.keys.map((k) => (k.id === id ? { ...k, values: { ...k.values, [key]: value } } : k)) }
-          : { ...d, keys: [...d.keys, made] }), {
-          // The migration may have stopped short of these; left there, the next launch would put the old key back in use.
-          after: async () => !vaultBackend().removesOld || entryOf(place)?.id !== id || (await setRef(place, id) && removeOldValues(p)),
-        }), landVault);
-        if (isNew) track(keyRef(place), () => setRef(place, id));
-        return;
-      }
-      if (!isNew) track(keyRef(place), () => setRef(place, ''));
-    },
-
     setPair(p, pair) {
       const entry = loaded(p);
       // A pick is kept as picked, within this provider's widest offer — both sides as shown — and every provider derives from it.
@@ -563,15 +523,10 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
 
     async flush(p, fields) {
       const pairKey = (field: string) => (field === SOURCE ? PAIR_KEYS.source : field === TARGET ? PAIR_KEYS.target : undefined);
-      // Which key is in use goes with the key itself.
-      const ref = p && keyRef(placeOf(p));
       const covers = (key: string) => !p
         || (fields
-          ? fields.some((field) => key === storageKey(p, field) || key === pairKey(field)
-            || (p.credentials.keys.includes(field) && (key === credentialKey(p, field) || key === ref)))
-          : key.startsWith(`settings.${p.settings.key}.`) || key === PAIR_KEYS.source || key === PAIR_KEYS.target
-            // Its credentials too, where they are kept elsewhere (the one OpenAI key).
-            || key === ref || p.credentials.keys.some((k) => key === credentialKey(p, k)));
+          ? fields.some((field) => key === storageKey(p, field) || key === pairKey(field))
+          : key.startsWith(`settings.${p.settings.key}.`) || key === PAIR_KEYS.source || key === PAIR_KEYS.target);
       for (const [key, again] of [...unsaved]) {
         if (covers(key)) track(key, again);
       }

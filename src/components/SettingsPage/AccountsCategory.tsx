@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { openExternalUrl } from '../../utils/openExternalUrl';
 import { useTranslation } from 'react-i18next';
-import { useAnalytics } from '../../lib/analytics';
+import { removeKey, saveKey } from '../../app/apiKeys';
 import { caps, carriedTogether } from '../../lib/lineup/catalog';
 import { RUN_STAGES, type RunStage } from '../../lib/lineup/types';
 import { planFromStores } from '../../lib/plan/fromStores';
@@ -20,6 +20,8 @@ import { providerNameKey } from '../../providers/nameKey';
 import { useNativeRunsHere } from '../../lib/lineup/useStagesToNative';
 import { stageProviderId } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
+import { entryOf } from '../../stores/keyStore';
+import { placeOf } from '../../lib/keys/types';
 import { useModelStore, useModelStatuses, useStorageUsedMb } from '../../stores/modelStore';
 import { useAccountStore } from '../../stores/accountStore';
 import { useNavigateToSettings } from '../../stores/settingsStore';
@@ -37,6 +39,7 @@ import { ManagedAccountRow } from '../providers/ManagedAccountRow';
 import { UserAccountInfo } from '../Auth/UserAccountInfo';
 import { useRunState } from '../../app/useRun';
 import { useShownPayer } from '../../app/useShownPayer';
+import { useKeyCheck } from '../providers/useKeyCheck';
 import { useAuthContext } from '../providers/useAuthContext';
 import type { CategoryBodyProps } from './SettingsPage';
 import { accountAnchor, accountKeyOf, providerOfTarget } from './accountRows';
@@ -62,8 +65,8 @@ interface Account {
 
 export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps) {
   const { t } = useTranslation();
-  const { trackEvent } = useAnalytics();
   const auth = useAuthContext();
+  const checkKey = useKeyCheck(auth);
   const providers = useMemo(() => presentProviders(), []);
   const entries = useProviderStore((s) => s.entries);
   const readiness = useProviderStore((s) => s.readiness);
@@ -267,40 +270,12 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
               : <ManagedAccountRow auth={auth} />)}
             {/* Soniox's key is kept by region, found by asking every region (B-11). */}
             {isOpen && a.kind === 'key' && p && entry && p.id === 'soniox' && (
-              <SonioxKeyForm provider={p} auth={auth} disabled={locked}
-                onChecked={(answer) => {
-                  if (answer.state === 'unknown' || answer.state === 'checking') return;
-                  trackEvent('api_key_validated', {
-                    provider: p.id,
-                    success: answer.state === 'ready',
-                    ...(answer.state === 'not-ready' && answer.code ? { error_type: answer.code } : {}),
-                  });
-                }} />
+              <SonioxKeyForm provider={p} disabled={locked} onSave={(input) => saveKey(p, input)}
+                onRemove={() => { const inUse = entryOf(placeOf(p)); if (inUse) void removeKey(p, inUse.id); }} onCheck={() => checkKey(p)} />
             )}
             {isOpen && a.kind === 'key' && p && entry && p.id !== 'soniox' && (
-              <CredentialForm
-                fields={p.credentials.fields(entry.settings as never)}
-                values={entry.credentials}
-                readiness={readiness[p.id] ?? { state: 'unknown' }}
-                onChange={(key, value) => useProviderStore.getState().setCredential(p, key, value)}
-                caution={p.credentials.caution?.(entry.credentials) ?? null}
-                choice={p.credentials.choice && {
-                  options: p.credentials.choice.options,
-                  value: String((entry.settings as Record<string, unknown>)[p.credentials.choice.setting] ?? ''),
-                  onChange: (value) => useProviderStore.getState().updateSettings(p, { [p.credentials.choice!.setting]: value }),
-                }}
-                onCheck={() => {
-                  void useProviderStore.getState().refreshReadiness(p, auth).then((answer) => {
-                    if (answer.state === 'unknown' || answer.state === 'checking') return;
-                    trackEvent('api_key_validated', {
-                      provider: p.id,
-                      success: answer.state === 'ready',
-                      ...(answer.state === 'not-ready' && answer.code ? { error_type: answer.code } : {}),
-                    });
-                  });
-                }}
-                disabled={locked}
-              />
+              <CredentialForm provider={p} settings={entry.settings} saved={entry.credentials} readiness={readiness[p.id] ?? { state: 'unknown' }}
+                onSave={(input) => saveKey(p, input)} onCheck={() => void checkKey(p)} disabled={locked} />
             )}
             {/* A compatible service's models, asked with the address and key as they stand (spec 2026-11-22 §7). */}
             {isOpen && a.kind === 'key' && p && entry && p.id === 'openai_compatible' && (

@@ -15,35 +15,37 @@ vi.mock('../../services/ServiceFactory', () => ({
 vi.mock('../../providers/soniox/voiceFieldReconcile', () => ({ reconcileSonioxVoiceField: async () => {} }));
 
 import '../../locales';
+import { saveKey } from '../../app/apiKeys';
 import { registerRunPhase } from '../../app/runPhase';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import type { KeyRegions } from '../../providers/soniox/keyRegion';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { saveTestKey } from '../../stores/keyStore.testing';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRegionChangeStore } from '../../stores/regionChangeStore';
 import { SonioxKeyForm } from './SonioxKeyForm';
 
-const auth = { signedIn: false, getToken: async () => null };
 const entry = () => useProviderStore.getState().entries.soniox!;
 const creds = () => entry().credentials as Record<string, string>;
 const region = () => (entry().settings as { region: string }).region;
 const inJapan = async (): Promise<KeyRegions> => ({ accepted: ['jp'], unreachable: [] });
 
 beforeEach(async () => {
+  setVaultBackend(memoryBackend());
   registerRunPhase(() => 'idle');
   useRegionChangeStore.setState({ question: null });
   runsOn('soniox');
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });
   await useProviderStore.getState().load(sonioxProvider);
   await useProviderStore.getState().updateSettings(sonioxProvider, { region: 'us', voice: 'uuid-us' });
-  useProviderStore.getState().setCredential(sonioxProvider, 'apiKey', 'sk-us');
-  // The key's check, answered here: never asked of Soniox.
-  useProviderStore.setState({ refreshReadiness: (async () => ({ state: 'unknown' })) as never });
+  await saveTestKey(sonioxProvider, { apiKey: 'sk-us' });
 });
 afterEach(() => cleanup());
 
 async function pasteJapanKey() {
-  render(<SonioxKeyForm provider={sonioxProvider} auth={auth} disabled={false} detect={inJapan} />);
+  render(<SonioxKeyForm provider={sonioxProvider} disabled={false} detect={inJapan} onSave={(input) => saveKey(sonioxProvider, input)} onCheck={async () => {}} />);
   fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'sk-jp' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and find its region' }));
   await waitFor(() => expect(useRegionChangeStore.getState().question).toMatchObject({ providerId: 'soniox', from: 'us', to: 'jp' }));
@@ -57,7 +59,9 @@ describe("a pasted key of another region, with a custom voice in this one", () =
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save and find its region' })).toBeInTheDocument());
     expect(region()).toBe('us');
     expect(creds().apiKey).toBe('sk-us');
-    expect(creds().apiKeyJp).toBe('sk-jp');
+    // Nothing is stored; what was pasted is still there to try again.
+    expect(creds().apiKeyJp).toBe('');
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-jp');
     expect(screen.queryByText(/^Switched to/)).toBeNull();
     expect(document.querySelector('.soniox-key__line')).toHaveTextContent('Belongs to United States');
   });

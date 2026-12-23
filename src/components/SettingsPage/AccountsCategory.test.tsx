@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { BingIcon, KizunaAIIcon, OpenAIIcon, SonioxIcon } from '../Icons/ProviderIcons';
 
@@ -28,6 +28,9 @@ const opened = vi.hoisted(() => [] as string[]);
 vi.mock('../../utils/openExternalUrl', () => ({ openExternalUrl: (url: string) => { opened.push(url); } }));
 
 import { AccountsCategory } from './AccountsCategory';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { entriesOf, loadVault } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useModelStore } from '../../stores/modelStore';
@@ -144,16 +147,17 @@ describe('accounts and keys', () => {
     expect(container.querySelector('[data-tour="provider-section"]')).toHaveClass('accounts-category');
   });
 
-  it('saves a key through the provider store and checks it', () => {
-    const setCredential = vi.spyOn(useProviderStore.getState(), 'setCredential');
+  it('saves a key when it is confirmed, not while it is typed, and checks it', async () => {
+    setVaultBackend(memoryBackend());
+    await loadVault();
     const refreshReadiness = vi.spyOn(useProviderStore.getState(), 'refreshReadiness').mockResolvedValue({ state: 'ready' } as never);
     render(<AccountsCategory locked={false} />);
     fireEvent.click(within(row('OpenAI')).getByRole('button', { name: /Add key/ }));
-    const input = within(row('OpenAI')).getByLabelText(/api ?key/i);
-    fireEvent.change(input, { target: { value: 'sk-new' } });
-    expect(setCredential).toHaveBeenCalledWith(expect.objectContaining({ id: 'openai' }), 'apiKey', 'sk-new');
+    fireEvent.change(within(row('OpenAI')).getByLabelText(/api ?key/i), { target: { value: 'sk-new' } });
+    expect(entriesOf('openai')).toEqual([]);
     fireEvent.click(within(row('OpenAI')).getByRole('button', { name: /check|validate/i }));
-    expect(refreshReadiness).toHaveBeenCalled();
+    await waitFor(() => expect(refreshReadiness).toHaveBeenCalled());
+    expect(entriesOf('openai')).toMatchObject([{ values: { apiKey: 'sk-new' } }]);
   });
 
   it('one OpenAI row with one key for the three OpenAI providers, and one Kizuna AI sign-in for both hosted ones', () => {

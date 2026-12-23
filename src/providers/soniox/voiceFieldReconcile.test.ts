@@ -19,6 +19,7 @@ import { sonioxProvider } from './provider';
 import type { SonioxSettings } from './settings';
 import { reconcileSonioxVoiceField } from './voiceFieldReconcile';
 import { resetVoiceClipStorageForTesting } from '../../lib/soniox/voiceClipStorage';
+import { saveTestKey } from '../../stores/keyStore.testing';
 
 const settings = (p: AnyProvider = kizunaSonioxProvider) => useProviderStore.getState().entries[p.id].settings as SonioxSettings;
 const signedIn = (userId = 'u1'): AuthContext => ({ signedIn: true, loaded: true, userId, getToken: async () => 't' });
@@ -48,7 +49,7 @@ describe('reconcileSonioxVoiceField', () => {
 
   it('own key keeps an id still in list() and resets a stale one', async () => {
     await useProviderStore.setState((s) => s);
-    await useProviderStore.getState().setCredential(sonioxProvider, 'apiKeyEu', 'k-eu');
+    void saveTestKey(sonioxProvider, { apiKeyEu: 'k-eu' });
     await useProviderStore.getState().updateSettings(sonioxProvider, { voiceEu: 'v1' });
     const deps = { ownKeyClient: () => ({ list: async () => [{ id: 'v1' }] as never }), hasDeviceClip: noClip, online: () => true };
     await reconcileSonioxVoiceField(sonioxProvider, 'eu', () => undefined, deps);
@@ -179,7 +180,7 @@ describe('reconcileSonioxVoiceField', () => {
   });
 
   it('own key ignores the managed clip: a stale id resets even when this account has a clip', async () => {
-    await useProviderStore.getState().setCredential(sonioxProvider, 'apiKeyEu', 'k-eu');
+    void saveTestKey(sonioxProvider, { apiKeyEu: 'k-eu' });
     await useProviderStore.getState().updateSettings(sonioxProvider, { voiceEu: 'gone' });
     const hasDeviceClip = vi.fn(async () => true);
     await reconcileSonioxVoiceField(sonioxProvider, 'eu', () => signedIn(), {
@@ -190,14 +191,14 @@ describe('reconcileSonioxVoiceField', () => {
   });
 
   it('own key writes nothing when the region key changed during the lookup', async () => {
-    await useProviderStore.getState().setCredential(sonioxProvider, 'apiKeyEu', 'k1');
+    void saveTestKey(sonioxProvider, { apiKeyEu: 'k1' });
     await useProviderStore.getState().updateSettings(sonioxProvider, { voiceEu: 'gone' });
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     const run = reconcileSonioxVoiceField(sonioxProvider, 'eu', () => undefined, {
       ownKeyClient: () => ({ list: async () => { await gate; return []; } }), hasDeviceClip: noClip, online: () => true,
     });
-    await useProviderStore.getState().setCredential(sonioxProvider, 'apiKeyEu', 'k2');
+    void saveTestKey(sonioxProvider, { apiKeyEu: 'k2' });
     release();
     await run;
     expect(settings(sonioxProvider).voiceEu).toBe('gone');

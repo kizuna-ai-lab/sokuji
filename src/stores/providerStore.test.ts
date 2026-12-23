@@ -25,6 +25,7 @@ import { openaiProvider } from '../providers/openai/provider';
 import { FAKE_WHOLE } from '../providers/fake/provider';
 import { wholeUnitOf } from '../lib/plan/wholeUnit';
 import { stubProvider } from '../lib/plan/testing';
+import { saveTestKey } from './keyStore.testing';
 
 const opt = (value: string): LanguageOption => ({ value });
 
@@ -193,14 +194,14 @@ describe('writes', () => {
     await vi.waitFor(() => expect(setSetting).toHaveBeenCalledWith('settings.probe.count', 3));
   });
 
-  it('saves a credential under its key without touching the settings', async () => {
+  it('shows a key saved in the vault at once, without touching the settings', async () => {
     await useProviderStore.getState().load(probe);
-    useProviderStore.getState().setCredential(probe, 'apiKeyEu', 'eu-1');
+    const saved = saveTestKey(probe, { apiKeyEu: 'eu-1' });
     expect(entry().credentials.apiKeyEu).toBe('eu-1');
     expect(entry().settings).toEqual({ region: 'us', count: 1, on: false });
-    expect(await useProviderStore.getState().flush()).toBe(true);
+    expect(await saved).toBe(true);
     // In the vault, never among the settings.
-    expect(vault.document.keys).toEqual([{ id: stored.get('settings.probe.keyId'), place: 'probe', values: { apiKey: '', apiKeyEu: 'eu-1' }, with: {} }]);
+    expect(vault.document.keys).toEqual([{ id: stored.get('settings.probe.keyId'), place: 'probe', values: { apiKeyEu: 'eu-1' }, with: {} }]);
     expect([...stored.values()]).not.toContain('eu-1');
   });
 
@@ -214,18 +215,8 @@ describe('writes', () => {
     });
   });
 
-  it('refuses a credential key the provider does not declare', async () => {
-    await useProviderStore.getState().load(probe);
-    expect(() => useProviderStore.getState().setCredential(probe, 'count', 'x')).toThrow(
-      'Provider "probe" has no credential "count"',
-    );
-    expect(entry().credentials).toEqual({ apiKey: '', apiKeyEu: '' });
-    expect(setSetting).not.toHaveBeenCalledWith('settings.probe.count', 'x');
-  });
-
   it('refuses writes to a provider that is not loaded', () => {
     expect(() => useProviderStore.getState().updateSettings(probe, { count: 2 })).toThrow('Provider "probe" is not loaded');
-    expect(() => useProviderStore.getState().setCredential(probe, 'apiKey', 'x')).toThrow('Provider "probe" is not loaded');
     expect(() => useProviderStore.getState().setPair(probe, { source: 'en', target: 'ja' })).toThrow('Provider "probe" is not loaded');
   });
 });
@@ -512,7 +503,7 @@ describe('the stages a provider serves in each leg (per-side Translate)', () => 
     const check = vi.fn(async (_k: unknown, _s: unknown, _ctx: CheckContext) => ({ ok: true as const }));
     const p = { ...probe, id: 'kept2', check } as unknown as AnyProvider;
     await useProviderStore.getState().load(p);
-    useProviderStore.getState().setCredential(p, 'apiKey', 'k');
+    void saveTestKey(p, { apiKey: 'k' });
     await useProviderStore.getState().refreshReadiness(p, auth);
     useProviderStore.getState().setLegStages({ kept2: mixed });
     await useProviderStore.getState().refreshReadiness(p, auth);
@@ -580,7 +571,7 @@ describe('the stages a provider serves in the plan', () => {
     const check = vi.fn(async (_k: unknown, _s: unknown, _ctx: CheckContext) => ({ ok: true as const }));
     const p = { ...probe, id: 'kept', check } as unknown as AnyProvider;
     await useProviderStore.getState().load(p);
-    useProviderStore.getState().setCredential(p, 'apiKey', 'k');
+    void saveTestKey(p, { apiKey: 'k' });
     await useProviderStore.getState().refreshReadiness(p, auth);
     await useProviderStore.getState().refreshReadiness(p, auth);
     // The same inputs: served from the kept answer.
@@ -764,42 +755,6 @@ describe('flush', () => {
     await expect(useProviderStore.getState().flush()).resolves.toBe(false);
   });
 
-  it('lands the last of several quick edits of a key', async () => {
-    await useProviderStore.getState().load(probe);
-    for (const v of ['a', 'ab', 'abc']) useProviderStore.getState().setCredential(probe, 'apiKey', v);
-    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(true);
-    expect(vault.document.keys).toEqual([expect.objectContaining({ values: { apiKey: 'abc', apiKeyEu: '' } })]);
-  });
-
-  it('answers for a key the vault did not take, and stores it again', async () => {
-    await useProviderStore.getState().load(probe);
-    const write = vault.write;
-    vault.write = async () => { throw new Error('denied'); };
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
-    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(false);
-    await expect(useProviderStore.getState().flush(probe, ['count'])).resolves.toBe(true);
-    expect(entry().credentials.apiKey).toBe('k-1');
-    vault.write = write;
-    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(true);
-    expect(vault.document.keys).toHaveLength(1);
-  });
-
-  it('answers for the choice of the key as for the key', async () => {
-    await useProviderStore.getState().load(probe);
-    setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
-    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(false);
-  });
-
-  it('removes a key whose last value is cleared', async () => {
-    await useProviderStore.getState().load(probe);
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
-    useProviderStore.getState().setCredential(probe, 'apiKey', '');
-    await expect(useProviderStore.getState().flush(probe)).resolves.toBe(true);
-    expect(vault.document.keys).toEqual([]);
-    expect(stored.get('settings.probe.keyId')).toBe('');
-  });
-
   it('flush(p, PAIR_FIELDS) answers for the two global keys: a refused pick fails it', async () => {
     await useProviderStore.getState().load(probe);
     setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
@@ -816,10 +771,10 @@ describe('flush', () => {
       return { success: true };
     });
     useProviderStore.getState().updateSettings(probe, { count: 9 });
-    useProviderStore.getState().setCredential(probe, 'apiKey', 'k-1');
+    useProviderStore.getState().updateSettings(probe, { region: 'eu' });
     await useProviderStore.getState().flush();
     setSetting.mockClear();
-    await expect(useProviderStore.getState().flush(probe, ['apiKey'])).resolves.toBe(true);
+    await expect(useProviderStore.getState().flush(probe, ['region'])).resolves.toBe(true);
     // The field this caller did not write is neither written again nor answered for…
     expect(setSetting).not.toHaveBeenCalledWith('settings.probe.count', expect.anything());
     // …but a flush of all of p's keys still sees it.
@@ -987,22 +942,6 @@ describe('reload', () => {
   });
 
   const twoKeys = () => setVaultBackend(memoryBackend({ version: 1, migrated: {}, keys: ['one', 'two', 'three'].map((id) => ({ id, place: 'x', values: { apiKey: `k-${id}` }, with: {} })) }));
-
-  it('a flush after reload does not name the key again whose choice failed before', async () => {
-    twoKeys();
-    stored.delete('settings.x.apiKey');
-    stored.set('settings.x.keyId', 'one');
-    await useProviderStore.getState().load(voiced);
-    setSetting.mockImplementation(async () => ({ success: false, error: 'QuotaExceededError' }));
-    useProviderStore.getState().setCredential(voiced, 'apiKey', '');
-    await expect(useProviderStore.getState().flush()).resolves.toBe(false);
-    setSetting.mockImplementation(landNow);
-    stored.set('settings.x.keyId', 'two');
-    await useProviderStore.getState().reload();
-    await useProviderStore.getState().flush();
-    expect(stored.get('settings.x.keyId')).toBe('two');
-    expect(xEntry().credentials).toEqual({ apiKey: 'k-two' });
-  });
 
   it('keeps a key chosen while it reads storage', async () => {
     twoKeys();

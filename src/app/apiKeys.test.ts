@@ -23,7 +23,7 @@ import { memoryBackend } from '../services/vault/memoryBackend';
 import { landVault, useKeyStore } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { useRegionChangeStore } from '../stores/regionChangeStore';
-import { addKey, chooseKey, presetsUsing, removeKey, replaceKey } from './apiKeys';
+import { addKey, chooseKey, presetsUsing, removeKey, replaceKey, saveKey } from './apiKeys';
 
 const byId = (id: string) => PROVIDERS.find((p) => p.id === id)!;
 const GEMINI = byId('gemini');
@@ -190,6 +190,30 @@ describe('replaceKey', () => {
     expect([values('b')[REF], values('c')[REF]]).toEqual(['two', 'two']);
     await vi.waitFor(() => expect(values('a')[REF]).toBe('two'));
   });
+});
+
+describe('saveKey, for the one field', () => {
+  it('changes the only key while there is no preset, and leaves the fields not given', async () => {
+    await launch([{ id: 'one', place: 'volcengineAST2', values: { apiKey: 'k1', appId: 'app' }, with: { authMode: 'apiKey' } }]);
+    await chooseKey(VOLC, 'one');
+    await saveKey(VOLC, { values: { apiKey: 'k2' } });
+    expect(vault.document.keys).toEqual([{ id: 'one', place: 'volcengineAST2', values: { apiKey: 'k2', appId: 'app' }, with: { authMode: 'apiKey' } }]);
+  });
+
+  it('adds a key once there is a preset, and the first one', async () => {
+    await launch([]);
+    await saveKey(GEMINI, { values: { apiKey: 'k1' } });
+    expect(vault.document.keys).toHaveLength(1);
+    await launch([key('one', 'k1')], { a: { [REF]: 'one' } }, 'a');
+    await saveKey(GEMINI, { values: { apiKey: 'k2' } });
+    expect(vault.document.keys).toEqual([key('one', 'k1'), expect.objectContaining({ values: { apiKey: 'k2' } })]);
+  });
+});
+
+it('saveKey, with the key in use unchanged, adds none: what the form does not show counts as unchanged', async () => {
+  await launch([{ id: 'one', place: 'volcengineAST2', values: { apiKey: 'k1', appId: 'app' }, with: { authMode: 'apiKey' } }], { a: {} }, 'a');
+  expect(await saveKey(VOLC, { values: { apiKey: 'k1' }, with: { authMode: 'apiKey' } })).toBe('done');
+  expect(vault.document.keys).toHaveLength(1);
 });
 
 describe('removeKey', () => {

@@ -99,13 +99,14 @@ describe('ProviderPicker', () => {
     expect(await screen.findByRole('option', { name: 'providers.local_inference.name' })).toBeTruthy();
   });
 
-  it("draws a provider's credential choice and writes it as a setting: the other option's fields show (F4)", async () => {
+  it("draws a provider's credential choice; the other option's fields show, and it is stored with the key (F4)", async () => {
     const choosy = {
       ...fakeProvider,
       id: 'choosy',
       settings: { key: 'choosy', defaults: { ...fakeProvider.settings.defaults, mode: 'key' } },
       credentials: {
         keys: ['apiKey', 'appId'],
+        boundSettings: ['mode'],
         fields: (s: { mode: string }) => (s.mode === 'app' ? [{ key: 'appId', labelKey: 'setup.credentials.appId', secret: false }] : [{ key: 'apiKey', labelKey: 'setup.credentials.apiKey', secret: true }]),
         read: () => ({}),
         choice: { setting: 'mode', options: [{ value: 'key', labelKey: 'choice.key' }, { value: 'app', labelKey: 'choice.app' }] },
@@ -117,9 +118,11 @@ describe('ProviderPicker', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'choice.app' }));
 
-    expect((useProviderStore.getState().entries.choosy?.settings as { mode: string }).mode).toBe('app');
-    expect(await screen.findByLabelText('setup.credentials.appId')).toBeInTheDocument();
+    const appId = await screen.findByLabelText('setup.credentials.appId');
     expect(screen.queryByLabelText('setup.credentials.apiKey')).toBeNull();
+    expect((useProviderStore.getState().entries.choosy?.settings as { mode: string }).mode).toBe('key');
+    fireEvent.change(appId, { target: { value: 'app-1' } });
+    fireEvent.click(screen.getByTitle('simpleSettings.validate'));
     await waitFor(() => expect(setSetting).toHaveBeenCalledWith('settings.choosy.mode', 'app'));
   });
 

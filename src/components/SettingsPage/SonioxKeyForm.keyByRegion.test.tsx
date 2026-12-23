@@ -10,6 +10,9 @@ vi.mock('../../providers/soniox/voiceFieldReconcile', () => ({ reconcileSonioxVo
 
 import '../../locales';
 import { SonioxKeyForm } from './SonioxKeyForm';
+import { saveKey } from '../../app/apiKeys';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRegionChangeStore } from '../../stores/regionChangeStore';
@@ -19,31 +22,25 @@ import type { KeyRegions } from '../../providers/soniox/keyRegion';
 import type { AnyProvider } from '../../lib/provider/types';
 
 const provider = sonioxProvider as unknown as AnyProvider;
-const auth = { signedIn: false, getToken: async () => null };
 const settings = () => useProviderStore.getState().entries.soniox!.settings as Record<string, unknown>;
 const creds = () => useProviderStore.getState().entries.soniox!.credentials as Record<string, string>;
 const line = () => document.querySelector('.soniox-key__line');
-const mount = (detect: (key: string) => Promise<KeyRegions>) => render(<SonioxKeyForm provider={provider} auth={auth} disabled={false} detect={detect} />);
+const mount = (detect: (key: string) => Promise<KeyRegions>) => render(<SonioxKeyForm provider={provider} disabled={false} detect={detect} onSave={(input) => saveKey(provider, input)} onCheck={check} />);
+// The key's check, answered here and never asked of Soniox: a key that is stored works.
+const check = async () => { useProviderStore.setState({ readiness: { ...useProviderStore.getState().readiness, soniox: { state: 'ready', models: [] } } as never }); };
 const pasteAndSave = (key: string) => {
   fireEvent.change(screen.getByLabelText('API key'), { target: { value: key } });
   fireEvent.click(screen.getByRole('button', { name: 'Save and find its region' }));
 };
 
 beforeEach(async () => {
+  setVaultBackend(memoryBackend());
   registerRunPhase(() => 'idle');
   useRegionChangeStore.setState({ question: null });
   runsOn('soniox');
   useProviderStore.setState({ entries: {}, readiness: {} });
   await useProviderStore.getState().load(sonioxProvider);
   await useProviderStore.getState().updateSettings(sonioxProvider, { region: 'us' });
-  // The key's check, answered here and never asked of Soniox: a key that is stored works.
-  useProviderStore.setState({
-    refreshReadiness: (async () => {
-      const r = { state: 'ready', models: [] } as const;
-      useProviderStore.setState({ readiness: { ...useProviderStore.getState().readiness, soniox: r } as never });
-      return r;
-    }) as never,
-  });
 });
 afterEach(() => { cleanup(); useRegionChangeStore.getState().answer(false); });
 
@@ -85,15 +82,16 @@ describe('the Soniox key: one field, by region', () => {
     expect(creds().apiKeyJp).toBe('sk-jp');
   });
 
-  it('with a custom voice, declining keeps the region and offers the switch', async () => {
+  it('with a custom voice, declining keeps the region and stores nothing; the key stays in the field', async () => {
     await useProviderStore.getState().updateSettings(sonioxProvider, { voice: 'uuid-custom-us' });
     mount(async () => ({ accepted: ['jp'], unreachable: [] }));
     pasteAndSave('sk-jp');
     await waitFor(() => expect(useRegionChangeStore.getState().question).not.toBeNull());
     useRegionChangeStore.getState().answer(false);
-    expect(await screen.findByRole('button', { name: 'Switch to 日本 (Japan)' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save and find its region' })).toBeEnabled());
     expect(settings().region).toBe('us');
     expect(settings().voice).toBe('uuid-custom-us');
-    expect(line()).toHaveTextContent('Key saved · Belongs to 日本 (Japan)');
+    expect(creds().apiKeyJp).toBe('');
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-jp');
   });
 });

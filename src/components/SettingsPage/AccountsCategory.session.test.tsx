@@ -24,9 +24,12 @@ vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn
 const profile = vi.hoisted(() => ({ quota: { balance: 12_400_000 } as { balance?: number } | null }));
 vi.mock('../../contexts/UserProfileContext', () => ({ useOptionalUserProfile: () => ({ quota: profile.quota }) }));
 
+import { registerRunPhase } from '../../app/runPhase';
 import { AccountsCategory } from './AccountsCategory';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
+import { sonioxProvider } from '../../providers/soniox/provider';
+import { saveTestKey } from '../../stores/keyStore.testing';
 import { useAccountStore } from '../../stores/accountStore';
 import { useModelStore } from '../../stores/modelStore';
 import { setUseOwnBalance } from '../../lib/session/payerChoice';
@@ -38,6 +41,7 @@ beforeEach(() => {
   authState.signedIn = true;
   profile.quota = { balance: 12_400_000 };
   localStorage.clear();
+  registerRunPhase(() => 'idle');
   useAccountStore.setState({ account: null });
   useModelStore.setState({ initialized: true } as never);
   runsOn('soniox');
@@ -79,6 +83,10 @@ describe('accounts and keys during a session: partly locked', () => {
 
 describe('the Soniox row after its key is removed', () => {
   it("the row's state and button follow at once: no key line, Needs a key", async () => {
+    useProviderStore.setState({ entries: {} });
+    await useProviderStore.getState().load(sonioxProvider);
+    await saveTestKey(sonioxProvider, { apiKey: 'sk-us' });
+    useProviderStore.setState({ readiness: { soniox: { state: 'ready', models: [] } } as never });
     render(<AccountsCategory locked={false} />);
     expect(state('Soniox')).toHaveTextContent('Key saved');
     fireEvent.click(within(row('Soniox')).getByRole('button', { name: 'View' }));

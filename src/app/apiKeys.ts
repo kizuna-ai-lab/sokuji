@@ -12,7 +12,7 @@ import { sameValue } from '../lib/presets/values';
 import type { AnyProvider } from '../lib/provider/types';
 import { requestRegionChange } from '../lib/region/regionChange';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entriesOf, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
+import { changeVault, entriesOf, entryOf, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { currentAuth } from './currentAuth';
 import { currentRunPhase } from './runPhase';
@@ -140,6 +140,25 @@ export async function addKey(p: AnyProvider, input: KeyInput): Promise<KeyResult
     bound: key.bound,
     presets: (ref) => (saved.length === 0 && !ref ? presetValues(p, made.id, key.bound) : undefined),
   });
+}
+
+/** Whether there is nothing to choose between: at most one key, in use, and no preset. One field stands for it then. */
+export function isOnlyKey(place: string, presets: readonly unknown[], keys: Pick<KeyStoreState, 'document' | 'refs'>): boolean {
+  const saved = entriesOf(place, keys.document);
+  return presets.length === 0 && (saved.length === 0 || (saved.length === 1 && keys.refs[place] === saved[0].id));
+}
+
+/**
+ * Saves what stands in the one field. With nothing to choose between, the key there is changes, the fields not in the
+ * input staying as they are; otherwise it is another key, unless it is the one in use.
+ */
+export async function saveKey(p: AnyProvider, input: KeyInput): Promise<KeyResult> {
+  const place = placeOf(p);
+  const inUse = entryOf(place);
+  if (!inUse) return addKey(p, input);
+  const merged = { ...input, values: { ...inUse.values, ...input.values } };
+  if (isOnlyKey(place, usePresetStore.getState().presets, useKeyStore.getState())) return replaceKey(p, inUse.id, merged);
+  return addKey(p, sameValues(merged.values, inUse.values) ? merged : input);
 }
 
 /** Uses a saved key, with the settings that go with it. */
