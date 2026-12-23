@@ -371,4 +371,5 @@ Where the work differs from the tasks above, and why:
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it
   waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; a damaged
   file is described like a locked keychain.
-- The macOS and Windows update checks need a signed build: they are done on the pull request's.
+- The Windows update check and the macOS checks of the move, Deny and Try again are done on the pull request's builds.
+  Whether the Keychain asks on an update needs the signed macOS build, which only `main` makes: checked before a release.
