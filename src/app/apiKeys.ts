@@ -13,7 +13,7 @@ import { sameValue } from '../lib/presets/values';
 import type { AnyProvider } from '../lib/provider/types';
 import { requestRegionChange } from '../lib/region/regionChange';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entriesOf, entryOf, hasUnlanded, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
+import { changeVault, entriesOf, entryOf, hasUnlanded, noteKeyChange, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { currentAuth } from './currentAuth';
 import { currentRunPhase } from './runPhase';
@@ -133,7 +133,11 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
   let storing: Promise<boolean> | undefined;
   const apply = (): boolean => {
     if (locked() || usePresetStore.getState().current !== madeIn) return false;
-    if (ref !== undefined) newest.set(slot, choice);
+    if (ref !== undefined) {
+      newest.set(slot, choice);
+      // Newer than the key a move in this launch would put in use, also when it is the same entry, edited.
+      noteKeyChange(place);
+    }
     useProviderStore.getState().changeWithKey(p, step.bound ?? {}, () => {
       const put = () => { storing = change && changeVault(change, { after: follow }); };
       const name = () => { if (ref !== undefined) showRef(place, ref); };

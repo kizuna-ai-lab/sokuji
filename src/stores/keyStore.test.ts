@@ -15,7 +15,7 @@ vi.mock('../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsServ
 import useLogStore from './logStore';
 import { setVaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, refVersion, retryVault, setKeysLocked, setRef, showRefs, useKeyStore } from './keyStore';
+import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, refVersion, retryVault, setKeysLocked, setRef, showRefs, useKeyStore } from './keyStore';
 
 const key = (id: string, apiKey = `value-${id}`, place = 'gemini'): KeyEntry => ({ id, place, values: { apiKey }, with: {} });
 const doc = (...keys: KeyEntry[]): VaultDocument => ({ version: 1, migrated: {}, keys });
@@ -64,14 +64,77 @@ describe('which key is in use', () => {
     expect(setSetting).not.toHaveBeenCalled();
   });
 
-  it('tells a step that waited that another one was named meanwhile, by the user or by a preset', async () => {
-    use(memoryBackend(doc(key('a'), key('b'))));
+});
+
+describe('the user\'s choice', () => {
+  it('is what the user changes, not a key read, taken as the only one, or set by the app', async () => {
+    use(memoryBackend(doc(key('a'), key('b'), key('o', 'x', 'openai'))));
+    stored.set('settings.gemini.keyId', 'a');
     await loadVault();
-    const before = refVersion('gemini');
-    await setRef('gemini', 'a');
-    expect(refVersion('gemini')).toBe(before + 1);
+    expect(await loadRef('gemini')).toBe('a');
+    expect(await loadRef('openai')).toBe('o');
+    await setRef('gemini', 'b');
+    expect([refVersion('gemini'), refVersion('openai')]).toEqual([0, 0]);
+    noteKeyChange('gemini');
+    expect([refVersion('gemini'), refVersion('openai')]).toEqual([1, 0]);
+    use(memoryBackend(doc()));
+    expect(refVersion('gemini')).toBe(0);
+  });
+
+  it('is a preset switched to that names another key, not one that names the same', async () => {
+    use(memoryBackend(doc(key('a'), key('b'))));
+    stored.set('settings.gemini.keyId', 'a');
+    await loadVault();
+    await loadRef('gemini');
+    showRefs({ gemini: 'a' });
+    expect(refVersion('gemini')).toBe(0);
     showRefs({ gemini: 'b' });
-    expect(refVersion('gemini')).toBe(before + 2);
+    expect(refVersion('gemini')).toBe(1);
+  });
+
+  it('made while the one in use is read, stays', async () => {
+    use(memoryBackend(doc(key('a'), key('b'))));
+    stored.set('settings.gemini.keyId', 'a');
+    await loadVault();
+    let open!: () => void;
+    getSetting.mockImplementationOnce(async (k: string, def: unknown) => {
+      await new Promise<void>((resolve) => { open = resolve; });
+      return stored.has(k) ? stored.get(k) : def;
+    });
+    const loading = loadRef('gemini');
+    await vi.waitFor(() => expect(open).toBeDefined());
+    noteKeyChange('gemini');
+    await setRef('gemini', 'b');
+    open();
+    expect(await loading).toBe('b');
+    expect(entryOf('gemini')?.id).toBe('b');
+    expect(refVersion('gemini')).toBe(1);
+  });
+
+  it('made while another place takes its only key, is not taken over', async () => {
+    let heard = () => {};
+    let now = doc();
+    use({ ...memoryBackend(), read: async () => ({ state: 'ok' as const, document: now, protection: 'account' as const }), onChange: (l: () => void) => { heard = l; } });
+    await loadVault();
+    await loadRef('gemini');
+    await loadRef('openai');
+    let open!: () => void;
+    let held = false;
+    setSetting.mockImplementationOnce(async (k: string, v: unknown) => {
+      held = true;
+      await new Promise<void>((resolve) => { open = resolve; });
+      stored.set(k, v);
+      return { success: true };
+    });
+    now = doc(key('a'), key('o', 'x', 'openai'));
+    heard();
+    await vi.waitFor(() => expect(held).toBe(true));
+    await setRef('openai', '');
+    open();
+    await vi.waitFor(() => expect(entryOf('gemini')?.id).toBe('a'));
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(useKeyStore.getState().refs.openai).toBe('');
+    expect(stored.get('settings.openai.keyId')).toBe('');
   });
 });
 

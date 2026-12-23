@@ -220,7 +220,7 @@ export function retryVault(): Promise<void>;                 // after 'unreadabl
 export function loadRef(place: string): Promise<string>;     // storage, else the place's only entry (then stored), else ''
 export function setRef(place: string, id: string): Promise<boolean>;
 export function showRef(place: string, id: string): void;    // shown in use, not stored (an entry that did not land)
-export function refVersion(place: string): number;           // how often the place's key was chosen, entered or edited in this launch
+export function refVersion(place: string): number;           // how often the user chose, entered or edited the place's key in this launch; not a key read, taken or moved
 export function noteKeyChange(place: string): void;          // the user changed the place's key, its entry in use the same or not
 export function entryOf(place: string): KeyEntry | null;     // what the reference names
 export function entriesOf(place: string): readonly KeyEntry[];
@@ -300,9 +300,11 @@ place not in `migrated`; the desktop, whenever plain values are there (a downgra
    All empty: record nothing, touch no reference, stop (the desktop removes plain values that are cleared).
 2. An entry of the place with the same values is used; else, in the extension, an existing `migrated-<place>` is used as
    it is; else a new entry (`with` = the stored values of `boundSettings`, those never stored left out).
-   Write it with `migrated[place]`.
+   Write it with `migrated[place]`. Whether it was stored is its own `after`, not `changeVault`'s answer: that one also
+   answers for what follows other changes, and one of those may fail.
 3. Read the backend again; the entry must equal the old values (or be the one kept as it is). Then `setRef`, unless the
-   place's key changed since step 2 began (`refVersion`): the user chose, entered or edited a key meanwhile, and it stays.
+   user changed the place's key in this launch (`refVersion` is not 0): chosen, entered or edited, before the move or while
+   it ran, that key stays.
 4. `removesOld`: `removeSettings(oldCredentialKeys(p))`.
 
 Any failure: one report, old values stay stored and are the ones used this launch. `unreadable`: nothing is migrated,
@@ -399,7 +401,11 @@ The tasks above are kept in step with the code. What changed on the way, and why
   (`refVersion`); a file that may not even be copied is moved aside, and a read finishes a replacement the app stopped in;
   the keychain is named only when the system would not decrypt the file (`cause`); a switch derives the pair again for a
   provider that landed while it read storage. After the third: editing the key in use counts as a choice too
-  (`noteKeyChange`), and Try again moves what waited once the change is stored, even when a step after it failed. Left as it is: a file whose bytes are damaged is told apart from one the
+  (`noteKeyChange`), and Try again moves what waited once the change is stored, even when a step after it failed. After the
+  fourth: only the user's changes count (`refVersion` counts no key read, taken as the only one, or moved), from the start
+  of the launch, so one made while the old values are read stays too; the move tells whether its own change was stored
+  apart from the steps that follow other changes; and a place the user chose a key for while another place took its only
+  one is not taken over. Left as it is: a file whose bytes are damaged is told apart from one the
   keychain refused only by asking the system again, which on macOS would show its question once more right after the user
   said no; so it is named as the keychain's.
 - Part 2 changed two things described above. `setCredential` is gone: a key is stored when it is confirmed, through
