@@ -14,6 +14,7 @@ export function useSwitchNames(): Record<SwitchId, string> {
     translateSpeaker: t('settingsPage.audio.flow.translate', 'Translate'),
     translateParticipant: t('settingsPage.audio.flow.translate', 'Translate'),
     otherHears: t('settingsPage.audio.flow.switchOtherHears', 'The other side hears'),
+    reviewSpeech: t('simpleConfig.reviewSpeech', 'Review before speaking'),
     iHear: t('settingsPage.audio.flow.switchIHear', 'I hear'),
     meToo: t('audioPanel.meToo', 'I hear it too'),
     passthrough: t('audioPanel.realVoicePassthrough', 'Passthrough'),

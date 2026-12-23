@@ -104,6 +104,7 @@ const TARGETS: Record<string, Target> = {
   'system-audio': { category: 'lineup', tab: 'audio', anchor: 'participant' },
   // The speech rows, one by one: where the audio page's drawing takes you (B-27).
   'speech-other-hears': { category: 'lineup', tab: 'audio', anchor: 'speech-other-hears' },
+  'speech-review': { category: 'lineup', tab: 'audio', anchor: 'speech-review' },
   'speech-me-too': { category: 'lineup', tab: 'audio', anchor: 'speech-me-too' },
   'speech-passthrough': { category: 'lineup', tab: 'audio', anchor: 'speech-passthrough' },
   'speech-i-hear': { category: 'lineup', tab: 'audio', anchor: 'speech-i-hear' },

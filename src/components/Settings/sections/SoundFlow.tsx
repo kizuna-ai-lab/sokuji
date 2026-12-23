@@ -30,7 +30,7 @@ import { BOX_H, DIVIDER_X, FitText, SLOT, StageBox, type BoxState, type FlowGrou
 /** Where a part of the drawing takes you: a `navigateToSettings` target (the page scrolls to `#<target>-section`). */
 export type SoundFlowTarget =
   | 'microphone' | 'participant' | 'participant-source'
-  | 'speech-other-hears' | 'speech-me-too' | 'speech-passthrough' | 'speech-i-hear' | 'speech-playback'
+  | 'speech-other-hears' | 'speech-review' | 'speech-me-too' | 'speech-passthrough' | 'speech-i-hear' | 'speech-playback'
   | 'lineup-transcription-part' | 'lineup-translation-part' | 'lineup-speech-part' | 'lineup-notes';
 
 export type { FlowGroup };
@@ -107,6 +107,14 @@ const OUT_W = 154;
  * room is the box less the mark, the gap and 4 units at each edge; where nothing is measured it is taken at its widest.
  */
 const WARN = { size: 10, gap: 4, nameMax: 74 } as const;
+/**
+ * The review box on my row's way out (owner, 2026-12-23): between Speech and the virtual microphone, and before the
+ * "I hear it too" branch, since speech held for review plays on neither. A step of its own and not a switch on the line,
+ * because the line runs on while it is off. The switch inside, its name's room 4 clear of it and of the edge.
+ */
+const REVIEW = { x0: 432, x1: 532, switchX: 450, labelX: 499, labelMax: 58 } as const;
+/** Where "I hear it too" leaves my row's way out, and the height it runs at. */
+const EAR = { x: 545, y: 90 } as const;
 const middle = ([s0, s1]: readonly [number, number]) => (s0 + s1) / 2;
 /**
  * The notes box (spec §6.6) lines up with the rows above and below it (owner, 2026-12-09): the stage boxes' left and
@@ -300,6 +308,7 @@ export function SoundFlow({
     const intoMic = { speech: speechPart, passthrough: virtualBus && passthroughOn && (speechPart || transcribesOnly) };
     const outName = side === 'mine' ? otherHearsName : iHearName;
     const translateRuns = isUsed && runs('translation');
+    const review = side === 'mine' ? switches.reviewSpeech : undefined;
     return (
       <g className={`sound-flow__side${isUsed ? '' : ' is-unused'}`} data-side={side}>
         <Box x={6} y={y} w={96} label={sourceName} state={sourceState} id={side === 'mine' ? 'mic' : 'voice'} warn={warn} warnReason={warn ? warnReason : undefined}
@@ -338,25 +347,33 @@ export function SoundFlow({
             </g>
           );
         })}
-        <Leg name={side === 'mine' ? 'otherHears' : 'iHear'} on={speechPart} d={`M416 ${mid}H553`} tip={tipRight(OUT_X, mid)}
-          label={side === 'theirs' && conflict === 'blocked-wanted' ? notInEffect : outName} lx={488} ly={mid - 7} max={136}
+        <Leg name={side === 'mine' ? 'otherHears' : 'iHear'} on={speechPart} d={review ? `M416 ${mid}H${REVIEW.x0}M${REVIEW.x1} ${mid}H553` : `M416 ${mid}H553`} tip={tipRight(OUT_X, mid)}
+          label={side === 'theirs' && conflict === 'blocked-wanted' ? notInEffect : outName} lx={488} ly={side === 'mine' ? y - 3 : mid - 7} max={136}
           why={side === 'theirs' && conflict === 'blocked-wanted'}
           go={{ target: side === 'mine' ? 'speech-other-hears' : 'speech-i-hear', name: outName, onGo }} />
         {notes && (
           <Leg name={side === 'mine' ? 'notesMine' : 'notesTheirs'} on={notes.on && isUsed}
             d={side === 'mine' ? `M158 ${y + BOX_H}V95` : `M158 ${y}V137`} tip={side === 'mine' ? tipDown(158, 102) : tipUp(158, 130)} />
         )}
+        {review && (
+          <>
+            <Box x={REVIEW.x0} y={y} w={REVIEW.x1 - REVIEW.x0} label={t('settingsPage.audio.flow.switchReview', 'Review')} id="review"
+              state={speechPart && review.on && !review.dim ? 'on' : 'off'} labelX={REVIEW.labelX} labelMax={REVIEW.labelMax}
+              go={{ target: 'speech-review', name: switchNames.reviewSpeech, onGo }} />
+            {flowSwitch('reviewSpeech', REVIEW.switchX, mid, { inBox: true })}
+          </>
+        )}
         {side === 'mine' && (
           <>
             <Box x={OUT_X} y={y} w={OUT_W} label={toThem} state={virtualBus && (intoMic.speech || intoMic.passthrough) ? 'on' : 'off'} id="virtual-mic"
               go={{ target: 'speech-other-hears', name: toThem, onGo }} />
-            <Leg name="meToo" on={isUsed && speechRuns && otherHears && meToo} d={`M474 ${mid}V116H640V${ROW_Y.theirs}`} tip={tipDown(640, ROW_Y.theirs)}
-              label={meTooName} lx={515} ly={110} max={80}
+            <Leg name="meToo" on={isUsed && speechRuns && otherHears && meToo} d={`M${EAR.x} ${mid}V${EAR.y}H640V${ROW_Y.theirs}`} tip={tipDown(640, ROW_Y.theirs)}
+              label={meTooName} lx={595} ly={EAR.y - 6} max={80}
               go={{ target: 'speech-me-too', name: meTooName, onGo }} />
-            {flowSwitch('meToo', 574, 116)}
+            {flowSwitch('meToo', 640, 116)}
             {virtualBus && (
               <Leg name="passthrough" on={intoMic.passthrough} d={`M54 ${y}V14H637V${y - 7}`} tip={tipDown(637, y)}
-                label={`${passthroughName} ${passthroughPercent}%`} lx={450} ly={27} max={230}
+                label={`${passthroughName} ${passthroughPercent}%`} lx={350} ly={27} max={140}
                 go={{ target: 'speech-passthrough', name: passthroughName, onGo }} />
             )}
             {/* Its line runs along the drawing's top edge. */}
