@@ -23,8 +23,7 @@
   // At the end of the line, also on a line of their own in a narrow window.
   &__actions { display: inline-flex; gap: 12px; margin-inline-start: auto; }
   // The field gives way before the button leaves the box; too short to type in, the button goes under it.
-  .api-key-input-group { flex-wrap: wrap; }
-  .api-key-input { flex: 1 1 140px; min-width: 0; }
+  .api-key-input-group { flex-wrap: wrap; .api-key-input { flex: 1 1 140px; min-width: 0; } }
   &__action {
     padding: 0; border: 0; background: none; font: inherit; font-size: 12px; color: vars.$text-secondary; cursor: pointer;
     &:hover:not(:disabled) { color: vars.$text-primary; text-decoration: underline; text-underline-offset: 2px; }
