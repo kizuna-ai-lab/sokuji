@@ -6,14 +6,15 @@ Issue: kizuna-ai-lab/sokuji#985.
 
 A user with two Google projects (one free, one paid with higher rate limits) has to replace the Gemini key by hand each
 time they change presets. Each session preset must remember which key it uses, and switching the preset must switch the
-key. On the way, keys leave plain storage: `localStorage` on the desktop, `chrome.storage.sync` in the extension.
+key. On the way, keys leave plain `localStorage` on the desktop.
 
 ### Goals
 
 - Several keys for one service; each preset uses one of them.
 - The user can see which key is in use, by its first and last characters.
-- Desktop: keys encrypted with the operating system's facility (`safeStorage`). Extension: keys on this device only, out
-  of reach of content scripts.
+- Desktop: keys encrypted with the operating system's facility (`safeStorage`). Extension: keys stay in
+  `chrome.storage.sync` and follow the user's Google account as today (the owner, 2026-12-24), out of reach of content
+  scripts.
 - Saved keys move by themselves.
 
 ### Not goals
@@ -71,13 +72,21 @@ unknown version, or a damaged one, is never written over.
 
 ### Extension
 
-- `chrome.storage.local`, key `secrets.vault`.
+- `chrome.storage.sync`, one item per entry, `secrets.key.<id>`: an item holds 8 KB, and two computers that change
+  different keys do not overwrite each other. `migrated` is kept per computer, in `local`.
+- Presets are per computer and are not synced, so one computer cannot tell whether another's preset uses an entry:
+  nothing is dropped automatically here. An entry no preset of this computer uses is listed as unused and can be chosen
+  or removed; the confirmation says that it goes from the user's other computers too. Replacing an entry's values
+  reaches them as well, which is what replacing a revoked key needs.
+- `chrome.storage.onChanged` brings another computer's change into the loaded entries, outside a session.
 - `setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' })` on `local` and `sync`, at the service worker's start and before
   the vault's first write. No content script reads either area today; the subtitle overlay iframe must be checked.
 
 ## 4. The reference
 
-- `settings.<place>.keyId`, a string, `''` for none. It is a preset key, and in the extension a `LOCAL_AREA_KEYS` one.
+- `settings.<place>.keyId`, a string, `''` for none. It is a preset key, and in the extension a `LOCAL_AREA_KEYS` one:
+  presets differ per computer, so a switch on one must not change the key in use on another. Never set on this computer,
+  it takes the place's entry when there is exactly one; with several, the user chooses.
 - Settings that only work with their key become preset keys too, out of `OTHER_PAGE_FIELDS`: `authMode` (Volcengine AST2,
   Palabra) and `soniox.region`. An entry records them in `with`, so choosing a key that another preset uses brings them.
 - `ProviderEntry.credentials` keeps its shape, filled from the entry the reference names; everything that reads it is
@@ -94,7 +103,7 @@ unknown version, or a damaged one, is never written over.
 | The key entered equals an entry of the place | That entry is used; none is added |
 | Another preset's key is chosen | The reference and `with` are written; the current preset records them |
 | A key is removed | Confirmed, naming the presets that use it; references to it become `''` |
-| A preset is deleted, or a reference moves | An entry that no preset and no current reference names is dropped. Skipped when the preset list cannot be read |
+| A preset is deleted, or a reference moves | An entry that no preset and no current reference names is dropped (desktop only, §3). Skipped when the preset list cannot be read |
 | A session is running | The keys are locked, as now |
 
 ## 5. Screens
@@ -120,8 +129,9 @@ At launch, before any provider entry loads, for each place not in `migrated`:
 1. Read the old values as `readProvider` does now, `storedAt.fallbacks` included.
 2. Write an entry with them and `migrated[place]`; read the document back and compare.
 3. Only when equal: write `settings.<place>.keyId`.
-4. Desktop: remove the old plain values, the fallbacks' too. Extension: leave the ones in `sync` for this version, so a
-   computer that has not updated keeps its key; the next version removes them. Removing a key in the app removes its
+4. Desktop: remove the old plain values, the fallbacks' too. Extension: the entry's id is
+   `migrated-<place>`, so two computers that migrate make the same one; the old values stay for this version, so a
+   computer that has not updated keeps its key, and the next version removes them. Removing a key in the app removes its
    `sync` copy at once.
 
 Presets made before this (second pull request): when the preset list loads, one that has no `keyId` for a place gets the
@@ -134,8 +144,9 @@ entered again. Removed `localStorage` values can stay in LevelDB's files until i
 
 ## 7. Text to correct
 
-- `docs/privacy-policy.html`: "the browser's secure storage mechanisms" is not true of the extension.
-- `setup.credentials.ownKeyDesc` ("stored on this device only") becomes true in the extension.
+- `docs/privacy-policy.html`: "stored locally" and "the browser's secure storage mechanisms" are not true of the
+  extension: the keys sync with the Google account when Chrome sync is on.
+- `setup.credentials.ownKeyDesc` ("stored on this device only"): the extension needs wording of its own that names Chrome sync.
 - The website's `/privacy` page (kizuna-ai-lab/sokuji-backend) is checked against the new behaviour.
 
 ## 8. Delivery
@@ -153,7 +164,7 @@ The first is complete alone: one key per service, as today.
 - `classified.test.ts` covers `keyId`; a test asserts that no preset value and no telemetry property holds a credential.
 - Electron on Linux: a round trip over a restart, with a keyring and with `--password-store=basic`.
 - macOS and Windows: update from the released version with saved keys; on macOS, whether the update asks for the keychain.
-- Extension: two panels; content scripts refused; the subtitle overlay works; a second profile takes over keys from `sync`.
+- Extension: two panels; content scripts refused; the subtitle overlay works; a second computer sees the synced keys and keeps its own choice.
 
 ## 10. Left to the builder
 
