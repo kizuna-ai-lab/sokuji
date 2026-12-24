@@ -126,6 +126,58 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
   return whole || best <= Math.floor(n / 3) ? bj : -1;
 }
 
+const WORD_VALUE = new Map<string, number>([
+  ...['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+    'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'].map((w, i): [string, number] => [w, i]),
+  ...['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'].map((w, i): [string, number] => [w, 20 + 10 * i]),
+  ...[...'〇一二三四五六七八九'].map((c, i): [string, number] => [c, i]), ['零', 0], ['两', 2],
+]);
+/** Words that multiply what stands before them, and the ones among them that close a group (`two thousand`, 二万). */
+const WORD_TIMES = new Map<string, number>([
+  ['hundred', 100], ['thousand', 1e3], ['million', 1e6], ['十', 10], ['百', 100], ['千', 1e3], ['万', 1e4], ['億', 1e8], ['亿', 1e8],
+]);
+const GROUPS = new Set(['thousand', 'million', '万', '億', '亿']);
+const isNumberWord = (w: string): boolean => WORD_VALUE.has(w) || WORD_TIMES.has(w) || w === 'and';
+
+/** The number that English or Chinese/Japanese number words say; null when they are not one number. */
+function numberOf(words: readonly string[]): number | null {
+  if (!words.length || words[0] === 'and' || words[words.length - 1] === 'and') return null;
+  if (words.length > 1 && words.every((w) => CJK.test(w) && WORD_VALUE.has(w))) return Number(words.map((w) => WORD_VALUE.get(w)).join('')); // 二〇二五
+  let total = 0;
+  let group = 0;
+  let unit: number | null = null;
+  for (const w of words) {
+    const times = WORD_TIMES.get(w);
+    const value = WORD_VALUE.get(w);
+    if (times !== undefined) {
+      if (GROUPS.has(w)) {
+        total += (group + (unit ?? 0) || 1) * times;
+        group = 0;
+      } else {
+        group += (unit ?? 1) * times;
+      }
+      unit = null;
+    } else if (value !== undefined) {
+      if (unit === null) unit = value;
+      else if (unit >= 20 && unit % 10 === 0 && value > 0 && value < 10) unit += value;   // twenty five
+      else return null;                                                                    // two numbers
+    }
+  }
+  return total + group + (unit ?? 0);
+}
+
+/**
+ * How many of `words` are heard once a hypothesis ending in the digits `last` has reached `upTo` of them: when those
+ * digits stand for number words that go on past `upTo` (`twenty five` heard as `25`), all of that number.
+ */
+function pastNumber(words: readonly string[], upTo: number, last: string | undefined): number {
+  if (last === undefined || !/^[0-9]+$/.test(last)) return upTo;
+  for (let k = Math.max(1, upTo); k <= words.length && isNumberWord(words[k - 1]); k++) {
+    for (let s = k - 1; s >= 0 && isNumberWord(words[s]); s--) if (numberOf(words.slice(s, k)) === Number(last)) return k;
+  }
+  return upTo;
+}
+
 /** A re-run's hypothesis and `at`, the end of the audio window it was run on. */
 interface Hyp { text: string; toks: Token[]; at: number }
 
@@ -271,7 +323,9 @@ export class Commit {
     const heard = norms(tokenize(hypothesis));
     const seed = this.seedNorms;
     const all = [...seed, ...norms(toks)];
-    const upTo = heard.length ? anchorEnd(heard, all, this.opts.anchor, true) : 0;
+    let upTo = heard.length ? anchorEnd(heard, all, this.opts.anchor, true) : 0;
+    upTo = pastNumber(all, upTo, heard.filter((w) => LETTER.test(w)).pop());
+    while (upTo > 0 && upTo < all.length && !LETTER.test(all[upTo])) upTo++;   // a mark is heard with the words before it
     const reached = Math.max(0, upTo - seed.length);
     if (upTo >= all.length) return { text: this.final(hypothesis), carried: [], moved: 0 };
     const kept = toks.filter((t) => t.start < keep).length;

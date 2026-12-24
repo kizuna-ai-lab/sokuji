@@ -181,6 +181,22 @@ describe('Commit.finalBefore', () => {
     expect(c.finalBefore('今日は晴れです。', 0)).toEqual({ text: '今日は晴れです。', carried: [], moved: 5 });
     expect(c.finalBefore('今日は晴れです', 0).text).toBe('今日は晴れです。');
   });
+  it('a number the hypothesis writes as digits reaches all the words settled for it', () => {
+    const seeded = (...norms: string[]) => { const c = new Commit(); c.seed(norms); return c; };
+    expect(seeded('twenty', 'five').finalBefore('25', 0)).toEqual({ text: '', carried: [], moved: 0 });
+    expect(seeded('twenty', 'five', 'apples').finalBefore('25', 0).carried).toEqual(['apples']);
+    expect(settled('it costs twenty five. okay then').finalBefore('It costs 25.', 0)).toEqual({ text: 'it costs twenty five.', carried: [], moved: 2 });
+    expect(settled('one hundred and five okay').finalBefore('105', 0).text).toBe('one hundred and five');
+    expect(settled('千九百七十六。そうですね').finalBefore('1976。', 0)).toEqual({ text: '千九百七十六。', carried: [], moved: 5 });
+    expect(settled('二〇二五。そうですね').finalBefore('2025', 0).text).toBe('二〇二五。');
+    // Numbers it does not reach go on: they are other numbers.
+    expect(seeded('one', 'two', 'three').finalBefore('1 2', 0).carried).toEqual(['three']);
+    expect(seeded('five', 'six').finalBefore('5', 0).carried).toEqual(['six']);
+  });
+  it('hands on no mark by itself: the next segment would take its first character for it', () => {
+    const c = settled('今日は晴れです。そうですね');
+    expect(c.finalBefore('今日は晴れです', '今日は晴れです。'.length)).toEqual({ text: '今日は晴れです。', carried: [], moved: 5 });
+  });
   it('is the ordinary final when the hypothesis reaches past what had settled', () => {
     expect(settled('we ship on').finalBefore('we ship on Friday', 0)).toEqual({ text: 'we ship on Friday', carried: [], moved: 0 });
   });
