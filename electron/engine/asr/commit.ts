@@ -139,10 +139,9 @@ const WORD_TIMES = new Map<string, number>([
 const GROUPS = new Set(['thousand', 'million', '万', '億', '亿']);
 const isNumberWord = (w: string): boolean => WORD_VALUE.has(w) || WORD_TIMES.has(w) || w === 'and';
 
-/** The number that English or Chinese/Japanese number words say; null when they are not one number. */
+/** The number that English or Chinese/Japanese number words count to; null when they are not one number. */
 function numberOf(words: readonly string[]): number | null {
   if (!words.length || words[0] === 'and' || words[words.length - 1] === 'and') return null;
-  if (words.length > 1 && words.every((w) => CJK.test(w) && WORD_VALUE.has(w))) return Number(words.map((w) => WORD_VALUE.get(w)).join('')); // 二〇二五
   let total = 0;
   let group = 0;
   let unit: number | null = null;
@@ -158,12 +157,21 @@ function numberOf(words: readonly string[]): number | null {
       }
       unit = null;
     } else if (value !== undefined) {
-      if (unit === null) unit = value;
+      if (unit === null || (unit === 0 && CJK.test(w))) unit = value;                      // also 一百零五
       else if (unit >= 20 && unit % 10 === 0 && value > 0 && value < 10) unit += value;   // twenty five
       else return null;                                                                    // two numbers
     }
   }
   return total + group + (unit ?? 0);
+}
+
+/** Whether number words can be written as the digits `digits`: counted, digit by digit (`one two three`, 二〇二五), or as a year (`nineteen ninety`). */
+function saysDigits(words: readonly string[], digits: string): boolean {
+  if (numberOf(words) === Number(digits)) return true;
+  const values = words.map((w) => WORD_VALUE.get(w));
+  if (words.length > 1 && values.every((v) => v !== undefined && v < 10)) return values.join('') === digits;
+  if (!/^[1-9][0-9][1-9][0-9]$/.test(digits)) return false;
+  return words.some((_, i) => i > 0 && numberOf(words.slice(0, i)) === Number(digits.slice(0, 2)) && numberOf(words.slice(i)) === Number(digits.slice(2)));
 }
 
 /**
@@ -173,7 +181,7 @@ function numberOf(words: readonly string[]): number | null {
 function pastNumber(words: readonly string[], upTo: number, last: string | undefined): number {
   if (last === undefined || !/^[0-9]+$/.test(last)) return upTo;
   for (let k = Math.max(1, upTo); k <= words.length && isNumberWord(words[k - 1]); k++) {
-    for (let s = k - 1; s >= 0 && isNumberWord(words[s]); s--) if (numberOf(words.slice(s, k)) === Number(last)) return k;
+    for (let s = k - 1; s >= 0 && isNumberWord(words[s]); s--) if (saysDigits(words.slice(s, k), last)) return k;
   }
   return upTo;
 }
@@ -190,6 +198,9 @@ const isNonCjkAlnum = (ch: string | undefined): boolean => {
   const form = ch.normalize('NFKC');
   return !CJK.test(form) && !SPACELESS.test(form);
 };
+
+/** At the start of a text cut right after a word: the marks that belong to that word, and a dash standing between the two. */
+const MARKS_BEFORE = /^(?:(?![¿¡#@&§])[\p{Pe}\p{Pf}\p{Po}])*\s*(?:\p{Pd}+\s+)?/u;
 
 export class Commit {
   private readonly opts: CommitOptions;
@@ -237,7 +248,7 @@ export class Commit {
 
   /** The start of a seeded segment's text, without the mark that ended the words before it. */
   private lead(text: string): string {
-    return this.seedOnly ? text.replace(/^[^\p{L}\p{N}]+/u, '') : text;
+    return this.seedOnly ? text.replace(MARKS_BEFORE, '') : text;
   }
 
   /**

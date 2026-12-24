@@ -193,6 +193,22 @@ describe('Commit.finalBefore', () => {
     expect(seeded('one', 'two', 'three').finalBefore('1 2', 0).carried).toEqual(['three']);
     expect(seeded('five', 'six').finalBefore('5', 0).carried).toEqual(['six']);
   });
+  it('a number said digit by digit, as a year or with a 零 is one number too', () => {
+    const seeded = (...norms: string[]) => { const c = new Commit(); c.seed(norms); return c; };
+    expect(seeded('一', '百', '零', '五').finalBefore('105', 0).carried).toEqual([]);
+    expect(settled('one two three. ok').finalBefore('123.', 0)).toEqual({ text: 'one two three.', carried: [], moved: 1 });
+    expect(settled('nineteen ninety. okay').finalBefore('1990.', 0)).toEqual({ text: 'nineteen ninety.', carried: [], moved: 1 });
+    expect(settled('twenty twenty five. okay').finalBefore('2025.', 0)).toEqual({ text: 'twenty twenty five.', carried: [], moved: 1 });
+    expect(seeded('zero', 'five', 'okay').finalBefore('05', 0).carried).toEqual(['okay']);
+    expect(seeded('twenty', 'thirty').finalBefore('20', 0).carried).toEqual(['thirty']);
+  });
+  it('a seeded segment loses the mark that ended the words before it, not one its own text starts with', () => {
+    const heard = (text: string) => { const c = new Commit(); c.seed(['okay']); return [c.push(text, 1).tentative, c.final(text)]; };
+    for (const [text, own] of [['Okay. -5 degrees', '-5 degrees'], ['Okay. $20', '$20'], ['Okay. “Next” one', '“Next” one'],
+      ['Okay." Next', 'Next'], ['Okay, next', 'next'], ['Okay… next', 'next'], ['Okay — next', 'next'], ['Okay。「次', '「次']]) {
+      expect(heard(text), text).toEqual([own, own]);
+    }
+  });
   it('hands on no mark by itself: the next segment would take its first character for it', () => {
     const c = settled('今日は晴れです。そうですね');
     expect(c.finalBefore('今日は晴れです', '今日は晴れです。'.length)).toEqual({ text: '今日は晴れです。', carried: [], moved: 5 });
