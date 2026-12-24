@@ -8,7 +8,7 @@ import type { Machine } from '../accel/machine';
 import { probe } from '../accel/probe';
 import { seams } from '../accel/seams';
 import { SPEAKER_MODEL_ID, speakerModel, splitArtifact } from '../catalog';
-import { FEED_MS, LOAD_MS, guarded } from '../deadline';
+import { FEED_MS, LOAD_MS, guarded, withDeadline } from '../deadline';
 import { cachedFilePath } from '../models/hfCache';
 import * as native from '../native';
 import { TIER_DEVICE, planConfig, tierAvailable, type Plan } from '../planner';
@@ -29,12 +29,20 @@ const WARM_UP_S = 30;
 /** Fed in pieces this long, so a slow compile has a call's whole deadline. */
 const WARM_UP_PIECE_S = 3;
 
+/**
+ * The model's calls once it is loaded have deadlines of their own: a missed one ends the labels, not the engine, which
+ * goes on recognising and translating. (If the GPU itself hangs, the recognizer's next call says so.) Its load keeps the
+ * engine's: a load that hangs holds the thread every other load waits for, and only a new process frees that.
+ */
 export class NativeDiarBackend {
   static readonly NAME = 'native_diar';
   private model: DiarModel | null = null;
+  /** A call never came back: the model's worker is lost with it, and so is anything queued behind. */
+  private hung = false;
 
   async load(modelRef: string, device: string, _computeType: string, config?: unknown): Promise<void> {
     await this.unload();
+    this.hung = false;
     try {
       const [repo, fname] = splitArtifact(modelRef);
       const path = fname ? cachedFilePath(repo, fname, (config as { revision?: string } | undefined)?.revision || 'main') : null;
@@ -58,19 +66,27 @@ export class NativeDiarBackend {
     }
   }
 
+  private limited<T>(call: Promise<T>, job: string): Promise<T> {
+    return withDeadline(call, FEED_MS, job, () => { this.hung = true; });
+  }
+
   async openStream(): Promise<SpeakerStream> {
     if (this.model === null) throw new BackendLoadError('native_diar not loaded');
-    const raw = await guarded(this.model.openStream(), FEED_MS, 'diar_open');
+    const raw = await this.limited(this.model.openStream(), 'diar_open');
     return {
-      feed: (pcm, sinceMs) => guarded(raw.feed(pcm, sinceMs), FEED_MS, 'diar_feed'),
+      feed: (pcm, sinceMs) => this.limited(raw.feed(pcm, sinceMs), 'diar_feed'),
       close: () => raw.close(),
     };
   }
 
+  /** Waits for calls still running, but not for one that hangs: other models' loads queue behind this. */
   async unload(): Promise<void> {
     const model = this.model;
     this.model = null;
-    await model?.unload().catch(() => {});
+    if (model === null) return;
+    const gone = model.unload();
+    if (this.hung) void gone.catch(() => {});
+    else await this.limited(gone, 'diar_unload').catch(() => {});
   }
 }
 registerBackend(NativeDiarBackend);

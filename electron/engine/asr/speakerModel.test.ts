@@ -2,9 +2,10 @@
 /** The speaker-label model: where it runs, why a session has none, one load for both sides, and its card's files. */
 import '../test/env';
 import fs from 'node:fs';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { machine, type DeviceProfile, type Machine } from '../accel/machine';
 import { SPEAKER_MODEL_ID, speakerModel } from '../catalog';
+import { FEED_MS, setStuckHandler } from '../deadline';
 import { deleteModel } from '../models/remove';
 import { downloadSpecs, modelSize } from '../models/specs';
 import { modelStatus } from '../models/status';
@@ -68,6 +69,44 @@ describe('warming up the speaker model', () => {
   it('the CPU compiles nothing', async () => {
     await load('cpu');
     expect(fed).toEqual([]);
+  });
+});
+
+describe('a speaker model that hangs', () => {
+  const never = () => new Promise<never>(() => {});
+  const stuck: string[] = [];
+  let restoreHome: () => void;
+  beforeEach(() => { restoreHome = freshHfHome(); stuck.length = 0; setStuckHandler((job) => stuck.push(job)); vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); setStuckHandler(() => {}); restoreHome(); });
+  const load = async (model: object) => {
+    const { artifact } = speakerModel()!.deployments[0];
+    cacheArtifact(artifact);
+    useNative({ init() {}, devices: () => [{ index: 0, kind: 'cpu' }], diarLoad: async () => model } as unknown as NativeModule, '');
+    const backend = new NativeDiarBackend();
+    await backend.load(artifact, 'cpu', 'q8_0');
+    return backend;
+  };
+
+  it('fails its call and does not have the engine killed; its unload is not waited for', async () => {
+    const unload = vi.fn(never);
+    const backend = await load({ openStream: async () => ({ feed: never, close() {} }), unload });
+    const stream = await backend.openStream();
+    const fed = expect(stream.feed(new Float32Array(160))).rejects.toThrow('diar_feed');
+    await vi.advanceTimersByTimeAsync(FEED_MS);
+    await fed;
+    await backend.unload();
+    expect(unload).toHaveBeenCalledTimes(1);
+    expect(stuck).toEqual([]);
+  });
+  it('an unload behind a call still running is waited for only so long: it holds up other models\' loads', async () => {
+    const backend = await load({ openStream: async () => ({ feed: never, close() {} }), unload: never });
+    let gone = false;
+    void backend.unload().then(() => { gone = true; });
+    await vi.advanceTimersByTimeAsync(FEED_MS - 1);
+    expect(gone).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(gone).toBe(true);
+    expect(stuck).toEqual([]);
   });
 });
 

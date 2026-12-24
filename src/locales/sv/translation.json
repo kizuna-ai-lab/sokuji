@@ -1733,7 +1733,7 @@
     "tts_degraded": "Röstuppspelningen är försämrad; den översatta texten fortsätter att komma.",
     "tts_degraded_voice": "Den här rösten kan inte användas med den här talmodellen ({{reason}}), så dess tal är avstängt. Välj en annan röst i Inställningar.",
     "resume_attempt_failed": "Återanslutningen misslyckades; försöker igen.",
-    "speaker_labels_off": "Talare numreras inte i den här sessionen; igenkänning och översättning fortsätter.",
+    "speaker_labels_off": "Vissa talare numreras inte i den här sessionen; igenkänning och översättning fortsätter.",
     "voice_fallback": "Den valda rösten var inte tillgänglig, så en annan röst används.",
     "auth": "Leverantören godkände inte autentiseringsuppgifterna: {{detail}}",
     "rate_limit": "Leverantören begränsar just nu förfrågningar; försök igen strax: {{detail}}",

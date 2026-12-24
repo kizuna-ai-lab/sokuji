@@ -1733,7 +1733,7 @@
     "tts_degraded": "Pemutaran suara menurun kualitasnya; teks terjemahan tetap masuk.",
     "tts_degraded_voice": "Suara ini tidak dapat digunakan dengan model suara ini ({{reason}}), sehingga suaranya dimatikan. Pilih suara lain di Pengaturan.",
     "resume_attempt_failed": "Penyambungan ulang gagal; mencoba lagi.",
-    "speaker_labels_off": "Pembicara tidak dinomori dalam sesi ini; pengenalan dan terjemahan tetap berjalan.",
+    "speaker_labels_off": "Sebagian pembicara tidak dinomori dalam sesi ini; pengenalan dan terjemahan tetap berjalan.",
     "voice_fallback": "Suara yang dipilih tidak tersedia, jadi suara lain digunakan.",
     "auth": "Penyedia tidak menerima kredensial: {{detail}}",
     "rate_limit": "Penyedia sedang membatasi permintaan; coba lagi sebentar lagi: {{detail}}",

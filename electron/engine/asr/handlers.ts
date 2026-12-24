@@ -33,7 +33,7 @@ export interface AsrEngineLike {
   mark?(event: string, back?: number): Promise<AsrEvent[]> | AsrEvent[];
   flush?(): Promise<AsrEvent[]> | AsrEvent[];
   /** Labels the speakers of an offline session with this stream; `release` runs once they stop. */
-  labelSpeakers?(stream: SpeakerStream, release: () => Promise<void> | void): void;
+  labelSpeakers?(stream: SpeakerStream, release: () => Promise<void> | void, textOnly?: boolean): void;
   /** Where its events go that no frame or mark asked for. */
   onEvents?: ((events: Promise<AsrEvent[]> | AsrEvent[]) => void) | null;
   close?(opts?: { waitUnload?: boolean }): Promise<void> | void;
@@ -140,12 +140,13 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
       void deliver(conn, eng, eng.feed(data));
       return [];
     });
-    // Who speaks (`speakers`): a session that cannot have labels runs without them and says why.
+    // Who speaks (`speakers`): a session that cannot have labels runs without them and says why. `textOnly`: the
+    // client neither translates nor speaks the text.
     if (msg.speakers === true && eng.labelSpeakers) {
       const opened = await openSpeakers(state, String(eng.resolved?.device ?? 'cpu'));
       if ('stream' in opened) {
         eng.onEvents = (events) => { void deliver(conn, eng, events); };
-        eng.labelSpeakers(opened.stream, opened.release);
+        eng.labelSpeakers(opened.stream, opened.release, msg.textOnly === true);
         labels = { speakersDevice: opened.device };
       } else labels = { speakersOff: opened };
     }

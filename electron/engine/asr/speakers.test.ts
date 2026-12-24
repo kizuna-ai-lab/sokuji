@@ -163,6 +163,19 @@ describe('Commit.finalBefore', () => {
     expect(next.push('Okay. Thanks a lot for that', 3).settled).toBe('Thanks a lot');
     expect(next.final('okay, thanks a lot for that.')).toBe('Thanks a lot for that.');
   });
+  it('a segment cut again before it heard all the words kept before it hands the rest on', () => {
+    const fresh = () => { const c = new Commit(); c.seed(['yes', 'of', 'course']); return c; };
+    expect(fresh().seedOnly).toBe(true);
+    expect(fresh().finalBefore('Yes, of', 0)).toEqual({ text: '', carried: ['course'], moved: 0 });
+    expect(fresh().finalBefore('', 0)).toEqual({ text: '', carried: ['yes', 'of', 'course'], moved: 0 });
+    expect(fresh().finalBefore('Yes, of course. We ship', 0)).toEqual({ text: 'We ship', carried: [], moved: 0 });
+    // Words of its own had settled: the ones kept before are still not taken for them.
+    const c = fresh();
+    for (let i = 0; i < 4; i++) c.push('Yes, of course. We ship on Friday', i + 1);
+    expect(c.seedOnly).toBe(false);
+    expect(c.finalBefore('Yes, of course. We ship', 0)).toEqual({ text: 'We ship', carried: [], moved: 2 });
+    expect(new Commit().seedOnly).toBe(false);
+  });
   it('works a character at a time in Japanese', () => {
     const c = settled('今日は晴れです。そうですね');
     expect(c.finalBefore('今日は晴れです。', 0)).toEqual({ text: '今日は晴れです。', carried: [], moved: 5 });
@@ -193,7 +206,7 @@ class WordReader {
 afterEach(() => restoreEngineSeams());
 
 describe('the engine with speaker labels', () => {
-  const start = async (text: string, turns: SpeakerTurn[] | null, lagMs = 1000) => {
+  const start = async (text: string, turns: SpeakerTurn[] | null, lagMs = 1000, textOnly = false) => {
     const all = text.split(' ');
     engineSeams.resolve = async () => [{ backend: 'native_asr', tier: 'cpu', device: 'cpu', computeType: 'q8_0', artifact: 'tiny', rank: 1 } as unknown as Plan];
     engineSeams.loadMeasured = async (plans) => [new WordReader(all), plans[0], null, null];
@@ -205,7 +218,7 @@ describe('the engine with speaker labels', () => {
     let released = 0;
     if (turns) {
       eng.onEvents = take;
-      eng.labelSpeakers(new KnownTurns(turns, lagMs), () => { released += 1; });
+      eng.labelSpeakers(new KnownTurns(turns, lagMs), () => { released += 1; }, textOnly);
     }
     /** Speaks words `from`..`to` in 50 ms frames. */
     const speak = async (from: number, to: number) => {
@@ -253,6 +266,19 @@ describe('the engine with speaker labels', () => {
     expect(got).toEqual([
       [0, 'so we should ship it on Friday then I think. Yes.'],
       [1, 'But what about the tests they are red and slow and old and nobody has looked at them for weeks'],
+    ]);
+  });
+
+  it('in a session that only transcribes, a settled sentence moves to the person who said it', async () => {
+    const text = 'so we should ship it on Friday then I think. Yes. But what about the tests they are red and slow and old and nobody has looked at them for weeks';
+    const h = await start(text, TURNS, 3000, true);
+    await h.mark('start');
+    await h.mark('confirm');
+    await h.speak(0, 31);
+    await h.mark('end');
+    expect(finals(h.sent)).toEqual([
+      [0, 'so we should ship it on Friday then I think.'],
+      [1, 'Yes. But what about the tests they are red and slow and old and nobody has looked at them for weeks'],
     ]);
   });
 

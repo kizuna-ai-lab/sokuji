@@ -1733,7 +1733,7 @@
     "tts_degraded": "Puheen toisto on heikentynyt; käännetty teksti saapuu edelleen.",
     "tts_degraded_voice": "Tätä ääntä ei voi käyttää tämän puhemallin kanssa ({{reason}}), joten sen puhe on pois päältä. Valitse toinen ääni asetuksista.",
     "resume_attempt_failed": "Uudelleenyhdistäminen epäonnistui; yritetään uudelleen.",
-    "speaker_labels_off": "Puhujia ei numeroida tässä istunnossa; tunnistus ja käännös jatkuvat.",
+    "speaker_labels_off": "Kaikkia puhujia ei numeroida tässä istunnossa; tunnistus ja käännös jatkuvat.",
     "voice_fallback": "Valittu ääni ei ollut käytettävissä, joten käytetään toista ääntä.",
     "auth": "Tarjoaja ei hyväksynyt tunnistetietoja: {{detail}}",
     "rate_limit": "Tarjoaja rajoittaa pyyntöjä; yritä uudelleen pian: {{detail}}",

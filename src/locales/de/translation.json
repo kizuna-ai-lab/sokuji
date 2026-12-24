@@ -1733,7 +1733,7 @@
     "tts_degraded": "Die Sprachwiedergabe ist beeinträchtigt; der übersetzte Text wird weiterhin geliefert.",
     "tts_degraded_voice": "Diese Stimme kann mit diesem Sprachmodell nicht verwendet werden ({{reason}}), daher ist ihre Sprachausgabe aus. Wählen Sie in den Einstellungen eine andere Stimme.",
     "resume_attempt_failed": "Die Wiederverbindung ist fehlgeschlagen; ein neuer Versuch folgt.",
-    "speaker_labels_off": "In dieser Sitzung werden Sprecher nicht nummeriert; Erkennung und Übersetzung laufen weiter.",
+    "speaker_labels_off": "In dieser Sitzung werden einige Sprecher nicht nummeriert; Erkennung und Übersetzung laufen weiter.",
     "voice_fallback": "Die gewählte Stimme war nicht verfügbar, daher wird eine andere Stimme verwendet.",
     "auth": "Der Anbieter hat die Zugangsdaten nicht akzeptiert: {{detail}}",
     "rate_limit": "Der Anbieter begrenzt gerade Anfragen; versuchen Sie es in Kürze erneut: {{detail}}",

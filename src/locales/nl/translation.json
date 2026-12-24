@@ -1733,7 +1733,7 @@
     "tts_degraded": "Spraakweergave is verslechterd; de vertaalde tekst blijft aankomen.",
     "tts_degraded_voice": "Deze stem kan niet met dit spraakmodel worden gebruikt ({{reason}}), dus de spraak ervan staat uit. Kies een andere stem in Instellingen.",
     "resume_attempt_failed": "Opnieuw verbinden is mislukt; nieuwe poging.",
-    "speaker_labels_off": "Sprekers worden in deze sessie niet genummerd; herkenning en vertaling gaan door.",
+    "speaker_labels_off": "Sommige sprekers worden in deze sessie niet genummerd; herkenning en vertaling gaan door.",
     "voice_fallback": "De gekozen stem was niet beschikbaar, dus wordt een andere stem gebruikt.",
     "auth": "De provider heeft de inloggegevens niet geaccepteerd: {{detail}}",
     "rate_limit": "De provider beperkt momenteel verzoeken; probeer het straks opnieuw: {{detail}}",

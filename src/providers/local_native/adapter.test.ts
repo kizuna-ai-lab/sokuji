@@ -1205,6 +1205,9 @@ describe('speaker labels', () => {
   it('asks the recognizer for them only when the config does', async () => {
     expect((await open(labelled())).asr.inits[0]).toMatchObject({ speakers: true });
     expect((await open(config())).asr.inits[0]).not.toHaveProperty('speakers');
+    expect((await open(labelled())).asr.inits[0]).not.toHaveProperty('textOnly');
+    expect((await open(labelled({ translation: null }))).asr.inits[0]).toMatchObject({ speakers: true, textOnly: true });
+    expect((await open(labelled({ translation: null, transcribesAlone: true }))).asr.inits[0]).not.toHaveProperty('textOnly');
   });
 
   it('a speaker known after the row closed and its translation went out reaches both', async () => {

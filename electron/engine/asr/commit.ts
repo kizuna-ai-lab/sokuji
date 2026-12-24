@@ -149,8 +149,8 @@ export class Commit {
   /** Text taken after the last settled token (a trailing mark at a pause); later text must not repeat it. */
   private takenTail = '';
   private settledAtSec = 0;
-  /** Its audio starts with words another segment's text already has (see {@link seed}). */
-  private seeded = false;
+  /** Words at the start of its audio that another segment's text already has (see {@link seed}). */
+  private seedNorms: readonly string[] = [];
 
   constructor(opts: Partial<CommitOptions> = {}) {
     this.opts = { ...COMMIT_DEFAULTS, ...opts };
@@ -175,12 +175,17 @@ export class Commit {
   seed(norms: readonly string[]): void {
     if (!norms.length) return;
     this.settledNorms = [...norms];
-    this.seeded = true;
+    this.seedNorms = [...norms];
+  }
+
+  /** It was seeded and nothing of its own has settled: its audio so far may not reach past the seed. */
+  get seedOnly(): boolean {
+    return this.seedNorms.length > 0 && !this.settledText;
   }
 
   /** The start of a seeded segment's text, without the mark that ended the words before it. */
   private lead(text: string): string {
-    return this.seeded && !this.settledText ? text.replace(/^[^\p{L}\p{N}]+/u, '') : text;
+    return this.seedOnly ? text.replace(/^[^\p{L}\p{N}]+/u, '') : text;
   }
 
   /**
@@ -258,18 +263,22 @@ export class Commit {
    * The final's text when the segment was cut short after more had settled: `hypothesis` is of the audio before the cut,
    * and the settled words it does not reach were heard after it, so they are left out (the next segment hears them).
    * But the first `keep` characters stay whatever it says: whole sentences already sent to be translated. `carried` are
-   * the kept words heard after the cut, for the next segment's {@link seed}; `moved` counts the words left out.
+   * the kept words heard after the cut, for the next segment's {@link seed}: this one's own seed too, as far as the
+   * hypothesis does not reach it. `moved` counts the words left out.
    */
   finalBefore(hypothesis: string, keep: number): { text: string; carried: string[]; moved: number } {
     const toks = tokenize(this.settledText);
     const heard = norms(tokenize(hypothesis));
-    const reached = heard.length ? anchorEnd(heard, norms(toks), this.opts.anchor, true) : 0;
-    if (reached >= toks.length) return { text: this.final(hypothesis), carried: [], moved: 0 };
+    const seed = this.seedNorms;
+    const all = [...seed, ...norms(toks)];
+    const upTo = heard.length ? anchorEnd(heard, all, this.opts.anchor, true) : 0;
+    const reached = Math.max(0, upTo - seed.length);
+    if (upTo >= all.length) return { text: this.final(hypothesis), carried: [], moved: 0 };
     const kept = toks.filter((t) => t.start < keep).length;
     let n = Math.max(reached, kept);
     while (n > 0 && n < toks.length && !LETTER.test(toks[n].norm)) n++;   // a mark stays with the words before it
     const end = n === 0 ? 0 : toks[n - 1].end;
     const marks = n === 0 ? '' : /^[^\p{L}\p{N}\p{M}\s'’]*/u.exec(this.settledText.slice(end, toks[n]?.start))![0];
-    return { text: this.settledText.slice(0, end) + marks, carried: norms(toks.slice(reached, Math.max(kept, reached))), moved: toks.length - n };
+    return { text: this.settledText.slice(0, end) + marks, carried: [...seed.slice(upTo), ...norms(toks.slice(reached, Math.max(kept, reached)))], moved: toks.length - n };
   }
 }

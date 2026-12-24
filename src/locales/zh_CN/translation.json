@@ -1733,7 +1733,7 @@
     "tts_degraded": "语音播放已降级；翻译文本仍会正常送达。",
     "tts_degraded_voice": "此声音无法用于此语音模型（{{reason}}），因此该声音的语音已关闭。请在设置中选择其他声音。",
     "resume_attempt_failed": "重新连接失败，正在重试。",
-    "speaker_labels_off": "本次会话不再为说话人编号；识别和翻译照常进行。",
+    "speaker_labels_off": "本次会话中部分说话人不再编号；识别和翻译照常进行。",
     "voice_fallback": "所选语音不可用，已改用另一个语音。",
     "auth": "提供商未接受凭据：{{detail}}",
     "rate_limit": "提供商正在限制请求；请稍后重试：{{detail}}",

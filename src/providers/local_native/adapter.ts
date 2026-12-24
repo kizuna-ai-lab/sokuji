@@ -209,6 +209,8 @@ class NativeSession implements AdapterSession {
             language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant,
             ...(partials ? { partials: true } : {}), ...(config.asr.transcriptStyle ? { transcriptStyle: config.asr.transcriptStyle } : {}),
             ...(config.asr.speakers ? { speakers: true } : {}),
+            // With no translation here nor in another unit, no sentence is ever sent on: all of them may change speaker.
+            ...(config.asr.speakers && !config.translation && !config.transcribesAlone ? { textOnly: true } : {}),
           });
         } catch (error) {
           throw new Error(`ASR engine init failed: ${describeCause(error)}`);

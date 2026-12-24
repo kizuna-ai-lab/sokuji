@@ -1733,7 +1733,7 @@
     "tts_degraded": "A reprodução de voz está degradada; o texto traduzido continua chegando.",
     "tts_degraded_voice": "Esta voz não pode ser usada com este modelo de voz ({{reason}}), então a fala dela está desativada. Escolha outra voz nas Configurações.",
     "resume_attempt_failed": "A reconexão falhou; tentando novamente.",
-    "speaker_labels_off": "Os falantes não são numerados nesta sessão; o reconhecimento e a tradução continuam.",
+    "speaker_labels_off": "Alguns falantes não são numerados nesta sessão; o reconhecimento e a tradução continuam.",
     "voice_fallback": "A voz escolhida não estava disponível, então outra voz é usada.",
     "auth": "O provedor não aceitou as credenciais: {{detail}}",
     "rate_limit": "O provedor está limitando as solicitações; tente novamente em breve: {{detail}}",

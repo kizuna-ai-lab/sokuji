@@ -1733,7 +1733,7 @@
     "tts_degraded": "Naantala ang pag-playback ng boses; patuloy pa ring dumarating ang isinaling teksto.",
     "tts_degraded_voice": "Hindi magagamit ang boses na ito sa speech model na ito ({{reason}}), kaya naka-off ang pagsasalita nito. Pumili ng ibang boses sa Mga Setting.",
     "resume_attempt_failed": "Nabigo ang muling pagkonekta; sinusubukan ulit.",
-    "speaker_labels_off": "Hindi binibigyan ng numero ang mga nagsasalita sa session na ito; tuloy ang pagkilala at pagsasalin.",
+    "speaker_labels_off": "Hindi binibigyan ng numero ang ilang nagsasalita sa session na ito; tuloy ang pagkilala at pagsasalin.",
     "voice_fallback": "Hindi available ang napiling boses, kaya ibang boses ang ginagamit.",
     "auth": "Hindi tinanggap ng provider ang mga kredensyal: {{detail}}",
     "rate_limit": "Nililimitahan ng provider ang mga kahilingan; subukan ulit sa ilang sandali: {{detail}}",

@@ -1733,7 +1733,7 @@
     "tts_degraded": "Konuşma oynatma düşük kalitede; çevrilen metin gelmeye devam ediyor.",
     "tts_degraded_voice": "Bu ses bu konuşma modeliyle kullanılamıyor ({{reason}}), bu yüzden konuşması kapalı. Ayarlar'dan başka bir ses seçin.",
     "resume_attempt_failed": "Yeniden bağlanma başarısız oldu; tekrar deneniyor.",
-    "speaker_labels_off": "Bu oturumda konuşmacılar numaralandırılmıyor; tanıma ve çeviri sürüyor.",
+    "speaker_labels_off": "Bu oturumda bazı konuşmacılar numaralandırılmıyor; tanıma ve çeviri sürüyor.",
     "voice_fallback": "Seçilen ses kullanılamadı, bu yüzden başka bir ses kullanılıyor.",
     "auth": "Sağlayıcı kimlik bilgilerini kabul etmedi: {{detail}}",
     "rate_limit": "Sağlayıcı istekleri sınırlıyor; kısa süre sonra tekrar deneyin: {{detail}}",

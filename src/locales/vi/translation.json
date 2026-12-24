@@ -1733,7 +1733,7 @@
     "tts_degraded": "Phát lại giọng nói bị giảm chất lượng; văn bản đã dịch vẫn tiếp tục đến.",
     "tts_degraded_voice": "Không thể dùng giọng này với mô hình giọng nói này ({{reason}}), nên giọng nói của nó đã tắt. Hãy chọn giọng khác trong Cài đặt.",
     "resume_attempt_failed": "Kết nối lại thất bại; đang thử lại.",
-    "speaker_labels_off": "Người nói không được đánh số trong phiên này; nhận dạng và dịch vẫn tiếp tục.",
+    "speaker_labels_off": "Một số người nói không được đánh số trong phiên này; nhận dạng và dịch vẫn tiếp tục.",
     "voice_fallback": "Giọng nói đã chọn không khả dụng, nên một giọng nói khác được sử dụng.",
     "auth": "Nhà cung cấp không chấp nhận thông tin xác thực: {{detail}}",
     "rate_limit": "Nhà cung cấp đang giới hạn yêu cầu; hãy thử lại sau ít phút: {{detail}}",

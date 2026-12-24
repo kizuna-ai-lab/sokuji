@@ -273,6 +273,8 @@ export class AsrEngine {
   private speakers: SpeakerTracker | null = null;
   /** Its text carries `seg` and `piece`: labels were on at init, whether or not they still run. */
   private labelled = false;
+  /** Nothing translates or speaks this session's text: no sentence has to stay where it was first shown. */
+  private textOnly = false;
   /** Which piece of the segment is open: a change of speaker starts a new one. */
   private piece = 0;
   /** The turn detector said the open segment counts. */
@@ -397,9 +399,11 @@ export class AsrEngine {
   /**
    * Labels this offline session's speakers with `stream`, from its first frame on; `release` runs once they stop.
    * Text events carry `seg` and `piece` from here; `speaker` says who a piece belongs to, as often as that changes.
+   * `textOnly`: nothing translates or speaks the text, so any settled word may move to the person who said it.
    */
-  labelSpeakers(stream: SpeakerStream, release: () => Promise<void> | void): void {
+  labelSpeakers(stream: SpeakerStream, release: () => Promise<void> | void, textOnly = false): void {
     this.labelled = true;
+    this.textOnly = textOnly;
     this.releaseSpeakers = release;
     this.speakers = new SpeakerTracker(stream, {
       split: (sample) => this.splitAtSpeaker(sample),
@@ -623,7 +627,7 @@ export class AsrEngine {
       if (ran === null) return [];
       const [hypothesis, ms] = ran;
       const text = commit === null ? hypothesis
-        : next !== null && Math.round(commit.settledAt * TARGET_RATE) > samples.length ? this.handOver(utt!, hypothesis, next)
+        : next !== null && (commit.seedOnly || Math.round(commit.settledAt * TARGET_RATE) > samples.length) ? this.handOver(utt!, hypothesis, next)
           : commit.final(hypothesis);
       // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
       if (!text && !utt?.lastSent) return [];
@@ -695,7 +699,7 @@ export class AsrEngine {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
       delta: RERUN_FIRST_S, runs: 0, stopped: false, strikes,
       finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
-      pending: null, pendingAt: 0, lastSent: null, sentences: this.labelled ? createSourceCutter() : null, sentTo: 0,
+      pending: null, pendingAt: 0, lastSent: null, sentences: this.labelled && !this.textOnly ? createSourceCutter() : null, sentTo: 0,
     };
   }
 
