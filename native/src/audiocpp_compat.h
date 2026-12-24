@@ -293,6 +293,7 @@ enum ggml_mul_mat_lowering {
     GGML_MUL_MAT_LOWERING_CUDA_TILE_F16_ACCUM_OUTPUT = 3,
     GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS          = 4,
     GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS           = 5,
+    GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS     = 6,   /* v0.9.9 */
 };
 enum ggml_concat_lowering {
     GGML_CONCAT_LOWERING_DEFAULT            = 0,
@@ -334,10 +335,15 @@ enum ggml_conv_3d_concat_pad_spatial_gemm_lowering {
  * compute at F16, so those two abort. No family we build sets them: the framework setters are
  * gated on Bf16Autocast (attention_internal.h:439, dit.cpp:118), which only moss_soundeffect
  * selects, and the direct callers are kugelaudio, magenta_realtime_2, xtts_v2, voice_isolator
- * and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel choice: no-op. */
+ * and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel choice: no-op.
+ *
+ * v0.9.9 adds VULKAN_Q4_0_F32_INPUTS, the same promise for a Q4_0 weight, and kitten_tts2 does ask
+ * for it (decoder.cpp's project_down: its SwiGLU activations overflow F16). patches/audio.cpp.json
+ * gives that call site a scaled product instead, so this value aborts like the other two. */
 static inline void ggml_mul_mat_set_lowering(struct ggml_tensor *a, enum ggml_mul_mat_lowering l) {
     (void)a;
-    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS) {
+    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS ||
+        l == GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS) {
         GGML_ABORT("ggml_mul_mat_set_lowering: F32-input lowering %d has no upstream ggml port", (int) l);
     }
 }
@@ -608,6 +614,10 @@ typedef uint32_t (*ggml_backend_set_graph_fusions_t)(
  * returns false for an unknown unary op and skips the node (ggml-vulkan.cpp:13775), and
  * ggml_op_desc() would index past its name table (ggml.c:1388) — silent, not loud. */
 #define GGML_TYPE_TQ2_1     GGML_TYPE_COUNT
+/* v0.9.9: the fork's GGML_TYPE_FP8_E4M3 (45, fish_drama3's experts), again only behind a storage name
+ * ("fp8_e4m3") we never request. Not mapped to upstream's GGML_TYPE_F8_E4M3 (43): a different id, and
+ * nothing here has compared the two encodings. */
+#define GGML_TYPE_FP8_E4M3  GGML_TYPE_COUNT
 #define GGML_UNARY_OP_RSQRT GGML_UNARY_OP_COUNT
 
 static inline struct ggml_tensor *sokuji_ggml_unary(
@@ -792,6 +802,13 @@ static inline void ggml_conv_3d_direct_set_cudnn(  /* fork ggml.c:5313 */
 static inline void ggml_conv_2d_direct_set_metal_implicit(struct ggml_context *ctx, struct ggml_tensor *tensor) {
     (void)ctx; (void)tensor;
 }
+/* v0.9.9 adds the CUDA spelling and the 3D pair. All three only flag a kernel on an op whose value
+ * is already right without it (fork ggml.c, ggml_conv_{2d,3d}_direct_set_*_implicit): no-ops.
+ * conv_modules.cpp:720 and :975 take them for Conv{2d,3d}Config.implicit_gemm / metal_implicit_gemm,
+ * which only video and audio-restoration families set (ditto, talkinghead, reuse, realtime_reuse, ace_music). */
+static inline void ggml_conv_2d_direct_set_cuda_implicit(struct ggml_tensor *tensor) { (void)tensor; }
+static inline void ggml_conv_3d_direct_set_cuda_implicit(struct ggml_tensor *tensor) { (void)tensor; }
+static inline void ggml_conv_3d_direct_set_metal_implicit(struct ggml_tensor *tensor) { (void)tensor; }
 
 /* CPU-only vectorised erf GELU (fork ggml.c:2965, its own comment: "can differ ... in the last
  * bits", a different kernel, not a graph). Selected only by GeluApproximation::ApproxErf,

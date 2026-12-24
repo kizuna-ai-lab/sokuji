@@ -61,10 +61,10 @@ def test_version_and_engines():
     # native/CMakeLists.txt and tests/test_common.cpp's own assert.
     assert re.fullmatch(r"\d+\.\d+\.\d+", sokuji_native.version())
     ev = sokuji_native.engine_versions()
-    assert ev["ggml"] == "1.1.1"
+    assert ev["ggml"] == "1.3.0"
     assert ev["transcribe"] == "0.6.0"
-    assert ev["audiocpp"] == "0.9.6"
-    assert ev["llama"] == "1.1.0"       # normalised: the upstream tag is v1.1.0
+    assert ev["audiocpp"] == "0.9.9"
+    assert ev["llama"] == "1.2.0"       # normalised: the upstream tag is v1.2.0
 
 
 @needs_tree

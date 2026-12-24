@@ -350,8 +350,8 @@ jobs:
         run: |
           mkdir -p native/build/espeak-source
           cp native/build/vulkan/_deps/espeak-static/download/espeak-ng-1.52.0.tar.gz \
-             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_patch.cmake \
-             native/build/vulkan/_deps/audiocpp-src/tools/cmake/espeak_static.cmake native/build/espeak-source/
+             native/build/vulkan/_deps/audiocpp-src/cmake/espeak_patch.cmake \
+             native/build/vulkan/_deps/audiocpp-src/cmake/espeak_static.cmake native/build/espeak-source/
           echo "bb4338102ff3b49a81423da8a1a158b420124b055b60fa76cfb4b18677130a23  native/build/espeak-source/espeak-ng-1.52.0.tar.gz" | sha256sum -c -
       - uses: actions/upload-artifact@v6
         if: ${{ matrix.sku == 'linux-x64' && !cancelled() }}

@@ -25,10 +25,10 @@ int main(int argc, char **argv) {
     int requested_threads = argc > 2 ? std::atoi(argv[2]) : 3;
 
     assert(sk_abi_version() == SK_ABI_VERSION);
-    assert(std::string(sk_version()) == "1.10.0");
-    assert(std::strstr(sk_engine_versions(), "ggml=1.1.1") != nullptr);
+    assert(std::string(sk_version()) == "1.11.0");
+    assert(std::strstr(sk_engine_versions(), "ggml=1.3.0") != nullptr);
     assert(std::strstr(sk_engine_versions(), "transcribe=0.6.0") != nullptr);
-    assert(std::strstr(sk_engine_versions(), "llama=1.1.0;") != nullptr);   // normalised: no "v", no suffix
+    assert(std::strstr(sk_engine_versions(), "llama=1.2.0;") != nullptr);   // normalised: no "v", no suffix
     assert(std::string(sk_last_error()).empty());
 
     sk_device before[8];
@@ -362,7 +362,7 @@ int main(int argc, char **argv) {
     sk_free(buf);                                                     // must accept malloc'd memory
     sk_free(nullptr);                                                 // and null
 
-    assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.6") != nullptr);
+    assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.9") != nullptr);
     // Sized by the library's own count: batch 3 took the registry past the 32 a fixed array held, which cut the list
     // off alphabetically before supertonic and voxcpm*.
     const int32_t n_families = sk_audio_families(nullptr, 0);
