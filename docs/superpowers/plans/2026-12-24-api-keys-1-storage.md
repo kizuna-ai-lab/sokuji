@@ -404,7 +404,8 @@ The tasks above are kept in step with the code. What changed on the way, and why
   (`refVersion`); a file that may not even be copied is moved aside, and a read finishes a replacement the app stopped in;
   the keychain is named only when the system would not decrypt the file (`cause`); a switch derives the pair again for a
   provider that landed while it read storage. After the third: editing the key in use counts as a choice too
-  (`noteKeyChange`), and Try again moves what waited once the change is stored, even when a step after it failed. After the
+  (`noteKeyChange`), and Try again moves what waited once the change is stored, even when a step after it failed; the
+  page then still says the change is not stored, until a try does that step (from the review of the second part). After the
   fourth: only the user's changes count (`refVersion` counts no key read, taken as the only one, or moved), from the start
   of the launch, so one made while the old values are read stays too; the move tells whether its own change was stored
   apart from the steps that follow other changes; and a place the user chose a key for while another place took its only

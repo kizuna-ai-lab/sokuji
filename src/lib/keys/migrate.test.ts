@@ -322,7 +322,8 @@ describe('nothing to move', () => {
     expect(await changeVault((d) => ({ ...d, keys: [...d.keys, key('g', 'gm', 'gemini')] }), { after: async () => afterOk })).toBe(false);
     refuse = false;
     await retryKeys(PROVIDERS);
-    expect(useKeyStore.getState()).toMatchObject({ state: 'ok', unsaved: false });
+    // The other change's step is still to be done, and said so.
+    expect(useKeyStore.getState()).toMatchObject({ state: 'ok', unsaved: true });
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-old' });
     // The step that failed was another change's: this one is named and its plain copy gone all the same.
     expect(stored.get('settings.openai.keyId')).toBe(vault.document.migrated.openai);

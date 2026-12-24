@@ -209,6 +209,28 @@ describe('a vault that cannot be read', () => {
   });
 });
 
+describe('what follows a stored change', () => {
+  it('is told as not stored while it fails, and Try again does it', async () => {
+    use(memoryBackend(doc()));
+    await loadVault();
+    let works = false;
+    const after = vi.fn(async () => works);
+    expect(await changeVault(add(key('a')), { after })).toBe(false);
+    expect(useKeyStore.getState().unsaved).toBe(true);
+    works = true;
+    expect(await landVault()).toBe(true);
+    expect(after).toHaveBeenCalledTimes(2);
+    expect(useKeyStore.getState().unsaved).toBe(false);
+  });
+
+  it('of a safe change is not told when it fails', async () => {
+    use(memoryBackend(doc()));
+    await loadVault();
+    expect(await changeVault(add(key('a')), { safe: true, after: async () => false })).toBe(false);
+    expect(useKeyStore.getState().unsaved).toBe(false);
+  });
+});
+
 describe('a refusal of the system', () => {
   it('to store a change is told until a change is stored, a read of no file keeping it', async () => {
     let refuse = true;

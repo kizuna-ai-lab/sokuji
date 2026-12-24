@@ -79,7 +79,9 @@ unknown version, or a damaged one, is never written over.
   replaces it. One that may not even be copied is moved there instead; if the app stops before the new file takes its
   place, the next read puts the new one there. A write that fails leaves the key shown and in use for this launch; the
   page says it is not stored and offers Try again, which stores it and then moves the plain keys that waited; a write the
-  system would not encrypt (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart.
+  system would not encrypt (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart. A
+  step after a stored change that fails (the reference to the key) is said the same way until Try again does it; the
+  plain keys are moved all the same.
 
 ### Extension
 
