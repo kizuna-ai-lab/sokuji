@@ -41,7 +41,7 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** The last save was not stored: the key is in use for now, so nothing differs from it, but pressing again has to store it. */
+  /** What was saved is not stored yet: the key is in use for now, so nothing differs from it, but pressing again has to store it. */
   const [failed, setFailed] = useState(false);
 
   const { choice } = provider.credentials;
@@ -73,7 +73,8 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
       try {
         // Not stored: what was typed stays.
         const result = await onSave({ values, ...(choice ? { with: { [choice.setting]: chosen } } : {}) });
-        setFailed(result === 'failed');
+        // Refused meanwhile (a session, a preset being applied): still not stored.
+        setFailed((before) => result === 'failed' || (before && result !== 'done'));
         if (result !== 'done') return;
         setTyped({});
         setPicked(null);

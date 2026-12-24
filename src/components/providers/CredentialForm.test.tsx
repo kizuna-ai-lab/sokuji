@@ -88,17 +88,20 @@ describe('CredentialForm', () => {
 
   it('stores again, and only then checks, when what was not stored is shown as the saved key', async () => {
     const onCheck = vi.fn();
-    const onSave = vi.fn<() => Promise<KeyResult>>().mockResolvedValueOnce('failed').mockResolvedValue('done');
+    const onSave = vi.fn<() => Promise<KeyResult>>().mockResolvedValueOnce('failed').mockResolvedValueOnce('locked').mockResolvedValue('done');
     const form = (saved: Record<string, string>) => <CredentialForm provider={takes(token)} settings={{}} saved={saved} readiness={unknown} onSave={onSave} onCheck={onCheck} />;
     const { rerender } = render(form({}));
     type('accessToken', 't1');
     await press();
     rerender(form({ accessToken: 't1' }));
+    // Refused, as a preset was being applied: still not stored.
     await press();
-    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onCheck).not.toHaveBeenCalled();
+    await press();
+    expect(onSave).toHaveBeenCalledTimes(3);
     expect(onCheck).toHaveBeenCalledTimes(1);
     await press();
-    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onSave).toHaveBeenCalledTimes(3);
   });
 
   it('is empty again once stored, where it stands for another key', async () => {
