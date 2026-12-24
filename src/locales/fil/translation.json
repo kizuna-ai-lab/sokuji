@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Ang device na ito (Native)",
-      "description": "Libreng pagkilala sa pagsasalita (ASR) + Pagsasalin + sintesis ng pagsasalita (TTS)"
+      "description": "Libreng pagkilala sa pagsasalita (ASR) + Pagsasalin + sintesis ng pagsasalita (TTS)",
+      "speakerLabels": {
+        "other": "Ang mga tao sa kabilang panig",
+        "mine": "Ang mga tao sa panig ko",
+        "mineHelp": "I-on ito kapag ilang tao ang gumagamit ng iisang mikropono.\n\nKung naririnig ang kabilang panig mula sa speaker, maaaring mabigyan ng numero ang alingawngaw nito bilang ibang tao.\n\nMag-aapply mula sa susunod na session.",
+        "needsGpu": "Hindi mabibigyan ng numero ng computer na ito ang mga nagsasalita: kailangan ng GPU.",
+        "asrOnCpu": "Sa computer na ito, mabibigyan lang ng numero ang mga nagsasalita kapag hindi nakatakda sa CPU ang pagkilala ng pananalita.",
+        "oneSide": "Isang panig lang ang kayang bigyan ng numero ng computer na ito sa isang pagkakataon. Kapag nasa session ang dalawang panig, ang mga tao sa kabilang panig ang binibigyan ng numero.",
+        "streaming": "Ang modelo ng pagkilala sa panig na ito ay nagsusulat habang nakikinig at hindi makapagbibigay ng numero sa mga nagsasalita. Pumili ng iba para magamit ito.",
+        "model": "Nangangailangan ng sariling modelo ({{size}})"
+      }
     },
     "unknown": {
       "name": "Hindi Kilala",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Naantala ang pag-playback ng boses; patuloy pa ring dumarating ang isinaling teksto.",
     "tts_degraded_voice": "Hindi magagamit ang boses na ito sa speech model na ito ({{reason}}), kaya naka-off ang pagsasalita nito. Pumili ng ibang boses sa Mga Setting.",
     "resume_attempt_failed": "Nabigo ang muling pagkonekta; sinusubukan ulit.",
+    "speaker_labels_off": "Hindi binibigyan ng numero ang mga nagsasalita sa session na ito; tuloy ang pagkilala at pagsasalin.",
     "voice_fallback": "Hindi available ang napiling boses, kaya ibang boses ang ginagamit.",
     "auth": "Hindi tinanggap ng provider ang mga kredensyal: {{detail}}",
     "rate_limit": "Nililimitahan ng provider ang mga kahilingan; subukan ulit sa ilang sandali: {{detail}}",

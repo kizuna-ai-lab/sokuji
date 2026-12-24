@@ -472,7 +472,7 @@ const ttsVariantCard = () => ttsModelCard('fake-tts', 'Fake TTS', ['en'], [
   deployment('native_tts', 'gpu-vulkan', 'q8_0', 'org/fake/repo/fake-q8_0.gguf', 2.0, { estBytes: 2_000 }),
   deployment('native_tts', 'cpu', 'q8_0', 'org/fake/repo/fake-q8_0.gguf', 2.0, { estBytes: 2_000 }),
 ], { family: 'fake_family', clones: true, streaming: false });
-const ALL_NATIVE = new Set(['native_asr', 'native_asr_stream', 'native_translate', 'native_tts']);
+const ALL_NATIVE = new Set(['native_asr', 'native_asr_stream', 'native_translate', 'native_tts', 'native_diar']);
 
 describe('gating by machine and runtime', () => {
   it('granite is gated off on a CPU-only machine', async () => {
@@ -529,6 +529,16 @@ describe('models_catalog by kind', () => {
   it('defaults to ASR', async () => {
     setMachineForTests(testMachine());
     expect(((await call('models_catalog', { id: 2 })).models as Array<{ id: string }>).map((m) => m.id)).toContain('sense-voice');
+  });
+
+  it('speakers lists its one model with the device it runs on, null when there is none', async () => {
+    setMachineForTests(testMachine({ installed: new Set(['native_diar']) }));
+    const [row, ...more] = (await call('models_catalog', { id: 1, kind: 'speakers' })).models as Array<Record<string, any>>;
+    expect(more).toEqual([]);
+    expect([row.id, row.kind, row.device, row.sizeBytes, row.license.requiresConsent]).toEqual(['nemotron-3-diarization', 'speakers', null, 108664384, false]);
+    setMachineForTests(testMachine({ gpus: nvGpus(), tc: ['vulkan', 'cpu'], installed: new Set(['native_diar']) }));
+    const [here] = (await call('models_catalog', { id: 2, kind: 'speakers' })).models as Array<Record<string, any>>;
+    expect(here.device).toBe('cpu');   // no profile of the GPU: taken for an integrated one
   });
 
   it('carries order, repo and kind for ASR', async () => {

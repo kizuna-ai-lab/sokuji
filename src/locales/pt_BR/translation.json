@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Este dispositivo (Native)",
-      "description": "Reconhecimento de fala gratuito (ASR) + Tradução + Síntese de fala (TTS)"
+      "description": "Reconhecimento de fala gratuito (ASR) + Tradução + Síntese de fala (TTS)",
+      "speakerLabels": {
+        "other": "As pessoas do outro lado",
+        "mine": "As pessoas do meu lado",
+        "mineHelp": "Ative quando várias pessoas usam o mesmo microfone.\n\nSe o outro lado for ouvido por um alto-falante, o eco pode ser numerado como outra pessoa.\n\nAplica-se a partir da próxima sessão.",
+        "needsGpu": "Este computador não consegue numerar os falantes: é preciso ter uma GPU.",
+        "asrOnCpu": "Neste computador, os falantes só podem ser numerados se o reconhecimento de fala não estiver definido para usar a CPU.",
+        "oneSide": "Este computador só consegue numerar um lado de cada vez. Quando os dois lados estão em uma sessão, ele numera as pessoas do outro lado.",
+        "streaming": "O modelo de reconhecimento deste lado escreve enquanto ouve e não consegue numerar os falantes. Escolha outro para usar esta opção.",
+        "model": "Precisa de um modelo próprio ({{size}})"
+      }
     },
     "unknown": {
       "name": "Desconhecido",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "A reprodução de voz está degradada; o texto traduzido continua chegando.",
     "tts_degraded_voice": "Esta voz não pode ser usada com este modelo de voz ({{reason}}), então a fala dela está desativada. Escolha outra voz nas Configurações.",
     "resume_attempt_failed": "A reconexão falhou; tentando novamente.",
+    "speaker_labels_off": "Os falantes não são numerados nesta sessão; o reconhecimento e a tradução continuam.",
     "voice_fallback": "A voz escolhida não estava disponível, então outra voz é usada.",
     "auth": "O provedor não aceitou as credenciais: {{detail}}",
     "rate_limit": "O provedor está limitando as solicitações; tente novamente em breve: {{detail}}",

@@ -1,0 +1,294 @@
+// @vitest-environment node
+/** Speaker labels: the change rule, the tracker, the hand-over of settled text, and the engine cutting a segment. */
+import '../test/env';
+import { afterEach, describe, expect, it } from 'vitest';
+import { AsrResult } from '../backends';
+import type { Plan } from '../planner';
+import { Commit } from './commit';
+import { AsrEngine, engineSeams, restoreEngineSeams, type AsrEvent } from './engine';
+import { ChangeRule, SpeakerTimeline, SpeakerTracker, type SpeakerStream, type SpeakerTurn, type SpeakerUpdate } from './speakers';
+
+const RATE = 16000;
+const settle = async () => { for (let i = 0; i < 30; i++) await new Promise<void>((r) => setImmediate(r)); };
+
+/** Masks written as text, one character a frame of 10 ms: '.' nobody, 'A' the first, 'B' the second, '2' both. */
+const cutsOf = (text: string) => {
+  const rule = new ChangeRule();
+  const MASK: Record<string, number> = { '.': 0, A: 1, B: 2, 2: 3, C: 4 };
+  return [...text].flatMap((c, i) => rule.push(MASK[c], i) ?? []);
+};
+
+describe('ChangeRule', () => {
+  it('cuts 0.2 s before another person begins, once they have held on for 0.3 s', () => {
+    expect(cutsOf('A'.repeat(100) + 'B'.repeat(29))).toEqual([]);
+    expect(cutsOf('A'.repeat(100) + 'B'.repeat(30))).toEqual([80]);
+    expect(cutsOf('.'.repeat(10) + 'A'.repeat(90) + '.'.repeat(20) + 'B'.repeat(60) + 'A'.repeat(60))).toEqual([100, 160]);
+  });
+  it('is not moved by an interjection, or by both speaking at once', () => {
+    expect(cutsOf('A'.repeat(50) + '2'.repeat(80) + 'A'.repeat(50))).toEqual([]);
+    expect(cutsOf('A'.repeat(50) + 'B'.repeat(20) + 'A'.repeat(50) + 'B'.repeat(20))).toEqual([]);
+  });
+  it('after an overlap, waits until the first has been silent as long as the other has spoken', () => {
+    // B from 100, A stops at 150: A's silence never catches up with B's run while both count on.
+    expect(cutsOf('A'.repeat(100) + '2'.repeat(50) + 'B'.repeat(100))).toEqual([]);
+  });
+});
+
+describe('SpeakerTimeline', () => {
+  it('keeps what is final, and tells who spoke longest, and by how much', () => {
+    const t = new SpeakerTimeline();
+    t.add({ processedMs: 1000, turns: [{ t0Ms: 0, t1Ms: 400, speaker: 1 }, { t0Ms: 300, t1Ms: 1000, speaker: 2 }] });
+    expect(t.processed).toBe(100);
+    expect(t.dominant(0, 100)).toEqual({ speaker: 2, lead: 30 });
+    expect(t.dominant(0, 50)).toEqual({ speaker: 1, lead: 20 });
+    t.add({ processedMs: 1200, turns: [{ t0Ms: 300, t1Ms: 1100, speaker: 2 }] });   // the open turn went on
+    expect([t.at(109), t.at(110)]).toEqual([2, 0]);
+    t.trim(50);
+    expect(t.dominant(0, 200)).toEqual({ speaker: 2, lead: 60 });
+    expect(t.dominant(110, 120)).toBeNull();
+  });
+});
+
+/** A diarizer that knows the turns and answers `lagMs` behind what it was fed. */
+class KnownTurns implements SpeakerStream {
+  fed = 0;
+  closed = false;
+  constructor(private readonly turns: SpeakerTurn[], private readonly lagMs = 1000) {}
+  async feed(pcm: Float32Array, sinceMs = 0): Promise<SpeakerUpdate> {
+    this.fed += pcm.length;
+    const processedMs = Math.max(0, Math.floor(this.fed / 160) * 10 - this.lagMs);
+    return {
+      processedMs,
+      turns: this.turns.filter((t) => t.t0Ms < processedMs && t.t1Ms > sinceMs).map((t) => ({ ...t, t1Ms: Math.min(t.t1Ms, processedMs) })),
+    };
+  }
+  close() { this.closed = true; }
+}
+
+describe('SpeakerTracker', () => {
+  const run = (stream: SpeakerStream, split = (_: number) => true) => {
+    const said: unknown[][] = [];
+    const tracker = new SpeakerTracker(stream, {
+      split: (s) => { said.push(['split', s / RATE]); return split(s); },
+      person: (...p) => { said.push(['person', ...p]); },
+      off: (reason) => { said.push(['off', reason]); },
+    });
+    const audio = async (s: number) => {
+      for (let left = Math.round(s * 10); left > 0; left--) { tracker.audio(new Float32Array(RATE / 10)); await settle(); }
+    };
+    return { said, tracker, audio };
+  };
+
+  it('labels an open segment, cuts it at a change, and labels both pieces', async () => {
+    const { said, tracker, audio } = run(new KnownTurns([{ t0Ms: 0, t1Ms: 2000, speaker: 1 }, { t0Ms: 2000, t1Ms: 5000, speaker: 2 }]));
+    tracker.open(1, 0);
+    await audio(5);
+    tracker.end(5 * RATE);
+    await audio(1.5);
+    expect(said).toEqual([['person', 1, 0, 1], ['split', 1.8], ['person', 1, 1, 2]]);
+    expect(tracker.stats).toEqual({ splits: 1, late: 0 });
+  });
+
+  it('a change found once the segment ended is late: the segment is whoever spoke longest', async () => {
+    const { said, tracker, audio } = run(new KnownTurns([{ t0Ms: 0, t1Ms: 1000, speaker: 1 }, { t0Ms: 1000, t1Ms: 3000, speaker: 2 }], 3000));
+    tracker.open(1, 0);
+    await audio(3);
+    tracker.end(3 * RATE);
+    await audio(3.5);
+    expect(said.at(-1)).toEqual(['person', 1, 0, 2]);
+    expect(said.some(([k]) => k === 'split')).toBe(false);
+    expect(tracker.stats).toEqual({ splits: 0, late: 1 });
+  });
+
+  it('an open segment two people talk over keeps its label until one is clearly ahead; its end settles it', async () => {
+    // They take turns of 0.2 s, too short to change the floor: neither is ever 0.5 s ahead, the second ends 0.05 s ahead.
+    const turns = Array.from({ length: 10 }, (_, i) => ({ t0Ms: i * 200, t1Ms: (i + 1) * 200, speaker: 1 + (i % 2) }));
+    const { said, tracker, audio } = run(new KnownTurns([...turns, { t0Ms: 2000, t1Ms: 2050, speaker: 2 }]));
+    tracker.open(1, 0);
+    await audio(3.5);
+    expect(said.filter(([k]) => k === 'person')).toEqual([]);
+    tracker.end(3.5 * RATE);
+    await audio(2);
+    expect(said.filter(([k]) => k === 'person')).toEqual([['person', 1, 0, 2]]);
+  });
+
+  it('says nothing of a cancelled segment', async () => {
+    const { said, tracker, audio } = run(new KnownTurns([{ t0Ms: 0, t1Ms: 9000, speaker: 1 }]));
+    tracker.open(1, 0);
+    await audio(0.5);
+    tracker.cancel();
+    await audio(2);
+    tracker.open(2, 2.5 * RATE);
+    await audio(2);
+    expect(said).toEqual([['person', 2, 0, 1]]);
+  });
+
+  it('stops once, when it is more than 5 s behind or its stream fails', async () => {
+    const stuck = new KnownTurns([]);
+    stuck.feed = () => new Promise(() => {});
+    const slow = run(stuck);
+    await slow.audio(5);
+    expect(slow.said).toEqual([]);
+    await slow.audio(1);
+    expect(slow.said).toEqual([['off', 'slow']]);
+    expect(stuck.closed).toBe(true);
+
+    const broken = new KnownTurns([]);
+    broken.feed = async () => { throw new Error('device lost'); };
+    const failed = run(broken);
+    await failed.audio(0.5);
+    expect(failed.said).toEqual([['off', 'failed']]);
+  });
+});
+
+describe('Commit.finalBefore', () => {
+  const settled = (text: string) => {
+    const c = new Commit();
+    for (let i = 0; i < 4; i++) c.push(text, i + 1);
+    return c;
+  };
+  it('leaves out the settled words heard after the cut', () => {
+    const c = settled('we ship on Friday. okay thanks a lot');
+    expect(c.finalBefore('We ship on Friday.', 0)).toEqual({ text: 'we ship on Friday.', carried: [], moved: 4 });
+    expect(c.finalBefore('', 0)).toEqual({ text: '', carried: [], moved: 8 });
+  });
+  it('keeps the sentences already sent, and hands their words to the next segment', () => {
+    const c = settled('we ship on Friday. okay. thanks a lot');
+    const r = c.finalBefore('we ship on Friday', 'we ship on Friday. okay.'.length);
+    expect(r).toEqual({ text: 'we ship on Friday. okay.', carried: ['okay'], moved: 3 });
+    const next = new Commit();
+    next.seed(r.carried);
+    expect(next.push('Okay. Thanks a lot', 1)).toEqual({ settled: '', tentative: 'Thanks a lot' });
+    next.push('Okay. Thanks a lot', 2);
+    expect(next.push('Okay. Thanks a lot for that', 3).settled).toBe('Thanks a lot');
+    expect(next.final('okay, thanks a lot for that.')).toBe('Thanks a lot for that.');
+  });
+  it('works a character at a time in Japanese', () => {
+    const c = settled('今日は晴れです。そうですね');
+    expect(c.finalBefore('今日は晴れです。', 0)).toEqual({ text: '今日は晴れです。', carried: [], moved: 5 });
+    expect(c.finalBefore('今日は晴れです', 0).text).toBe('今日は晴れです。');
+  });
+  it('is the ordinary final when the hypothesis reaches past what had settled', () => {
+    expect(settled('we ship on').finalBefore('we ship on Friday', 0)).toEqual({ text: 'we ship on Friday', carried: [], moved: 0 });
+  });
+});
+
+/** Audio that says one word each 0.25 s: every sample's value is its word's number. The recognizer reads them back. */
+const WORD = RATE / 4;
+const words = (first: number, n: number) => {
+  const x = new Int16Array(n * WORD);
+  for (let i = 0; i < x.length; i++) x[i] = first + Math.floor(i / WORD) + 1;
+  return x;
+};
+class WordReader {
+  constructor(private readonly text: string[]) {}
+  async transcribe(samples: Float32Array) {
+    const count = new Map<number, number>();
+    for (const s of samples) count.set(Math.round(s * 32768), (count.get(Math.round(s * 32768)) ?? 0) + 1);
+    const heard = [...count].filter(([v, n]) => v > 0 && n > WORD / 2).map(([v]) => this.text[v - 1]);
+    return new AsrResult(heard.join(' '));
+  }
+}
+
+afterEach(() => restoreEngineSeams());
+
+describe('the engine with speaker labels', () => {
+  const start = async (text: string, turns: SpeakerTurn[] | null, lagMs = 1000) => {
+    const all = text.split(' ');
+    engineSeams.resolve = async () => [{ backend: 'native_asr', tier: 'cpu', device: 'cpu', computeType: 'q8_0', artifact: 'tiny', rank: 1 } as unknown as Plan];
+    engineSeams.loadMeasured = async (plans) => [new WordReader(all), plans[0], null, null];
+    engineSeams.measureRtf = async () => null;
+    const eng = new AsrEngine();
+    await eng.init('m', '', RATE, 'auto', null, true);
+    const sent: AsrEvent[] = [];
+    const take = (p: Promise<AsrEvent[]> | AsrEvent[]) => { void Promise.resolve(p).then((e) => sent.push(...e)); };
+    let released = 0;
+    if (turns) {
+      eng.onEvents = take;
+      eng.labelSpeakers(new KnownTurns(turns, lagMs), () => { released += 1; });
+    }
+    /** Speaks words `from`..`to` in 50 ms frames. */
+    const speak = async (from: number, to: number) => {
+      const x = words(from, to - from);
+      for (let i = 0; i < x.length; i += 800) { take(eng.feed(new Uint8Array(x.slice(i, i + 800).buffer))); await settle(); }
+    };
+    const mark = async (event: string) => { take(eng.mark(event)); await settle(); };
+    return { eng, sent, speak, mark, released: () => released };
+  };
+  const finals = (sent: AsrEvent[]) => sent.filter((e) => e.type === 'result').map((e) => [e.piece, e.text]);
+
+  const TALK = 'so we should ship it on Friday then I think yes but what about the tests they are red';
+  const TURNS = [{ t0Ms: 0, t1Ms: 2750, speaker: 1 }, { t0Ms: 2750, t1Ms: 20000, speaker: 2 }];
+
+  it('cuts the segment where the speaker changed; each word is in one piece, each piece has its person', async () => {
+    const h = await start(TALK, TURNS);
+    await h.mark('start');
+    await h.mark('confirm');
+    await h.speak(0, 19);
+    await h.mark('end');
+    await h.speak(19, 24);                                   // the diarizer catches up on what follows
+    const [head, tail] = finals(h.sent);
+    expect(head).toEqual([0, 'so we should ship it on Friday then I think']);
+    expect(tail).toEqual([1, 'yes but what about the tests they are red']);
+    expect(h.sent.filter((e) => e.type === 'speaker')).toEqual([
+      { type: 'speaker', seg: 1, piece: 0, person: 1 }, { type: 'speaker', seg: 1, piece: 1, person: 2 },
+    ]);
+    // The tail's text follows the head's final, and its live text is a piece of its own.
+    const at = h.sent.findIndex((e) => e.type === 'result');
+    expect(h.sent.slice(0, at).filter((e) => e.type === 'partial').every((e) => e.piece === 0)).toBe(true);
+    expect(h.sent.slice(at + 1).filter((e) => e.type === 'partial').every((e) => e.piece === 1)).toBe(true);
+    await h.eng.close();
+    expect(h.released()).toBe(1);
+  });
+
+  it('a sentence already sent to translation stays, and is not said again by the next person', async () => {
+    // The diarizer is 3 s behind: by the time it finds the change, "Yes." has settled and been sent.
+    const text = 'so we should ship it on Friday then I think. Yes. But what about the tests they are red and slow and old and nobody has looked at them for weeks';
+    const h = await start(text, TURNS, 3000);
+    await h.mark('start');
+    await h.mark('confirm');
+    await h.speak(0, 31);
+    await h.mark('end');
+    const got = finals(h.sent);
+    expect(got).toEqual([
+      [0, 'so we should ship it on Friday then I think. Yes.'],
+      [1, 'But what about the tests they are red and slow and old and nobody has looked at them for weeks'],
+    ]);
+  });
+
+  it('with labels off sends exactly what it sent before; with one speaker the same words', async () => {
+    const say = async (turns: SpeakerTurn[] | null) => {
+      const h = await start(TALK, turns);
+      await h.mark('start');
+      await h.mark('confirm');
+      await h.speak(0, 19);
+      await h.mark('end');
+      return h.sent.filter((e) => e.type !== 'speaker').map(({ recognitionTimeMs: _r, rerun: _s, queuedMs: _q, ...e }) => e);
+    };
+    const off = await say(null);
+    expect(off.every((e) => !('piece' in e))).toBe(true);
+    const on = await say([{ t0Ms: 0, t1Ms: 60000, speaker: 1 }]);
+    expect(on.map(({ piece: _p, ...e }) => (e.type === 'result' ? { ...e, seg: undefined } : e))).toEqual(off.map((e) => (e.type === 'result' ? { ...e, seg: undefined } : e)));
+  });
+
+  it('does not cut before the turn detector says the segment counts, nor after a cancel', async () => {
+    const h = await start(TALK, TURNS);
+    await h.mark('start');
+    await h.speak(0, 19);
+    expect(finals(h.sent)).toEqual([]);
+    await h.mark('cancel');
+    expect(h.sent.filter((e) => e.type !== 'speaker')).toEqual([]);
+  });
+
+  it('labels that stop leave recognition running', async () => {
+    const h = await start(TALK, []);
+    (h.eng as unknown as { speakers: { stream: KnownTurns } }).speakers.stream.feed = async () => { throw new Error('gone'); };
+    await h.mark('start');
+    await h.mark('confirm');
+    await h.speak(0, 10);
+    await h.mark('end');
+    expect(h.sent.filter((e) => e.type === 'speakers_off')).toEqual([{ type: 'speakers_off', reason: 'failed', message: 'gone' }]);
+    expect(finals(h.sent)).toEqual([[0, 'so we should ship it on Friday then I think']]);
+    expect(h.released()).toBe(1);
+  });
+});

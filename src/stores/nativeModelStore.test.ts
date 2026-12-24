@@ -107,6 +107,8 @@ class FakeWS {
         models = [{ id: 'moss-tts-nano', name: 'MOSS TTS Nano', kind: 'tts', languages: ['ja', 'zh'], recommended: true,
              tiers: [{ tier: 'cpu', backend: 'moss_tts', available: true }], sizeBytes: 763206064 },
            ..._ttsExtraModels];
+      } else if (msg.kind === 'speakers') {
+        models = [{ id: 'diar', name: 'Diar', kind: 'speakers', languages: [], recommended: true, tiers: [], device: 'gpu', repo: 'r-diar', sizeBytes: 108664384 }];
       } else {
         models = [{ id: 'sense-voice', name: 'SenseVoice', kind: 'asr', languages: ['zh'], recommended: true,
              tiers: [{ tier: 'cpu', backend: 'sherpa', available: true }], sizeBytes: 944624033 },
@@ -227,6 +229,12 @@ describe('nativeModelStore.refreshCatalog', () => {
     const cat = useNativeModelStore.getState().catalog;
     expect(cat['sense-voice']).toMatchObject({ recommended: true });
     expect(cat['sense-voice'].tiers[0]).toMatchObject({ tier: 'cpu', available: true });
+  });
+
+  it("ensureCatalog fetches the speaker-label model's card too", async () => {
+    useNativeModelStore.setState({ catalog: {}, catalogLoaded: false } as never);
+    await useNativeModelStore.getState().ensureCatalog();
+    expect(useNativeModelStore.getState().catalog.diar).toMatchObject({ kind: 'speakers', device: 'gpu' });
   });
 
   it('also fetches the translation catalog so translation cards get tier badges', async () => {

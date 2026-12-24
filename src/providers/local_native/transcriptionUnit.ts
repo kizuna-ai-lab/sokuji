@@ -34,7 +34,7 @@ export function buildNativeTranscription(
   const resolved = facts.resolve(source, target, s.selections);
   if (!resolved.asr) return noAsr(source);
   return {
-    asr: asrStage(resolved.asr, s, facts),
+    asr: asrStage(resolved.asr, s, facts, shared, context.direction),
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),
     limit: NATIVE_LIMIT,
     translation: null,

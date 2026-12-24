@@ -3,10 +3,11 @@
  * its engine for the Logs and the engine card, the catalog with each tier's availability and each rung's fit, and a
  * translation card's variants with the recommended one.
  */
-import { CLEAN_TRANSCRIPT_FAMILIES, asrModels, licenseDict, rungDownloadBytes, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
+import { CLEAN_TRANSCRIPT_FAMILIES, asrModels, licenseDict, rungDownloadBytes, speakerModel, translateModel, translateModels, ttsModels, voiceCapability, type ModelBase, type TtsModel } from '../catalog';
 import * as planner from '../planner';
 import { TIER_RANK, deploymentAvailable, isGgufLlm, platformOk, quantBudgetBytes, tcPickQuant, tierAvailable } from '../planner';
 import { register as registerHandler, type EngineState, type Handler, type Msg } from '../server';
+import { speakerDevice } from '../asr/speakerModel';
 import { benchLoad } from './bench';
 import type { Machine } from './machine';
 import { cachedOpCoverage, downloadedQuants } from './opCoverage';
@@ -151,12 +152,14 @@ export const catalogSources = {
   asr: (): readonly ModelBase[] => asrModels(),
   translate: (): readonly ModelBase[] => translateModels(),
   tts: (): readonly ModelBase[] => ttsModels(),
+  speakers: (): readonly ModelBase[] => [speakerModel()!],
 };
 
 export const modelsCatalog: Handler = async (_state, msg) => {
   const m = probe();
   const kind = (msg.kind as string | undefined) ?? 'asr';
-  const source = kind === 'translate' ? catalogSources.translate() : kind === 'tts' ? catalogSources.tts() : catalogSources.asr();
+  const source = kind === 'translate' ? catalogSources.translate() : kind === 'tts' ? catalogSources.tts()
+    : kind === 'speakers' ? catalogSources.speakers() : catalogSources.asr();
   let wanted = msg.models as unknown;
   if (wanted && !Array.isArray(wanted)) wanted = [wanted];
   let models = [...source];
@@ -190,6 +193,8 @@ export const modelsCatalog: Handler = async (_state, msg) => {
       entry.speed = tts.speed;
       entry.voice = voiceCapability(tts);
     }
+    // Where it runs beside a recognition model on this machine's best device; null: not at all.
+    if (kind === 'speakers') entry.device = speakerDevice(m);
     // Any kind of card can carry licence terms (OmniVoice, a CC-BY-NC ASR card); the renderer's download gate reads them.
     const lic = licenseDict(mdl);
     if (lic) entry.license = lic;

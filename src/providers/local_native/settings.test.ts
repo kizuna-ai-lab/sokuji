@@ -12,7 +12,7 @@ describe('Local Native settings', () => {
   ];
 
   it("reads the old slice's saved fields as they are, with its new fields", () => {
-    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt', 'liveText', 'removeFillers'].sort());
+    expect(Object.keys(LOCAL_NATIVE_DEFAULTS).sort()).toEqual([...OLD_SLICE_FIELDS, 'participantSystemPrompt', 'liveText', 'removeFillers', 'speakerLabelsOther', 'speakerLabelsMine'].sort());
   });
 
   it("keeps the old slice's defaults", () => {
@@ -20,6 +20,7 @@ describe('Local Native settings', () => {
       selections: {}, ttsVoice: '',
       asrDevice: 'auto', translationDevice: 'auto', ttsDevice: 'auto',
       useTemplateMode: true, systemPrompt: '', participantSystemPrompt: '', liveText: true, removeFillers: false,
+      speakerLabelsOther: true, speakerLabelsMine: false,
     });
   });
 
@@ -42,6 +43,13 @@ describe('Local Native settings', () => {
     const { removeFillers: _omit, ...old } = LOCAL_NATIVE_DEFAULTS;
     expect(migrateLocalNativeSettings(old).removeFillers).toBe(false);
     expect(migrateLocalNativeSettings({ ...old, removeFillers: 'yes' }).removeFillers).toBe(false);
+  });
+
+  it("numbers the other side's speakers unless turned off, and the user's own side's only when turned on", () => {
+    const { speakerLabelsOther: _o, speakerLabelsMine: _m, ...old } = LOCAL_NATIVE_DEFAULTS;
+    expect(migrateLocalNativeSettings(old)).toMatchObject({ speakerLabelsOther: true, speakerLabelsMine: false });
+    expect(migrateLocalNativeSettings({ ...old, speakerLabelsOther: false, speakerLabelsMine: true })).toMatchObject({ speakerLabelsOther: false, speakerLabelsMine: true });
+    expect(migrateLocalNativeSettings({ ...old, speakerLabelsOther: 'no', speakerLabelsMine: 'yes' })).toMatchObject({ speakerLabelsOther: true, speakerLabelsMine: false });
   });
 
   it('never offers AUTO, offers a target for every source, and starts ja → en', () => {

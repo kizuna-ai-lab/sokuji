@@ -35,6 +35,8 @@ export interface NativeModels extends NativeHost {
   resolve(source: string, target: string, selections: Selections): DirectionResult;
   catalog(): Readonly<Record<string, NativeModelInfo>>;
   sizes(): Readonly<Record<string, number>>;
+  /** Whether this model's files are on this device, as last asked. */
+  downloaded(modelId: string): boolean;
   /** The gate; rejects with the abort reason when `signal` fires first. */
   ensureSelectionReady(read: () => NativeReadinessInput, signal?: AbortSignal): Promise<NativeReadinessResult>;
   /** Calls back once per change of what readiness reads (never while the sidecar is `starting`); returns the unsubscribe. */

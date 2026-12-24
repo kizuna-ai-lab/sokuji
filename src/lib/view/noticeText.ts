@@ -126,6 +126,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   // A voice the speech model refused (the engine's sentence rides in `params.reason`).
   tts_degraded_voice: "This voice can't be used with this speech model ({{reason}}), so its speech is off. Choose another voice in Settings.",
   resume_attempt_failed: 'Reconnecting failed; trying again.',
+  speaker_labels_off: 'Speakers are not numbered in this session; recognition and translation go on.',
   voice_fallback: 'The chosen voice was unavailable, so another voice is used.',
   // The screen the Qwen engine was reading is gone (spec 2026-10-22): the sentence names no window and no button (the
   // extension has none; the desktop's chip offers Choose again).

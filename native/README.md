@@ -154,6 +154,8 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
   device table, `own_directory()`, the log sink); never installed.
 - `src/sk_asr.cpp` — `sk_asr_load/capabilities/run/stream_open/stream_feed/stream_finalize/stream_close/unload`
   over transcribe.cpp.
+- `src/sk_diar.cpp` — `sk_diar_load/get_info/stream_open/stream_feed/stream_close/unload` over transcribe.cpp's
+  diarization role, always at the model's low-latency operating point.
 - `src/sk_translate.cpp` — `sk_translate_load/chat/complete/unload` over llama.cpp.
 - `src/sk_tts.cpp` — `sk_tts_load/capabilities/presets/set_voice/set_preset/synth/unload`
   over audio.cpp; `src/sk_tts_synth.cpp` runs one request on a handle's session, offline or
@@ -187,6 +189,9 @@ CTest needs real models for `test_asr` (skips with exit code 77 when absent):
 
 With `SK_TEST_ASR_STYLE_GGUF` set to a `cohere_v2` model (e.g. `cohere-transcribe-2.0-nano-Q4_K_M.gguf` from
 `handy-computer/cohere-transcribe-2.0-nano-gguf`), `test_asr` also runs it verbatim and clean; CI leaves it unset.
+
+`SK_TEST_DIAR_GGUF` (`Nemotron-3-Diarization-Q8_0.gguf` from `handy-computer/Nemotron-3-Diarization-gguf`) enables
+`test_diar` and `node/test/diar.test.mjs`; the Python binding does not cover speaker labels.
 
 `SK_TEST_SAMPLE_WAV` is set by CMake to transcribe.cpp's vendored `samples/jfk.wav` (11 s,
 "ask not what your country…"); it is not meant to be overridden by hand.
@@ -564,4 +569,6 @@ style — default, verbatim, or clean (fillers, repetitions and false starts lef
 `native-v1.9.0`: one recognition model serves several streams at once, each with its own session (the first uses the
 model's own, so a batch run waits for it to close); the Node addon and the Python binding keep every open stream and
 close them all on unload. Sokuji's two sides share one streaming model this way.
-Current native version is 1.9.0 (ABI 4).
+`native-v1.10.0`: speaker labels (`sk_diar_*`, ABI 5): who spoke when, live, over transcribe.cpp's diarization role; one
+loaded model serves any number of streams.
+Current native version is 1.10.0 (ABI 5).

@@ -13,6 +13,8 @@ import { exclusive, register as registerHandler, type EngineState, type Handler 
 import { AsrEngine, type AsrBackendLike, type AsrEvent } from './engine';
 import type { TranscriptStyle } from './backend';
 import { SRC_RATE } from './dsp';
+import { openSpeakers } from './speakerModel';
+import type { SpeakerStream } from './speakers';
 
 /** What the handlers drive: the engine's public surface (a test can stand in a fake). */
 export interface AsrEngineLike {
@@ -30,6 +32,10 @@ export interface AsrEngineLike {
   runStream?(send: (m: AsrEvent) => Promise<void>): Promise<void>;
   mark?(event: string, back?: number): Promise<AsrEvent[]> | AsrEvent[];
   flush?(): Promise<AsrEvent[]> | AsrEvent[];
+  /** Labels the speakers of an offline session with this stream; `release` runs once they stop. */
+  labelSpeakers?(stream: SpeakerStream, release: () => Promise<void> | void): void;
+  /** Where its events go that no frame or mark asked for. */
+  onEvents?: ((events: Promise<AsrEvent[]> | AsrEvent[]) => void) | null;
   close?(opts?: { waitUnload?: boolean }): Promise<void> | void;
 }
 
@@ -123,6 +129,7 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
   // Resolve the backend's name without loading, so each path loads the model exactly once.
   const streaming = eng.resolvesToStreaming !== undefined && await eng.resolvesToStreaming(model, device, pin);
   let ms: number;
+  let labels: Record<string, unknown> = {};
   if (streaming) {
     ms = await eng.initStreaming!(model, language, sampleRate, device, pin, style);
     conn.ctx.set('on_binary', (data: Uint8Array) => eng.feedStream!(data));
@@ -133,8 +140,17 @@ const initAsr: Handler = async (state, msg, _binary, conn) => {
       void deliver(conn, eng, eng.feed(data));
       return [];
     });
+    // Who speaks (`speakers`): a session that cannot have labels runs without them and says why.
+    if (msg.speakers === true && eng.labelSpeakers) {
+      const opened = await openSpeakers(state, String(eng.resolved?.device ?? 'cpu'));
+      if ('stream' in opened) {
+        eng.onEvents = (events) => { void deliver(conn, eng, events); };
+        eng.labelSpeakers(opened.stream, opened.release);
+        labels = { speakersDevice: opened.device };
+      } else labels = { speakersOff: opened };
+    }
   }
-  return [{ type: 'ready', id: msg.id, loadTimeMs: ms, ...(eng.resolved ?? {}) }, null];
+  return [{ type: 'ready', id: msg.id, loadTimeMs: ms, ...(eng.resolved ?? {}), ...labels }, null];
 };
 
 export const asrFlushHandler: Handler = async (_state, msg, _binary, conn) => {

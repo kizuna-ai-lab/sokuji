@@ -3,9 +3,13 @@ export interface ReadyMsg {
   type: 'ready'; id: number; sampleRate?: number; loadTimeMs: number;   // sampleRate only on audio (ASR/TTS) ready; translate_init omits it
   backend?: string; device?: string; computeType?: string; rtf?: number; tokensPerSec?: number; memoryBytes?: number; fallbackReason?: string;
   streaming?: boolean; clones?: boolean;
+  speakersDevice?: string;   // asr_init with `speakers`: where the speaker-label model runs
+  speakersOff?: SpeakersOff;   // asr_init with `speakers`: this session has no labels, and why
   warmupMs?: number;   // GPU ASR plans only: the warm-up before `ready`
   family?: string;   // native_tts only: the resolved card's family (moss_tts_nano | qwen3_tts | omnivoice | pocket_tts | supertonic | voxcpm1 | voxcpm2 | irodori_tts | index_tts2)
 }
+/** Why a session has no speaker labels: this machine cannot run them, the model is not downloaded, or it did not load. */
+export interface SpeakersOff { reason: 'unavailable' | 'missing' | 'failed'; message: string }
 export interface NativeTier { tier: string; backend: string; available: boolean; }
 /** Non-standard license terms on a model card, as catalog.license_dict emits them.
  *  `requiresConsent` — not `nonCommercial` — is what raises the download gate: a
@@ -28,7 +32,9 @@ export interface NativeModelLicense {
 }
 export interface NativeModelInfo {
   id: string; name: string; languages: string[]; recommended: boolean; tiers: NativeTier[];
-  order: number; repo: string; kind: 'asr' | 'translate' | 'tts';
+  order: number; repo: string; kind: 'asr' | 'translate' | 'tts' | 'speakers';
+  /** speakers only: where the model runs beside a recognition model on this machine's best device; null = it cannot. */
+  device?: string | null;
   clones?: boolean;   // tts only
   /** A speech model that speaks as it generates, or a recognition model run by the streaming backend. */
   streaming?: boolean;
@@ -128,11 +134,16 @@ export interface TranslatePartialMsg { type: 'translate_partial'; text: string; 
 /** A turn edge the renderer forwards to the engine: `confirm` marks speech confirmed past the minimum duration. */
 export type VadMarkEvent = 'start' | 'end' | 'cancel' | 'confirm';
 /** `stableLen`..`seg` ride only on an offline model's live partials (streaming models send `text` alone):
- *  `stableLen` is the UTF-16 length of the settled prefix of `text`; `seg` the 1-based count of start marks. */
-export interface AsrPartialMsg { type: 'partial'; text: string; stableLen?: number; durationMs?: number; recognitionTimeMs?: number; seg?: number; }
+ *  `stableLen` is the UTF-16 length of the settled prefix of `text`; `seg` the 1-based count of start marks;
+ *  `piece` (speaker labels only) counts from 0 the stretches the segment was cut into where the speaker changed. */
+export interface AsrPartialMsg { type: 'partial'; text: string; stableLen?: number; durationMs?: number; recognitionTimeMs?: number; seg?: number; piece?: number; }
 /** What an utterance's re-runs cost (the engine's `RerunStats`), sent with its result while `partials` is on. */
 export interface AsrRerunStats { runs: number; aborted: number; failed: number; p50Ms: number | null; maxMs: number | null; intervalMs: [number, number] | null; stopped: boolean; off: boolean }
-export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; }
+export interface AsrResultMsg { type: 'result'; text: string; startSample?: number; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; seg?: number; piece?: number; }
+/** Who spoke most of a segment's piece: persons count from 1 in the order they were first heard. May come after the result, and again. */
+export interface AsrSpeakerMsg { type: 'speaker'; seg: number; piece: number; person: number; }
+/** The labels stop here for the session (`slow`: too far behind the audio); recognition goes on. */
+export interface AsrSpeakersOffMsg { type: 'speakers_off'; reason: 'slow' | 'failed'; message: string; }
 export type NativeModelState = 'ready' | 'absent';
 export interface ModelStatusResultMsg { type: 'model_status_result'; id: number; statuses: Record<string, NativeModelState>; }
 export interface ModelDeleteResultMsg { type: 'model_delete_result'; id: number; model: string; freed: number; }
@@ -146,4 +157,4 @@ export interface TtsDoneMsg { type: 'tts_done'; id: number; totalSamples: number
 /** `voices` is the flat preset-name list the sidecar's tts_voices.list_builtin_voices
  *  returns (sidecar-v0.2.0+); see NativeVoiceInfo for why it is not the descriptor. */
 export interface ListTtsVoicesResultMsg { type: 'list_tts_voices_result'; id: number; voices: string[]; }
-export type ServerMsg = ReadyMsg | OkMsg | TtsGenerateResultMsg | TranslateResultMsg | TranslatePartialMsg | AsrPartialMsg | AsrResultMsg | ModelStatusResultMsg | ModelDeleteResultMsg | ModelFilesResultMsg | ModelProgressMsg | ModelDownloadDoneMsg | ErrorMsg | HardwareInfoResultMsg | ModelsCatalogResultMsg | ListVariantsResultMsg | TtsChunkMsg | TtsDoneMsg | ListTtsVoicesResultMsg;
+export type ServerMsg = ReadyMsg | OkMsg | TtsGenerateResultMsg | TranslateResultMsg | TranslatePartialMsg | AsrPartialMsg | AsrResultMsg | AsrSpeakerMsg | AsrSpeakersOffMsg | ModelStatusResultMsg | ModelDeleteResultMsg | ModelFilesResultMsg | ModelProgressMsg | ModelDownloadDoneMsg | ErrorMsg | HardwareInfoResultMsg | ModelsCatalogResultMsg | ListVariantsResultMsg | TtsChunkMsg | TtsDoneMsg | ListTtsVoicesResultMsg;

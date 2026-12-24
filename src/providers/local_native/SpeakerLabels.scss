@@ -1,0 +1,32 @@
+@use '../../components/Settings/shared/variables' as vars;
+
+.speaker-labels {
+  &__why,
+  &__error {
+    margin: 4px 0 0;
+    font-size: vars.$font-caption;
+    line-height: 1.5;
+    color: vars.$text-muted;
+  }
+
+  &__error { color: vars.$color-error; }
+
+  &__model {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    margin: 8px 0;
+    font-size: vars.$font-caption;
+    color: vars.$text-muted;
+  }
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+
+    progress { width: 96px; accent-color: vars.$color-primary; }
+  }
+}

@@ -76,6 +76,7 @@ export const NOTICE_TARGETS: Readonly<Record<string, string>> = {
   voice_build_failed: 'provider-options',
   voice_unavailable: 'provider-options',
   voice_fallback: 'provider-options',
+  speaker_labels_off: 'provider-options',
 };
 
 /**

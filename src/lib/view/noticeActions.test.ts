@@ -16,6 +16,7 @@ describe('actionForCode', () => {
   });
   // Spec §2 / Ruling 10: the run continues on another voice; the voices are the provider's own options in the line-up.
   it("sends the voice-preparation warnings to the provider's options", () => {
+    expect(actionForCode('speaker_labels_off')).toEqual({ kind: 'settings', target: 'provider-options' });
     expect(actionForCode('voice_fallback')).toEqual({ kind: 'settings', target: 'provider-options' });
     for (const code of ['voice_clip_missing', 'voice_pool_busy', 'voice_build_failed', 'voice_unavailable']) {
       expect(actionForCode(code), code).toEqual({ kind: 'settings', target: 'provider-options' });

@@ -48,6 +48,16 @@ set_tests_properties(test_asr PROPERTIES
     ENVIRONMENT "GGML_BACKEND_PATH=${CMAKE_BINARY_DIR}/lib"
     SKIP_RETURN_CODE 77)
 
+# Speaker labels. Needs SK_TEST_DIAR_GGUF (Nemotron-3-Diarization Q8_0); exit code 77 = skipped.
+add_executable(test_diar test_diar.cpp)
+target_link_libraries(test_diar PRIVATE sokuji_native)
+target_include_directories(test_diar PRIVATE ${transcribe_SOURCE_DIR}/examples/common)   # dr_wav.h
+target_compile_definitions(test_diar PRIVATE SK_TEST_SAMPLE_WAV="${transcribe_SOURCE_DIR}/samples/jfk.wav")
+add_test(NAME test_diar COMMAND test_diar ${CMAKE_BINARY_DIR}/lib)
+set_tests_properties(test_diar PROPERTIES
+    ENVIRONMENT "GGML_BACKEND_PATH=${CMAKE_BINARY_DIR}/lib"
+    SKIP_RETURN_CODE 77)
+
 # Slice 3: translation surface. Needs SK_TEST_TRANSLATE_GGUF (Qwen3-0.6B Q8_0);
 # exit code 77 = skipped, so a developer without the model still gets a green ctest.
 add_executable(test_translate test_translate.cpp)

@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Tämä laite (Native)",
-      "description": "Ilmainen puheentunnistus (ASR) + Käännös + puhesynteesi (TTS)"
+      "description": "Ilmainen puheentunnistus (ASR) + Käännös + puhesynteesi (TTS)",
+      "speakerLabels": {
+        "other": "Toisen puolen ihmiset",
+        "mine": "Oman puoleni ihmiset",
+        "mineHelp": "Ota käyttöön, kun useampi ihminen käyttää samaa mikrofonia.\n\nJos toinen puoli kuuluu kaiuttimesta, sen kaiku voidaan numeroida toiseksi henkilöksi.\n\nOtetaan käyttöön vasta seuraavasta istunnosta alkaen.",
+        "needsGpu": "Tämä tietokone ei voi numeroida puhujia: siihen tarvitaan GPU.",
+        "asrOnCpu": "Tällä tietokoneella puhujat voidaan numeroida vain, kun puheentunnistusta ei ole asetettu käyttämään CPU:ta.",
+        "oneSide": "Tämä tietokone voi numeroida vain yhden puolen kerrallaan. Kun istunnossa ovat molemmat puolet, numeroidaan toisen puolen ihmiset.",
+        "streaming": "Tämän puolen tunnistusmalli kirjoittaa kuunnellessaan eikä voi numeroida puhujia. Valitse toinen malli käyttääksesi tätä.",
+        "model": "Tarvitsee oman mallin ({{size}})"
+      }
     },
     "unknown": {
       "name": "Tuntematon",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Puheen toisto on heikentynyt; käännetty teksti saapuu edelleen.",
     "tts_degraded_voice": "Tätä ääntä ei voi käyttää tämän puhemallin kanssa ({{reason}}), joten sen puhe on pois päältä. Valitse toinen ääni asetuksista.",
     "resume_attempt_failed": "Uudelleenyhdistäminen epäonnistui; yritetään uudelleen.",
+    "speaker_labels_off": "Puhujia ei numeroida tässä istunnossa; tunnistus ja käännös jatkuvat.",
     "voice_fallback": "Valittu ääni ei ollut käytettävissä, joten käytetään toista ääntä.",
     "auth": "Tarjoaja ei hyväksynyt tunnistetietoja: {{detail}}",
     "rate_limit": "Tarjoaja rajoittaa pyyntöjä; yritä uudelleen pian: {{detail}}",

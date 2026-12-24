@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "To urządzenie (Native)",
-      "description": "Darmowe rozpoznawanie mowy (ASR) + Tłumaczenie + synteza mowy (TTS)"
+      "description": "Darmowe rozpoznawanie mowy (ASR) + Tłumaczenie + synteza mowy (TTS)",
+      "speakerLabels": {
+        "other": "Osoby po drugiej stronie",
+        "mine": "Osoby po mojej stronie",
+        "mineHelp": "Włącz, gdy kilka osób korzysta z jednego mikrofonu.\n\nJeśli drugą stronę słychać z głośnika, jej echo może zostać ponumerowane jako kolejna osoba.\n\nZaczyna obowiązywać od następnej sesji.",
+        "needsGpu": "Ten komputer nie może numerować mówców: potrzebny jest GPU.",
+        "asrOnCpu": "Na tym komputerze mówców można numerować tylko wtedy, gdy rozpoznawanie mowy nie jest ustawione na CPU.",
+        "oneSide": "Ten komputer może numerować tylko jedną stronę naraz. Gdy w sesji są obie strony, numeruje osoby po drugiej stronie.",
+        "streaming": "Model rozpoznawania po tej stronie zapisuje tekst w trakcie słuchania i nie może numerować mówców. Aby z tego korzystać, wybierz inny model.",
+        "model": "Wymaga osobnego modelu ({{size}})"
+      }
     },
     "unknown": {
       "name": "Nieznany",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Odtwarzanie mowy jest pogorszone; przetłumaczony tekst nadal się pojawia.",
     "tts_degraded_voice": "Tego głosu nie można używać z tym modelem mowy ({{reason}}), więc jego mowa jest wyłączona. Wybierz inny głos w Ustawieniach.",
     "resume_attempt_failed": "Ponowne połączenie nie powiodło się; próbuję ponownie.",
+    "speaker_labels_off": "W tej sesji mówcy nie są numerowani; rozpoznawanie i tłumaczenie działają dalej.",
     "voice_fallback": "Wybrany głos był niedostępny, więc używany jest inny głos.",
     "auth": "Dostawca nie zaakceptował danych uwierzytelniających: {{detail}}",
     "rate_limit": "Dostawca ogranicza teraz żądania; spróbuj ponownie za chwilę: {{detail}}",

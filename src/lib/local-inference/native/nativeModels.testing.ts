@@ -6,6 +6,7 @@ export function fakeNativeModels(over: Partial<NativeModels> = {}): NativeModels
     resolve: () => ({ asr: null, translation: null, tts: null, notes: [], prunes: [] }),
     catalog: () => ({}),
     sizes: () => ({}),
+    downloaded: () => false,
     ensureSelectionReady: async () => ({ ready: true, reason: 'ready', notes: [] }),
     watch: () => () => {},
     listVoices: async () => [],

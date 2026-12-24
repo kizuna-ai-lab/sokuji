@@ -17,15 +17,16 @@ import { gateChars, type SealedChunk } from '../../lib/segmentation/SentenceStre
 import { DEFAULT_CHUNK_SENTENCES } from '../../lib/segmentation/segmentationMode';
 import type { LocalNativeConfig } from './config';
 import type { NativeHost, NativeInitReport, NativeStage } from '../../lib/local-inference/native/nativeModels';
-import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
+import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeAsrReady, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
 import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
 import { speakNative } from './speech';
 import { ttsMissing } from '../../lib/local-inference/sessions/speech';
 import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../lib/local-inference/sessions/heardSpan';
-import type { LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
+import type { LivePartial, SpeakerPiece } from '../../lib/local-inference/native/NativeAsrClient';
 import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import { createSourceCutter, type SourceCutter } from '../../lib/translation/cutter';
 import { requiresVoiceClip } from '../../lib/local-inference/native/nativeCatalog';
+import { SpeakerRows } from './speakerRows';
 import { applyParticipantVoice, applyVoiceOrExplain, refusalParams, voiceClipMissing } from './voice';
 import type { TurnConnection } from '../../lib/turn/TurnRuntime';
 
@@ -74,6 +75,10 @@ export function createLocalNativeAdapter(engines: LocalNativeEngines = nativeEng
   };
 }
 
+/** The piece a text of the recognizer's is of: it names one only while speakers are labelled. */
+const pieceOf = (from: { seg?: number; piece?: number }): SpeakerPiece | null =>
+  (from.seg !== undefined && from.piece !== undefined ? { seg: from.seg, piece: from.piece } : null);
+
 class NativeSession implements AdapterSession {
   readonly info = { transport: 'sidecar' };
 
@@ -108,7 +113,11 @@ class NativeSession implements AdapterSession {
    * The open source segment. `seg`: the engine's segment its live text came from (offline re-runs only). `live`: its
    * latest live partial's heard — how much of `text` is settled, and when its letters were heard; set only for live text.
    */
-  private utterance: { ref: Ref; origin: string; text: string; seg?: number; live?: Heard } | null = null;
+  private utterance: { ref: Ref; origin: string; text: string; seg?: number; piece?: number; live?: Heard } | null = null;
+  /** Whose rows are whose, while speakers are labelled (`config.asr.speakers`). */
+  private readonly rows = new SpeakerRows((e) => this.emit('segmentText', e));
+  /** The stretch of one person's speech the text being shown is of; null without speaker labels. */
+  private hearing: SpeakerPiece | null = null;
   /** `start` marks sent to the sidecar since its ASR was initialised: the engine numbers segments by the same count. */
   private starts = 0;
   /** The segment between a `start` and its `end` or `cancel`; null between segments. */
@@ -192,13 +201,14 @@ class NativeSession implements AdapterSession {
 
       const loadAsr = async () => {
         const startedAt = request.clock.now();
-        let report: NativeInitReport;
+        let report: NativeAsrReady;
         // No live text while the legacy sentence cutter is on: such a session runs as it did before live text.
         const partials = config.asr.partials && !this.cut;
         try {
           report = await this.asr.init({
             language: source, modelId: config.asr.modelId, device: config.asr.device, variant: config.asr.variant,
             ...(partials ? { partials: true } : {}), ...(config.asr.transcriptStyle ? { transcriptStyle: config.asr.transcriptStyle } : {}),
+            ...(config.asr.speakers ? { speakers: true } : {}),
           });
         } catch (error) {
           throw new Error(`ASR engine init failed: ${describeCause(error)}`);
@@ -208,6 +218,9 @@ class NativeSession implements AdapterSession {
         this.starts = 0;
         this.liveSeg = null;
         this.loadedStage('asr', config.asr.modelId, report, request.clock.now() - startedAt);
+        if (report.speakersDevice) this.frame('in', 'local.native.init.speakers.ready', { device: report.speakersDevice });
+        // The session goes on without labels, and says so once.
+        if (report.speakersOff) this.notices.push({ code: 'speaker_labels_off', message: `Speaker labels are off for this session: ${report.speakersOff.message}` });
         this.listenToAsr();
         loaded('asr');
       };
@@ -500,6 +513,17 @@ class NativeSession implements AdapterSession {
     const { asr } = this;
     asr.onPartialResult = (text, live) => (live ? this.livePartial(text, live) : this.partial(text));
     asr.onResult = (result) => this.final(result);
+    asr.onSpeaker = (at, person) => {
+      if (this.ended) return;
+      this.frame('in', 'local.native.asr.speaker', { ...at, person });
+      this.rows.speaker(at, String(person));
+    };
+    asr.onSpeakersOff = (reason, message) => {
+      this.frame('in', 'local.native.asr.speakers_off', { reason, message });
+      const notice = { code: 'speaker_labels_off' as const, message: `Speaker labels stopped: ${message}` };
+      if (this.live) this.emit('degraded', notice);
+      else this.notices.push(notice);
+    };
     asr.onError = (error) => {
       this.frame('in', 'local.native.asr.error', { error });
       // One chunk failed (#578 ruling 10): close what the utterance showed — of live text, only what was settled — and
@@ -530,14 +554,16 @@ class NativeSession implements AdapterSession {
     if (live.seg !== undefined && live.seg !== this.utterance?.seg && live.seg !== this.liveSeg) return;
     this.frame('in', 'local.native.asr.partial', { text: raw, stableLen: live.stableLen });
     // An older segment's text still open (its final never came): it is never joined, but taken back.
-    const stale = this.utterance?.seg;
-    if (live.seg !== undefined && stale !== undefined && live.seg > stale) this.retract('stale');
+    const open = this.utterance;
+    if (live.seg !== undefined && open?.seg !== undefined
+      && (live.seg > open.seg || (live.seg === open.seg && (live.piece ?? 0) > (open.piece ?? 0)))) this.retract('stale');
+    this.hearing = pieceOf(live);
     const text = raw.trim();
     const lead = raw.length - raw.trimStart().length;
     const stable = Math.min(Math.max(live.stableLen - lead, 0), text.length);
     const span = this.heardSpan(live, text);
     const heard: Heard = { pieces: span ? heardIn(text, span)?.pieces ?? [] : [], stableLen: stable };
-    this.show(raw, heard, live.seg);
+    this.show(raw, heard, live);
     // Shown (a text with no letter is not): kept, so a failed final closes with the settled part alone.
     if (this.utterance?.text === text) this.utterance.live = heard;
     if (this.config.translation) this.translateSettled(text, stable);
@@ -576,15 +602,15 @@ class NativeSession implements AdapterSession {
 
   /**
    * LocalInference's rule: the open source segment opens at the first text holding a letter or digit. `heard`: when it
-   * was heard, sent even for an unchanged text. `seg`: the engine's segment a live partial came from, kept by the
-   * segment it opens.
+   * was heard, sent even for an unchanged text. `from`: the engine's segment and piece a live partial came from, kept
+   * by the segment it opens.
    */
-  private show(raw: string, heard?: Heard, seg?: number): void {
+  private show(raw: string, heard?: Heard, from: { seg?: number; piece?: number } = {}): void {
     const text = raw.trim();
     if (countSkeleton(text) === 0) return;
     if (!this.utterance) {
-      this.utterance = { ref: this.nextRef++, origin: this.nextOrigin(), text: '', ...(seg !== undefined ? { seg } : {}) };
-      this.emit('segmentOpened', { ref: this.utterance.ref, side: 'source', origin: this.utterance.origin });
+      this.utterance = { ref: this.nextRef++, origin: this.nextOrigin(), text: '', ...(from.seg !== undefined ? { seg: from.seg } : {}), ...(from.piece !== undefined ? { piece: from.piece } : {}) };
+      this.openSource(this.utterance.ref, this.utterance.origin);
     }
     if (text === this.utterance.text && !heard) return;
     this.utterance.text = text;
@@ -606,8 +632,15 @@ class NativeSession implements AdapterSession {
     this.enqueue({ text: sealed, origin: segment.origin, fill: false });
   }
 
-  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats }): void {
+  /** A spoken source segment opens: its utterance is of the piece being heard, and says who spoke it when that is known. */
+  private openSource(ref: Ref, origin: string): void {
+    if (this.hearing) this.rows.own(origin, this.hearing);
+    this.emit('segmentOpened', { ref, side: 'source', origin, ...this.rows.opened(ref, origin) });
+  }
+
+  private final(result: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; seg?: number; piece?: number }): void {
     if (this.ended) return;
+    this.hearing = pieceOf(result);
     const text = result.text.trim();
     if (!text) {
       this.cut?.reset();
@@ -640,7 +673,7 @@ class NativeSession implements AdapterSession {
     const current = this.utterance;
     this.utterance = null;
     const segment = current ?? { ref: this.nextRef++, origin: this.nextOrigin(), text: '' };
-    if (!current) this.emit('segmentOpened', { ref: segment.ref, side: 'source', origin: segment.origin });
+    if (!current) this.openSource(segment.ref, segment.origin);
     // When it was heard, once known, even for a text the partials already showed, its span shared out by its
     // characters: History times each sentence by it, and auto speed its lag. Transcribing alone, a final always says that
     // all of it is stable, placed in time or not: the unit that translates reads how much of a source is stable from it.
@@ -757,7 +790,7 @@ class NativeSession implements AdapterSession {
     if (!text || this.ended) return;
     if (answer.ref === null) {
       answer.ref = this.nextRef++;
-      this.emit('segmentOpened', { ref: answer.ref, side: 'translation', origin: answer.origin });
+      this.emit('segmentOpened', { ref: answer.ref, side: 'translation', origin: answer.origin, ...this.rows.opened(answer.ref, answer.origin) });
     }
     if (text === answer.text && !final) return;
     answer.text = text;
@@ -867,6 +900,8 @@ class NativeSession implements AdapterSession {
 
   private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
     if (this.ended) return;
+    // Kept as it reads, so that who spoke it can be said later.
+    if (kind === 'segmentText') this.rows.text(payload as Parameters<AdapterEvents['segmentText']>[0]);
     (this.events[kind] as (p: typeof payload) => void)(payload);
   }
 }

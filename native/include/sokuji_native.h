@@ -2,7 +2,7 @@
  * Conventions: opaque handles; every call returns sk_status (0 ok, negative error) and
  * sk_last_error() carries a thread-local UTF-8 message; callbacks take a void *user and
  * return bool — false cancels; threads are configured once in sk_init(). Prefixes name
- * the stage (sk_asr_, sk_translate_, sk_tts_), never the engine behind it.
+ * the stage (sk_asr_, sk_diar_, sk_translate_, sk_tts_), never the engine behind it.
  *
  * Three rules that hold for every call in this header, now and in later slices:
  *   - Nothing works before sk_init() succeeds. Any call that needs a live library
@@ -39,7 +39,7 @@
 extern "C" {
 #endif
 
-#define SK_ABI_VERSION 4
+#define SK_ABI_VERSION 5
 
 typedef int32_t sk_status;
 enum {
@@ -255,6 +255,44 @@ SK_API sk_status sk_asr_stream_feed(sk_asr_stream *, const float *pcm, size_t n,
 SK_API sk_status sk_asr_stream_finalize(sk_asr_stream *, sk_text_cb, void *user);
 SK_API void      sk_asr_stream_close(sk_asr_stream *);
 SK_API void      sk_asr_unload(sk_asr_model *);
+
+/* ---- Speaker labels (transcribe.cpp's DIARIZE role; ABI 5) ----
+ * Who spoke when, live. A model is loaded once per (GGUF, device) and serialises its own
+ * compute; any number of streams may be open on it, each with its own speakers. A stream runs
+ * at the model's low-latency operating point (its answer trails the audio by about 1 s), and
+ * speaker ids start at 1 in order of first appearance and keep their meaning for the whole
+ * stream. A stream never outlives its model: close every stream before sk_diar_unload. */
+typedef struct sk_diar_model  sk_diar_model;
+typedef struct sk_diar_stream sk_diar_stream;
+
+typedef struct sk_diar_info {
+    int32_t sample_rate;    /* 16000 */
+    int32_t max_speakers;
+} sk_diar_info;
+
+/* One turn, in ms since the stream opened. Turns of different speakers may overlap. */
+typedef struct sk_diar_turn {
+    int64_t t0_ms;
+    int64_t t1_ms;          /* == processed_ms while the speaker is still speaking */
+    int32_t speaker;        /* 1-based */
+} sk_diar_turn;
+
+typedef struct sk_diar_update {
+    int64_t             processed_ms;  /* everything before it is final */
+    int32_t             n_turns;
+    const sk_diar_turn *turns;         /* owned by the stream; valid until the next call on it */
+} sk_diar_update;
+
+/* A GGUF that is no streaming diarization model is SK_ERR_INVALID_ARGUMENT. device NULL = auto. */
+SK_API sk_status sk_diar_load(const char *gguf, const sk_device *device, sk_diar_model **out);
+SK_API sk_status sk_diar_get_info(sk_diar_model *, sk_diar_info *out);
+SK_API sk_status sk_diar_stream_open(sk_diar_model *, sk_diar_stream **out);
+/* Appends 16 kHz mono audio (n may be 0) and runs what is complete. `out` gets the turns that
+ * end after since_ms (0 = every turn since the stream opened), ordered by start. A feed that
+ * fails in the engine ends the stream: later feeds are SK_ERR_INVALID_ARGUMENT. */
+SK_API sk_status sk_diar_stream_feed(sk_diar_stream *, const float *pcm, size_t n, int64_t since_ms, sk_diar_update *out);
+SK_API void      sk_diar_stream_close(sk_diar_stream *);
+SK_API void      sk_diar_unload(sk_diar_model *);
 
 /* ---- Translation (llama.cpp) ----
  * One loaded GGUF chat model per handle. Requests are stateless: each call clears the

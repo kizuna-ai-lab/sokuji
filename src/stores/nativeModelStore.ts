@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { NativeModelClient } from '../lib/local-inference/native/NativeModelClient';
 import type { NativeModelState, ModelFileInfo, NativeModelInfo, NativeVoiceInfo, VariantInfo, HardwareInfoResultMsg, NativeDeviceProfile } from '../lib/local-inference/native/nativeProtocol';
 import {
-  statusReposFor,
+  statusReposFor, speakerCard,
   nativeAsrCards, nativeTranslationCards, nativeTtsCards,
   requiredNativeModels, resolveNativeTts, pinsFromSelections, offeredVariant,
   type NativeReadinessInput, type NativeReadinessResult, type NativeReadinessReason,
@@ -466,13 +466,14 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
     try {
       // The first modelsCatalog call's connect() performs the native-host:start
       // handshake; tier availability comes from the catalog tiers array for each
-      // model. Three catalog kinds populate the model map.
-      const [asr, translate, tts] = await Promise.all([
+      // model. Four catalog kinds populate the model map.
+      const [asr, translate, tts, speakers] = await Promise.all([
         client.modelsCatalog(undefined, 'asr'),
         client.modelsCatalog(undefined, 'translate'),
         client.modelsCatalog(undefined, 'tts'),
+        client.modelsCatalog(undefined, 'speakers'),
       ]);
-      const list = [...asr, ...translate, ...tts];
+      const list = [...asr, ...translate, ...tts, ...speakers];
       // Sizes arrive with the catalog (sizeBytes per model) — populate `sizes`
       // here too so cards show a download size immediately, no model_sizes call.
       const sizes = Object.fromEntries(
@@ -696,6 +697,9 @@ export const useNativeModelStore = create<NativeModelStore>((set, get) => ({
       ...nativeTranslationCards(selection.targetLanguage, selection.sourceLanguage, catalog),
       ...nativeTtsCards(selection.sourceLanguage, catalog),
     ].map((c) => c.downloadId).filter((id): id is string => !!id)));
+    // Never required, but a session asks for speaker labels only when their model is here.
+    const speakers = speakerCard(catalog);
+    if (speakers) candidateIds.push(speakers.id);
     const candidateRepos = deriveVariantRepos(asCards(candidateIds), pins);
     await get().refresh(candidateIds, Object.keys(candidateRepos).length > 0 ? candidateRepos : undefined);
 

@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Dieses Gerät (Native)",
-      "description": "Kostenlose Spracherkennung (ASR) + Übersetzung + Sprachsynthese (TTS)"
+      "description": "Kostenlose Spracherkennung (ASR) + Übersetzung + Sprachsynthese (TTS)",
+      "speakerLabels": {
+        "other": "Personen auf der anderen Seite",
+        "mine": "Personen auf meiner Seite",
+        "mineHelp": "Schalten Sie dies ein, wenn sich mehrere Personen ein Mikrofon teilen.\n\nIst die andere Seite über einen Lautsprecher zu hören, kann ihr Echo als weitere Person nummeriert werden.\n\nWirkt sich erst ab der nächsten Sitzung aus.",
+        "needsGpu": "Dieser Computer kann Sprecher nicht nummerieren: Dafür ist eine GPU nötig.",
+        "asrOnCpu": "Auf diesem Computer können Sprecher nur nummeriert werden, wenn die Spracherkennung nicht auf die CPU eingestellt ist.",
+        "oneSide": "Dieser Computer kann immer nur eine Seite nummerieren. Sind beide Seiten in einer Sitzung, werden die Personen auf der anderen Seite nummeriert.",
+        "streaming": "Das Erkennungsmodell dieser Seite schreibt beim Zuhören mit und kann Sprecher nicht nummerieren. Wählen Sie dafür ein anderes Modell.",
+        "model": "Benötigt ein eigenes Modell ({{size}})"
+      }
     },
     "unknown": {
       "name": "Unbekannt",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Die Sprachwiedergabe ist beeinträchtigt; der übersetzte Text wird weiterhin geliefert.",
     "tts_degraded_voice": "Diese Stimme kann mit diesem Sprachmodell nicht verwendet werden ({{reason}}), daher ist ihre Sprachausgabe aus. Wählen Sie in den Einstellungen eine andere Stimme.",
     "resume_attempt_failed": "Die Wiederverbindung ist fehlgeschlagen; ein neuer Versuch folgt.",
+    "speaker_labels_off": "In dieser Sitzung werden Sprecher nicht nummeriert; Erkennung und Übersetzung laufen weiter.",
     "voice_fallback": "Die gewählte Stimme war nicht verfügbar, daher wird eine andere Stimme verwendet.",
     "auth": "Der Anbieter hat die Zugangsdaten nicht akzeptiert: {{detail}}",
     "rate_limit": "Der Anbieter begrenzt gerade Anfragen; versuchen Sie es in Kürze erneut: {{detail}}",

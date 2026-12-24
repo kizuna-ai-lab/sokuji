@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Peranti ini (Native)",
-      "description": "Pengecaman pertuturan percuma (ASR) + Terjemahan + Sintesis pertuturan (TTS)"
+      "description": "Pengecaman pertuturan percuma (ASR) + Terjemahan + Sintesis pertuturan (TTS)",
+      "speakerLabels": {
+        "other": "Orang di pihak sana",
+        "mine": "Orang di pihak saya",
+        "mineHelp": "Hidupkan apabila beberapa orang berkongsi satu mikrofon.\n\nJika pihak sana didengar melalui pembesar suara, gemanya boleh dinomborkan sebagai orang lain.\n\nBerkuat kuasa mulai sesi seterusnya.",
+        "needsGpu": "Komputer ini tidak dapat menomborkan penutur: GPU diperlukan.",
+        "asrOnCpu": "Pada komputer ini, penutur hanya dapat dinomborkan apabila pengecaman pertuturan tidak ditetapkan untuk berjalan pada CPU.",
+        "oneSide": "Komputer ini hanya dapat menomborkan satu pihak pada satu masa. Apabila kedua-dua pihak ada dalam sesi, orang di pihak sana yang dinomborkan.",
+        "streaming": "Model pengecaman di pihak ini menulis sambil mendengar dan tidak dapat menomborkan penutur. Pilih model lain untuk menggunakannya.",
+        "model": "Memerlukan model tersendiri ({{size}})"
+      }
     },
     "unknown": {
       "name": "Tidak Diketahui",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Main balik suara merosot; teks terjemahan terus tiba.",
     "tts_degraded_voice": "Suara ini tidak boleh digunakan dengan model suara ini ({{reason}}), jadi suaranya dimatikan. Pilih suara lain dalam Tetapan.",
     "resume_attempt_failed": "Penyambungan semula gagal; mencuba lagi.",
+    "speaker_labels_off": "Penutur tidak dinomborkan dalam sesi ini; pengecaman dan terjemahan diteruskan.",
     "voice_fallback": "Suara yang dipilih tidak tersedia, jadi suara lain digunakan.",
     "auth": "Penyedia tidak menerima kelayakan: {{detail}}",
     "rate_limit": "Penyedia sedang mengehadkan permintaan; cuba lagi sebentar lagi: {{detail}}",

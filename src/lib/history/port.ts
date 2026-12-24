@@ -27,7 +27,8 @@ export interface HistoryPort {
   /** A transcript that could not be written whole, by its id: the record and its other transcripts stay. */
   deleteTranscript(args: { transcriptId: number }): Promise<void>;
   appendSentences(args: { transcriptId: number; sentences: HistorySentenceInput[] }): Promise<{ added: number }>;
-  reviseSentences(args: { transcriptId: number; revisions: Array<{ n: number; text: string }> }): Promise<void>;
+  /** Sentences of an open transcript as their recognizer corrected them: their text, who spoke them, or both. */
+  reviseSentences(args: { transcriptId: number; revisions: Array<{ n: number; text?: string; speaker?: string }> }): Promise<void>;
   /** Deletes sentences by number from an open transcript (a segment its adapter took back); unknown numbers are ignored. */
   dropSentences(args: { transcriptId: number; ns: number[] }): Promise<void>;
   /** A finished record's sentences rewritten by hand; each keeps what was heard (design §5.2). */

@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "This device (Native)",
-      "description": "Free Speech Recognition (ASR) + Translation + Speech Synthesis (TTS)"
+      "description": "Free Speech Recognition (ASR) + Translation + Speech Synthesis (TTS)",
+      "speakerLabels": {
+        "other": "The other side's people",
+        "mine": "The people on my side",
+        "mineHelp": "Turn this on when several people share one microphone.\n\nIf the other side is heard from a loudspeaker, its echo can be numbered as another person.\n\nApplies from the next session.",
+        "needsGpu": "This computer cannot number speakers: it needs a GPU.",
+        "asrOnCpu": "On this computer, speakers can be numbered only while speech recognition is not set to run on the CPU.",
+        "oneSide": "This computer can number only one side at a time. When both sides are in a session, it numbers the other side's people.",
+        "streaming": "The recognition model of this side writes as it listens, and cannot number speakers. Choose another one to use this.",
+        "model": "Needs a model of its own ({{size}})"
+      }
     },
     "unknown": {
       "name": "Unknown",
@@ -1735,6 +1745,7 @@
     "tts_degraded": "Speech playback is degraded; the translated text still arrives.",
     "tts_degraded_voice": "This voice can't be used with this speech model ({{reason}}), so its speech is off. Choose another voice in Settings.",
     "resume_attempt_failed": "Reconnecting failed; trying again.",
+    "speaker_labels_off": "Speakers are not numbered in this session; recognition and translation go on.",
     "voice_fallback": "The chosen voice was unavailable, so another voice is used.",
     "auth": "The provider did not accept the credentials: {{detail}}",
     "rate_limit": "The provider is limiting requests; try again shortly: {{detail}}",

@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Thiết bị này (Native)",
-      "description": "Nhận dạng giọng nói miễn phí (ASR) + Dịch + Tổng hợp giọng nói (TTS)"
+      "description": "Nhận dạng giọng nói miễn phí (ASR) + Dịch + Tổng hợp giọng nói (TTS)",
+      "speakerLabels": {
+        "other": "Những người ở phía bên kia",
+        "mine": "Những người ở phía tôi",
+        "mineHelp": "Bật khi nhiều người dùng chung một micrô.\n\nNếu phía bên kia phát ra từ loa, tiếng vọng có thể bị đánh số thành một người khác.\n\nÁp dụng từ phiên tiếp theo.",
+        "needsGpu": "Máy tính này không thể đánh số người nói: cần có GPU.",
+        "asrOnCpu": "Trên máy tính này, chỉ có thể đánh số người nói khi nhận dạng giọng nói không được đặt chạy trên CPU.",
+        "oneSide": "Máy tính này chỉ có thể đánh số một phía tại một thời điểm. Khi phiên có cả hai phía, những người ở phía bên kia được đánh số.",
+        "streaming": "Mô hình nhận dạng của phía này viết chữ trong khi nghe nên không thể đánh số người nói. Hãy chọn mô hình khác để dùng tính năng này.",
+        "model": "Cần một mô hình riêng ({{size}})"
+      }
     },
     "unknown": {
       "name": "Không rõ",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Phát lại giọng nói bị giảm chất lượng; văn bản đã dịch vẫn tiếp tục đến.",
     "tts_degraded_voice": "Không thể dùng giọng này với mô hình giọng nói này ({{reason}}), nên giọng nói của nó đã tắt. Hãy chọn giọng khác trong Cài đặt.",
     "resume_attempt_failed": "Kết nối lại thất bại; đang thử lại.",
+    "speaker_labels_off": "Người nói không được đánh số trong phiên này; nhận dạng và dịch vẫn tiếp tục.",
     "voice_fallback": "Giọng nói đã chọn không khả dụng, nên một giọng nói khác được sử dụng.",
     "auth": "Nhà cung cấp không chấp nhận thông tin xác thực: {{detail}}",
     "rate_limit": "Nhà cung cấp đang giới hạn yêu cầu; hãy thử lại sau ít phút: {{detail}}",

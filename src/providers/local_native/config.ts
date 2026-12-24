@@ -1,7 +1,7 @@
 import { SPEED_DEFAULTS, engineSpeedFor } from '../../lib/audio/speed/setting';
 import type { SessionContext } from '../../lib/contract/adapter';
 import type { LegName } from '../../lib/conversation/types';
-import { voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
+import { speakerCard, voiceCapability, type VoiceCapability } from '../../lib/local-inference/native/nativeCatalog';
 import type { NativeModelInfo } from '../../lib/local-inference/native/nativeProtocol';
 import { buildDefaultLocalPrompt } from '../../lib/local-inference/prompts';
 import type { NativeDevice } from '../../lib/local-inference/native/nativeCatalog';
@@ -45,7 +45,8 @@ export interface NativeStageConfig {
 export interface LocalNativeConfig {
   /** `streaming`: the card runs on the streaming backend, whose result durations count from the stream's start. */
   /** `transcriptStyle`: 'clean' when the user asked for fillers to go and the model can (its catalog's `cleanTranscript`). */
-  asr: NativeStageConfig & { streaming?: true; partials?: true; transcriptStyle?: 'clean' };
+  /** `speakers`: label who speaks on this leg (its switch is on and this device has the model and can run it). */
+  asr: NativeStageConfig & { streaming?: true; partials?: true; transcriptStyle?: 'clean'; speakers?: true };
   /** The app's turn detection (`settings.turnDetection.*`), as the detector reads it. */
   vad: VadWebConfig;
   /** The longest speech one segment runs: {@link NATIVE_LIMIT}. */
@@ -94,17 +95,49 @@ function stage(resolved: { modelId: string; variant?: string }, device: NativeDe
 }
 
 /**
+ * Why a leg cannot number its speakers, or null: this machine has nowhere to run their model (`gpu`), or nowhere but
+ * the CPU the recognizer was put on (`asr_device`); or the recognizer streams (`streaming`), which has no segments to
+ * label. Whether the model is downloaded is apart: it can be.
+ */
+export type SpeakersBlocked = 'gpu' | 'asr_device' | 'streaming';
+export function speakersBlocked(card: Pick<NativeModelInfo, 'device'>, asrDevice: NativeDevice, asr: Pick<NativeModelInfo, 'streaming'> | undefined): SpeakersBlocked | null {
+  if (!card.device) return 'gpu';
+  if (card.device === 'cpu' && asrDevice === 'cpu') return 'asr_device';
+  return asr?.streaming ? 'streaming' : null;
+}
+
+/**
+ * Whether a leg asks for speaker labels: its side's switch is on, their model is here, and it can run beside this leg's
+ * recognizer. A CPU keeps up with one side only (the second fell 13 s behind in three minutes): with both sides in the
+ * session and both able to, the other side has them.
+ */
+function labelsSpeakers(direction: SessionContext['direction'], asrId: string, s: LocalNativeSettings, facts: NativeModels, shared: SharedSettings): boolean {
+  const theirs = shared.reversed(direction);
+  if (!(theirs ? s.speakerLabelsOther : s.speakerLabelsMine)) return false;
+  const catalog = facts.catalog();
+  const card = speakerCard(catalog);
+  if (!card || !facts.downloaded(card.id)) return false;
+  const can = (id: string) => speakersBlocked(card, s.asrDevice, catalog[id]) === null;
+  if (!can(asrId)) return false;
+  if (theirs || card.device !== 'cpu' || !shared.bothLegs || !s.speakerLabelsOther) return true;
+  const other = facts.resolve(direction.target, direction.source, s.selections).asr;
+  return !other || !can(other.modelId);
+}
+
+/**
  * The recognition stage, as the whole session and the transcription unit both ask for it: a streaming card says it
  * streams (from the catalog) and never asks for partials; an offline one asks for live partials while `liveText` is on.
- * A card that can write a clean transcript asks for one while `removeFillers` is on.
+ * A card that can write a clean transcript asks for one while `removeFillers` is on. `direction` is the leg's: each
+ * side has a switch of its own for speaker labels.
  */
-export function asrStage(resolved: { modelId: string; variant?: string }, s: LocalNativeSettings, facts: NativeModels): LocalNativeConfig['asr'] {
+export function asrStage(resolved: { modelId: string; variant?: string }, s: LocalNativeSettings, facts: NativeModels, shared: SharedSettings, direction: SessionContext['direction']): LocalNativeConfig['asr'] {
   const info = facts.catalog()[resolved.modelId];
   const streams = !!info?.streaming;
   return {
     ...stage(resolved, s.asrDevice),
     ...(streams ? { streaming: true as const } : s.liveText ? { partials: true as const } : {}),
     ...(s.removeFillers && info?.cleanTranscript ? { transcriptStyle: 'clean' as const } : {}),
+    ...(labelsSpeakers(direction, resolved.modelId, s, facts, shared) ? { speakers: true as const } : {}),
   };
 }
 
@@ -168,7 +201,7 @@ export function buildLocalNative(
     translation = { ...stage(resolved.translation, s.translationDevice), instructions, wrapTranscript };
   }
 
-  const asr = asrStage(resolved.asr, s, facts);
+  const asr = asrStage(resolved.asr, s, facts, shared, context.direction);
   const config: LocalNativeConfig = {
     asr,
     vad: vadConfigOf(shared.turnDetection ?? TURN_DETECTION_DEFAULTS, true),

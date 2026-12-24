@@ -87,12 +87,17 @@ export interface HistoryWriter {
   dispose(): void;
 }
 
+/** What a stored sentence is corrected to: its text, who spoke it, or both. */
+interface Fix { text?: string; speaker?: string }
+
 interface Tracked {
   /** The segment object last looked at (snapshots replace a segment that changed). */
   seen: Segment | null;
   cut?: SegmentCut;
   /** Sentence number by the cutter's index. */
   numbers: number[];
+  /** Who the segment said spoke it when last cut: a change reaches the sentences already cut from it. */
+  speaker: string;
   writtenAt: number;
   /** What was last written, and what the cutter last saw: a new segment object that changes neither (a speech chunk) is skipped. */
   writtenKey: string;
@@ -127,7 +132,7 @@ interface Rec {
   /** Sentences whose append failed, to go again with the next ones. */
   unsent: HistorySentenceInput[];
   /** Corrections whose write failed, by sentence number. */
-  unrevised: Map<number, string>;
+  unrevised: Map<number, Fix>;
   /** Numbers of sentences their segment took back: never appended or revised again. */
   dropped: Set<number>;
   /** Taken-back numbers whose drop has not been written yet. */
@@ -135,7 +140,7 @@ interface Rec {
   /** Taken-back segments whose row has not been removed yet, */
   undroppedSegments: Set<string>;
   /** The text each corrected sentence was last given: a failed correction goes again only while it is the last. */
-  revisedTo: Map<number, string>;
+  revisedTo: Map<number, Fix>;
   /** Failures in a row, by kind of write: a kind that keeps failing gives the record up even while others succeed. */
   failures: Map<WriteKind, number>;
   /** A kind of write that failed waits until then: one try a pass, whatever the conversation does meanwhile. */
@@ -325,7 +330,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     const sideCertain = !r.facts.shared && !sameInput;
     const sentences: HistorySentenceInput[] = [];
     const handed: Array<HistorySentenceInput & { fromOpen: boolean }> = [];
-    const revisions: Array<{ n: number; text: string }> = [];
+    const revisions: Array<{ n: number } & Fix> = [];
     const present = new Set<string>();
     /** Segments the screen shows with text, and notices it shows: a failed write of anything else goes from what it wrote. */
     const shown = new Set<string>();
@@ -337,7 +342,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
         present.add(seg.id);
         let t = r.segments.get(seg.id);
         if (!t) {
-          t = { seen: null, numbers: [], writtenAt: Number.NEGATIVE_INFINITY, writtenKey: '', pendingKey: '', cutKey: '', dirty: false };
+          t = { seen: null, numbers: [], speaker: seg.person ?? '1', writtenAt: Number.NEGATIVE_INFINITY, writtenKey: '', pendingKey: '', cutKey: '', dirty: false };
           r.segments.set(seg.id, t);
         }
         let cutChanged = false;
@@ -380,6 +385,11 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
         if (takenBack || seg.side !== cutSide || (!cutChanged && seg.final)) continue;
         t.cut ??= createSegmentCut();
         const result = t.cut.update({ text: seg.text, final: seg.final, openedAt: seg.openedAt, marks: seg.marks, heard: seg.heard, now });
+        const speaker = seg.person ?? '1';
+        if (speaker !== t.speaker) {
+          t.speaker = speaker;
+          for (const n of t.numbers) if (n !== undefined) revisions.push({ n, speaker });
+        }
         for (const s of result.added) {
           const n = r.nextNumber++;
           t.numbers[s.index] = n;
@@ -387,7 +397,7 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
           const sentence: HistorySentenceInput = {
             n, segmentId: seg.id, side: leg.leg === 'speaker' ? 'mine' : 'other', sideCertain,
             track: composition?.input === 'microphone' ? 'microphone' : 'other',
-            speaker: seg.person ?? '1', startMs, endMs: Math.max(startMs, Math.round(s.endAt - r.startedAt)), text: s.text,
+            speaker, startMs, endMs: Math.max(startMs, Math.round(s.endAt - r.startedAt)), text: s.text,
             language: seg.language ?? (cutSide === 'source' ? leg.languages.source : leg.languages.target), timeKind: s.timeKind,
           };
           sentences.push(sentence);
@@ -433,13 +443,14 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
     r.unrevised = new Map();
     for (const v of revisions) {
       if (r.dropped.has(v.n)) continue;
-      corrections.set(v.n, v.text);
-      r.revisedTo.set(v.n, v.text);
+      const { n, ...fix } = v;
+      corrections.set(n, { ...corrections.get(n), ...fix });
+      r.revisedTo.set(n, { ...r.revisedTo.get(n), ...fix });
     }
     const byNumber = new Map(batch.map((x) => [x.n, x]));
-    for (const [n, text] of corrections) {
+    for (const [n, fix] of corrections) {
       const waiting = byNumber.get(n);
-      if (waiting) { waiting.text = text; corrections.delete(n); }
+      if (waiting) { Object.assign(waiting, fix); corrections.delete(n); }
     }
     if (batch.length > 0 && held(r, 'sentences')) {
       r.unsent = batch;
@@ -451,16 +462,24 @@ export function createHistoryWriter(deps: HistoryWriterDeps): HistoryWriter {
         () => { r.unsent = [...batch, ...r.unsent]; },
       );
     }
-    const toRevise = [...corrections].map(([n, text]) => ({ n, text }));
+    const toRevise = [...corrections].map(([n, fix]) => ({ n, ...fix }));
     if (toRevise.length > 0 && held(r, 'corrections')) {
-      for (const v of toRevise) r.unrevised.set(v.n, v.text);
+      for (const { n, ...fix } of toRevise) r.unrevised.set(n, fix);
     } else if (toRevise.length > 0) {
       send(
         r,
         'corrections',
         () => (r.transcriptId === null ? Promise.reject(new Error('No transcript')) : port.reviseSentences({ transcriptId: r.transcriptId, revisions: toRevise })),
         () => {
-          for (const v of toRevise) if (r.revisedTo.get(v.n) === v.text && !r.unrevised.has(v.n)) r.unrevised.set(v.n, v.text);
+          // Only what no later correction has replaced goes again.
+          for (const { n, ...fix } of toRevise) {
+            const now = r.revisedTo.get(n);
+            const again: Fix = {
+              ...(fix.text !== undefined && now?.text === fix.text ? { text: fix.text } : {}),
+              ...(fix.speaker !== undefined && now?.speaker === fix.speaker ? { speaker: fix.speaker } : {}),
+            };
+            if (Object.keys(again).length > 0) r.unrevised.set(n, { ...again, ...r.unrevised.get(n) });
+          }
         },
       );
     }

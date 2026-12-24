@@ -8,7 +8,7 @@ import type { NativeHost, NativeInitReport, NativePlan, NativeStage } from '../.
 import type { LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
 import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import type {
-  LocalNativeEngines, NativeAsrLike, NativeTranslationLike, NativeTtsLike, NativeTtsReady, NativeTurnsLike,
+  LocalNativeEngines, NativeAsrLike, NativeAsrReady, NativeTranslationLike, NativeTtsLike, NativeTtsReady, NativeTurnsLike,
 } from './engines';
 
 interface Deferred<T> { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void }
@@ -24,6 +24,8 @@ const REPORT: NativeInitReport = { loadTimeMs: 3, device: 'cpu', backend: 'ct2',
 export class FakeNativeAsr implements NativeAsrLike {
   onPartialResult: NativeAsrLike['onPartialResult'] = null;
   onResult: NativeAsrLike['onResult'] = null;
+  onSpeaker: NativeAsrLike['onSpeaker'] = null;
+  onSpeakersOff: NativeAsrLike['onSpeakersOff'] = null;
   onError: NativeAsrLike['onError'] = null;
   onClosed: NativeAsrLike['onClosed'] = null;
   inits: Array<Parameters<NativeAsrLike['init']>[0]> = [];
@@ -36,19 +38,21 @@ export class FakeNativeAsr implements NativeAsrLike {
   flushes = 0;
   disposes = 0;
   flushResult: Promise<void> = Promise.resolve();
-  private loading = deferred<NativeInitReport>();
+  private loading = deferred<NativeAsrReady>();
   constructor(private readonly calls: string[]) {}
   init(o: Parameters<NativeAsrLike['init']>[0]) { this.calls.push('asr'); this.inits.push(o); return this.loading.promise; }
-  ready(report: NativeInitReport = REPORT) { this.loading.resolve(report); }
+  ready(report: NativeAsrReady = REPORT) { this.loading.resolve(report); }
   failInit(message: string) { this.loading.reject(new Error(message)); }
   feedAudio(pcm: Int16Array) { this.fed.push(new Int16Array(pcm)); this.order.push('audio'); }
   sendVadMark(event: VadMarkEvent, back?: number) { this.marks.push(event); this.backs.push(back); this.order.push(event); }
   flush() { this.flushes++; return this.flushResult; }
   dispose() { this.disposes++; }
   partial(text: string, live?: LivePartial) { if (live) this.onPartialResult?.(text, live); else this.onPartialResult?.(text); }
-  final(text: string, extra: { rerun?: AsrRerunStats; durationMs?: number; recognitionTimeMs?: number } = {}) {
-    this.onResult?.({ text, durationMs: extra.durationMs ?? 1000, recognitionTimeMs: extra.recognitionTimeMs ?? 100, ...(extra.rerun ? { rerun: extra.rerun } : {}) });
+  final(text: string, extra: { rerun?: AsrRerunStats; durationMs?: number; recognitionTimeMs?: number; seg?: number; piece?: number } = {}) {
+    this.onResult?.({ text, durationMs: extra.durationMs ?? 1000, recognitionTimeMs: extra.recognitionTimeMs ?? 100, ...(extra.rerun ? { rerun: extra.rerun } : {}), ...(extra.piece === undefined ? {} : { seg: extra.seg, piece: extra.piece }) });
   }
+  speaker(seg: number, piece: number, person: number) { this.onSpeaker?.({ seg, piece }, person); }
+  speakersOff(reason: 'slow' | 'failed', message: string) { this.onSpeakersOff?.(reason, message); }
   fail(message: string) { this.onError?.(message); }
   close(message = 'native host disconnected') { this.onClosed?.(message); }
 }

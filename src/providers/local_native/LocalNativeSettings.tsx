@@ -3,14 +3,15 @@ import { TranslationPromptControl } from '../../components/Settings/sections/Loc
 import { supportsCustomPrompt } from '../../lib/local-inference/native/nativeCatalog';
 import { buildDefaultLocalPrompt } from '../../lib/local-inference/prompts';
 import type { SettingsProps } from '../../lib/provider/types';
-import { TL } from '../../lib/lineup/types';
+import { TL, TR } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
 import { FALLBACK_PAIR, modeOfLegs } from './engineLegs';
+import { SpeakerLabels } from './SpeakerLabels';
 import type { LocalNativeSettings as S } from './settings';
 
 /**
- * Local Native's `Settings`: the translation prompt, offered unless the
+ * Local Native's `Settings`: speaker labels, and the translation prompt, offered unless the
  * translation model of the direction that runs owns its own prompt (#526). Its models are its
  * `Engine`; its VAD knobs are its `TurnDetection`.
  */
@@ -31,6 +32,9 @@ export function LocalNativeSettingsView({ settings, update, disabled = false, pa
   }, [mode, source, target, settings.selections, catalog, statuses]);
   return (
     <>
+      <StagePart stages={TR}>
+        <SpeakerLabels settings={settings} update={update} disabled={disabled} source={source} target={target} />
+      </StagePart>
       <StagePart stages={TL}>
         <TranslationPromptControl
           useTemplateMode={settings.useTemplateMode}

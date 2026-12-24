@@ -31,7 +31,7 @@ const defaults = {
   installed: (): ReadonlySet<string> => {
     try {
       native.module();
-      return new Set(['native_asr', 'native_asr_stream', 'native_translate', 'native_tts']);
+      return new Set(['native_asr', 'native_asr_stream', 'native_translate', 'native_tts', 'native_diar']);
     } catch {
       return new Set();
     }
