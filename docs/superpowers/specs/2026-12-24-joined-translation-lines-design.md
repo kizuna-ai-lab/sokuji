@@ -26,7 +26,8 @@ The joined text and its grey tail use the Focus view's helpers, moved to `src/li
 
 On a joined line (`DisplayItem.rows` lists its rows):
 
-- Karaoke lights through the sentences before the one playing, as the Focus view does.
+- Karaoke lights through the sentences before the one playing, as the Focus view does. While the line is replayed, the
+  replay's position is the one shown, even if live speech is still in another of its sentences.
 - The replay button plays every finished sentence of the line, in order, as one replay (`Playback.replay` takes
   several segments); a replay of any of them shows on the line's button.
 - Speech review marks each sentence under the line, with its words, as the Focus view's exchange does.

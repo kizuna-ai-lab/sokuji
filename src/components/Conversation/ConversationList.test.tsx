@@ -4,6 +4,7 @@ import type { Row } from '../../lib/projection/types';
 import type { DisplayItem } from '../../lib/view/filter';
 import { DRAFT_SETTLE_MS } from '../../lib/view/useDraftSettle';
 import { earsLegend, voicedEars, type FaceToFaceView } from '../MainPanel/useFaceToFace';
+import type { SpeechReviewItem } from '../../lib/session/ports';
 import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { ConversationList, type ConversationListProps } from './ConversationList';
 
@@ -195,6 +196,36 @@ describe('ConversationList — a joined line', () => {
     } finally {
       useSpeechReviewStore.setState({ outcomes: new Map() });
     }
+  });
+
+  it('keeps the review controls, and the focus on them, when a second sentence joins the line', () => {
+    useSpeechReviewStore.getState().update([{ id: 't1', ready: true } as SpeechReviewItem]);
+    try {
+      const review = { skip: vi.fn(), send: vi.fn() };
+      const row = part('t1', 'A.');
+      const { container, rerender } = render(<ConversationList {...props({ items: [rowItem({ row })], review })} />);
+      const button = container.querySelector('.row-review button') as HTMLButtonElement;
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      rerender(<ConversationList {...props({ items: [joined()], review })} />);
+      expect(container.querySelector('.row-review button')).toBe(button);
+      expect(document.activeElement).toBe(button);
+    } finally {
+      useSpeechReviewStore.getState().clear();
+    }
+  });
+
+  it('lights where the replay is, not where live speech is, while the line is replayed', () => {
+    const at = (lit: [string, number][], replaying: string) => {
+      const { container, unmount } = render(<ConversationList {...props({ items: [joined()], lit: new Map(lit), replaying })} />);
+      const text = container.querySelector('.karaoke-played')?.textContent;
+      unmount();
+      return text;
+    };
+    expect(at([['t1', 1], ['t2', 2]], 't1')).toBe('A');
+    expect(at([['t1', 1], ['t2', 2]], 't2')).toBe('A. B.');
+    // The replayed sentence has no ranges: nothing of it can be lit.
+    expect(at([['t2', 2]], 't1')).toBeUndefined();
   });
 
   it('has nothing to replay when no sentence kept speech', () => {

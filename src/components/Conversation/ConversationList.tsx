@@ -149,10 +149,13 @@ export function ConversationList({
               const listener = otherLeg(voiceLeg);
               // A joined line's segments: its replay plays them all, and a replay or karaoke on any is the line's.
               const ids = item.rows ? segmentsOf(item.rows) : [item.row.segmentId];
-              const upTo = item.rows
-                ? (ids.some((id) => lit.has(id)) ? playedChars(item.rows, lit) : undefined)
-                : lit.get(item.row.segmentId);
               const replayingHere = replaying !== null && ids.includes(replaying);
+              // Live speech can be in another sentence of a line being replayed; one line has one boundary, and the
+              // replay, which the user asked for, has it.
+              const heard = replayingHere ? ids.filter((id) => id === replaying && lit.has(id)) : ids.filter((id) => lit.has(id));
+              const upTo = item.rows
+                ? (heard.length > 0 ? playedChars(item.rows, new Map(heard.map((id) => [id, lit.get(id)!]))) : undefined)
+                : lit.get(item.row.segmentId);
               const rowLanguage = item.row.language || (item.row.side === 'translation' ? item.languages.target : item.languages.source);
               const rowReading = readings && readings.size > 0 ? readingLanguage(rowLanguage) : null;
               const readingLang = readings && readings.size > 0 && rowReading && readings.has(rowReading) ? rowReading : null;
@@ -373,10 +376,11 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </button>
         )}
       </div>
-      {review && (rows
-        // One line per sentence under a joined line, each with its words, as the Focus view's exchange has.
-        ? runsOf(rows).map((run) => <SpeechReviewLine key={run[0].segmentId} id={run[0].segmentId} controls={review} text={runText(run).text} />)
-        : <SpeechReviewLine id={segmentId} controls={review} />)}
+      {/* One line per sentence, keyed by it even while it is the only one: its controls, and the focus on them, stay
+          when another joins. Under a joined line each has its words, as the Focus view's exchange has. */}
+      {review && (rows ? runsOf(rows) : [[item.row]]).map((run) => (
+        <SpeechReviewLine key={run[0].segmentId} id={run[0].segmentId} controls={review} text={rows ? runText(run).text : undefined} />
+      ))}
     </div>
   );
 });
