@@ -282,7 +282,8 @@ The tasks above are kept in step with the code. What changed on the way, and why
   moves later in the launch is stored but not put in use over it. One saved while the move still reads the old values
   lands before the move's own change, so its being stored first does not keep it in use.
 - From part 1's check on macOS: while the saved keys cannot be read, a row whose key is chosen says it can't be read now
-  and its button is View; opened, it shows the one empty field, as a row with no keys does, until the keys are read.
+  and its button is View; a link to the key leaves it closed, and opened by the user it shows the one empty field, as a
+  row with no keys does, without asking for a key, until the keys are read.
 - Checked in the real app on Linux: the three e2e specs, the pages in Chinese, English, German and Arabic, light and dark,
   1200 and 380 px wide. The built extension in Chromium, two profiles, the synced items carried over by hand: both have the
   keys, each keeps its own choice, a key removed on one is gone on the other, which then needs a key.

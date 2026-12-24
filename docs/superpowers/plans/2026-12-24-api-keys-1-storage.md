@@ -347,7 +347,7 @@ Copy (en):
 - `settingsPage.accounts.vaultUnsavedRefused`: "Your last change to the keys could not be saved: the system's keychain is locked or refused. If you close Sokuji now, it is lost." (the system would not encrypt it)
 - `settingsPage.accounts.vaultRetry`: "Try again"
 - `settingsPage.accounts.vaultRestart`: "Restart Sokuji" and `vaultAskedAtRestart`: "The system is asked again when Sokuji restarts." (in place of Try again when the system refused)
-- `settingsPage.accounts.keyUnreadable`: "Saved key can't be read now" (a key row whose place has a key chosen, while the keys cannot be read)
+- `settingsPage.accounts.keyUnreadable`: "Saved key can't be read now" (a key row whose place has a key chosen, while the keys cannot be read; a link to the key leaves that row closed, and opened it does not ask for one)
 - `settingsPage.accounts.vaultUnprotected`: "This computer has no keyring, so the keys saved here are not protected by the system."
 - `setup.credentials.ownKeyDescExtension`: "This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use."
 
@@ -422,9 +422,10 @@ The tasks above are kept in step with the code. What changed on the way, and why
   integrity fuses off, on a scratch `--user-data-dir` with keys saved by 0.59.1: moved, the file encrypted, kept over a
   restart. macOS: a build of the branch made on the Mac under a test-only name (`name` and `app.setName`, so that it makes
   a keychain item of its own): the move and a restart; Deny on a re-signed copy (the notice, the file untouched, the keys
-  there again in the first copy); two presets with keys of their own. Not checked: Try again or a restart, then Allow,
-  which needs the account's password. Found there: Chromium asks the keychain once a run, so after a refusal the page
-  offers a restart instead of Try again, a write the system would not encrypt included (`cause: 'system'`); and while the
-  keys cannot be read, a row whose key was chosen says so instead of "Needs a key". The keychain item is
+  there again in the first copy); two presets with keys of their own. Not checked: Allow, which needs the account's
+  password. Found there: Chromium asks the keychain once a run, so after a refusal the page offers a restart instead of
+  Try again, a write the system would not encrypt included (`cause: 'system'`); and while the keys cannot be read, a row
+  whose key was chosen says so instead of "Needs a key", and the link from "Enter your API key" leaves it closed instead
+  of opening an empty field. Checked again on the fixes: the restart, which asks the keychain again. The keychain item is
   `sokuji Safe Storage`, the one Chromium makes for the cookies of every install: a signed update uses it without
   asking. That is checked with the signed macOS build, which only `main` makes, before a release.

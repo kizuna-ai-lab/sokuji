@@ -261,6 +261,19 @@ describe('accounts and keys — opened from a notice or the tour', () => {
     expect(row('Soniox')).toHaveAttribute('id', 'account-soniox-section');
   });
 
+  // Seen on macOS with the keychain refused: the link from "Enter your API key" opened an empty field under "can't be read".
+  it("opened by a link while the saved keys cannot be read, keeps a chosen key's row closed, and opened asks for no key", () => {
+    runsOn('openai');
+    useProviderStore.setState({ readiness: { openai: { state: 'not-ready', code: 'credentials_missing', reason: 'API key is required' } } as never });
+    render(<AccountsCategory locked={false} openedBy="provider" />);
+    act(() => { useKeyStore.setState({ state: 'unreadable', refs: { openai: 'a' } }); });
+    const toggle = within(row('OpenAI')).getByRole('button', { name: 'View' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(within(row('OpenAI')).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true');
+    expect(row('OpenAI')).not.toHaveTextContent('Enter your API key in Settings before starting.');
+  });
+
   it("opened by the 'provider' target under a hosted provider, shows the Kizuna AI sign-in", () => {
     authState.signedIn = false;
     runsOn('kizunaai_soniox');
