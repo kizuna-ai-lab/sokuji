@@ -458,6 +458,18 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // chatterbox_turbo: Vulkan en 2.0, Metal en 6.5, CPU en 4.8 (CPU 0.98x real time, RTX 4070 7.2x). Not GPU-only: owner card
   // f2231f4c applied that to VibeVoice 7B alone.
   chatterbox_turbo: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // Batch 5 (audio.cpp 0.9.9): Vulkan and CPU on GB10; no Metal until it has been checked on a Mac.
+  qwen3_tts_custom: ['gpu-vulkan', 'cpu'],
+  irodori_tts_v5: ['gpu-vulkan', 'cpu'],
+  libra_tts: ['gpu-vulkan', 'cpu'],
+  kitten_tts_mini2: ['gpu-vulkan', 'cpu'],
+  kale_tts: ['gpu-vulkan', 'cpu'],
+  gigaedge_tts: ['gpu-vulkan', 'cpu'],
+  gradium_phonon_40m: ['gpu-vulkan', 'cpu'],
+  reverb: ['gpu-vulkan', 'cpu'],
+  longcat_audiodit2: ['gpu-vulkan', 'cpu'],
+  // chotu_tts: ggml-vulkan lacks an operation its graph needs (no op recording) -> CPU only.
+  chotu_tts: ['cpu'],
 };
 
 
@@ -533,6 +545,8 @@ export const STREAMING_FAMILIES: ReadonlySet<string> = new Set([
   'gradium_phonon', 'pocket_tts_small', 'soprano_tts', 'sopro_tts',
   // batch 4: the four whose spec streams
   'breeze_tts', 'fish_audio', 'voxtral_tts', 'zipvoice',
+  // batch 5
+  'qwen3_tts_custom', 'irodori_tts_v5', 'libra_tts', 'chotu_tts', 'gigaedge_tts', 'gradium_phonon_40m',
 ]);
 
 /** The suffix of a streaming family's offline-graph op recording (native/src/ops/tts-<graphFamily>.offline.ops). */

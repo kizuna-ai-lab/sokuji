@@ -249,7 +249,8 @@ constexpr Pair kVoxtral[] = {{"en", "casual_male"}, {"fr", "fr_male"}, {"es", "e
 
 // batch 5. libra_tts: the `language` option, these 16 or it throws (libra_tts/session.cpp); unset it guesses from the text.
 constexpr const char *kLibra[] = {"en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "ru", "ar", "hi", "pa", "bn", "ur", "id"};
-// gradium_phonon_40m: it reads no language; its multilingual checkpoint speaks these, each other checkpoint one of them.
+// gradium_phonon_40m: it reads no language. What all its checkpoints speak: the multilingual one en, fr, de, es and pt, each
+// other one a single language (the app loads those with theirs).
 constexpr const char *kPhonon40m[] = {"en", "fr", "de", "es", "pt", "ar", "nl", "fi", "hi", "it", "ja", "ko", "no", "pl", "sv"};
 constexpr Pair kRu[] = {{"ru", "ru"}};
 // kitten_tts_mini2: every voice belongs to one language ("en.diana") and throws for another. The voice each language speaks

@@ -58,8 +58,8 @@ int32_t type_by_name(const char *name) {
  *     on index_tts2's [64,77,4,1] x [64,1,4,1] matmul the two independent stretches produced
  *     ne[3] = 1 and 77 and the family was refused. Taking the maxima verbatim preserves every
  *     equality and broadcast relation, since an element-wise max of equal values is equal.
- * max_bytes stays in the format as the merge's record of the largest tensor seen; it is simply
- * not a rebuild input. */
+ * The maxima can also add up to a tensor no graph held, too large for the device's buffers. So a refused node larger than
+ * max_bytes is asked once more with its batch axis cut (sk_ops_fit_batch), still at least as large as the largest real one. */
 bool ask(ggml_backend_dev_t dev, const sk_op_desc &d, int32_t weight_type, std::string &spelling_out) {
     ggml_init_params ip = { 64 * 1024, nullptr, /*no_alloc*/ true };
     ggml_context *ctx = ggml_init(ip);
@@ -67,6 +67,11 @@ bool ask(ggml_backend_dev_t dev, const sk_op_desc &d, int32_t weight_type, std::
     ggml_tensor *node = sk_ops_rebuild_node(ctx, d, weight_type);
     if (!node) { ggml_free(ctx); return false; }
     bool ok = ggml_backend_dev_supports_op(dev, node);
+    sk_op_desc fitted = d;
+    if (!ok && sk_ops_fit_batch(fitted, node)) {
+        node = sk_ops_rebuild_node(ctx, fitted, weight_type);
+        ok = node && ggml_backend_dev_supports_op(dev, node);
+    }
     spelling_out = sk_op_spelling(d, weight_type >= 0 ? ggml_type_name(static_cast<ggml_type>(weight_type)) : nullptr);
     ggml_free(ctx);
     return ok;

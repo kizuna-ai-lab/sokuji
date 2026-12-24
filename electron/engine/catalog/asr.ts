@@ -544,6 +544,18 @@ export const ASR_MODELS: readonly AsrModel[] = [
     { F16: 4_515_792_768, Q8_0: 2_498_105_472, Q6_K: 1_977_417_568, Q5_K_M: 1_782_089_344, Q4_K_M: 1_560_008_832 },
     { default: 'Q5_K_M', arch: 'granite_speech_nar' },
   ),
+  // GigaAM v4 (MIT; transcribe.cpp 0.6.0): Russian and English, FLEURS ru WER 4.36, the fewest errors on Russian of the models
+  // transcribe.cpp runs at this size; librispeech 2.05.
+  tcRow(
+    'gigaam-v4-e2e-rnnt',
+    'GigaAM v4 (Russian, English)',
+    ['ru', 'en'],
+    'handy-computer/gigaam-v4-e2e-rnnt-gguf',
+    'gigaam-v4-e2e-rnnt',
+    13,
+    { F16: 478_906_688, Q8_0: 255_076_352, Q6_K: 198_385_536, Q5_K_M: 171_524_096, Q4_K_M: 143_673_344 },
+    { default: 'Q8_0', arch: 'gigaam' },
+  ),
   // Russian (FLEURS-ru 5.50) — e2e w/ punct; slotted in RU view
   tcRow(
     'gigaam-v3-e2e-ctc',
@@ -713,6 +725,30 @@ export const ASR_MODELS: readonly AsrModel[] = [
     64,
     { F16: 9_376_578_208, Q8_0: 5_000_084_128, Q6_K: 3_869_489_824, Q5_K_M: 3_464_182_432, Q4_K_M: 2_984_721_056 },
     { default: 'Q4_K_M', arch: 'voxtral' },
+  ),
+  // GigaAM Multilingual v2 (MIT): 21 languages, many of the Caucasus and Central Asia; librispeech 1.96, FLEURS
+  // 2-8 % except uz 28.9 (ba, tk and tt unmeasured upstream).
+  tcRow(
+    'gigaam-multilingual-v2-e2e-rnnt',
+    'GigaAM Multilingual v2',
+    ['ru', 'en', 'kk', 'ky', 'uz', 'be', 'fr', 'es', 'ba', 'ka', 'hy', 'ro', 'tk', 'az', 'tg', 'de', 'it', 'nl', 'pl', 'pt', 'tt'],
+    'handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf',
+    'gigaam-multilingual-v2-e2e-rnnt',
+    112,
+    { F16: 1_554_223_552, Q8_0: 827_548_800, Q6_K: 641_640_064, Q5_K_M: 555_713_664, Q4_K_M: 465_101_952 },
+    { default: 'Q8_0', arch: 'gigaam' },
+  ),
+  // Nemotron Labs Unified ASR 0.6B (OpenMDW-1.1): streams, 25 European languages; librispeech 1.69, FLEURS en 4.7, es 3.4, it 3.3,
+  // de 5.3, ru 7.2, but el 29, sl 23, lv 21.
+  tcRow(
+    'nemotron-labs-unified-asr-0.6b',
+    'Nemotron Labs Unified ASR',
+    ['en', 'es', 'fr', 'it', 'pt', 'nl', 'de', 'ru', 'uk', 'pl', 'sv', 'cs', 'da', 'bg', 'fi', 'hr', 'sk', 'hu', 'ro', 'et', 'el', 'lv', 'lt', 'mt', 'sl'],
+    'handy-computer/nemotron-labs-unified-asr-0.6b-gguf',
+    'nemotron-labs-unified-asr-0.6b',
+    113,
+    { F16: 1_255_980_928, Q8_0: 740_361_088, Q6_K: 610_686_848, Q5_K_M: 549_012_352, Q4_K_M: 485_229_440 },
+    { default: 'Q8_0', backend: 'native_asr_stream', arch: 'parakeet' },
   ),
   // WER 2.29 — en-only cache-aware STREAMING (NVIDIA Open Model License)
   tcRow(

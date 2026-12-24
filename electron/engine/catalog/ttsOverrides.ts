@@ -50,6 +50,11 @@ export interface TtsCardOverride {
   /** Loads offline on a CPU deployment, streams on a GPU (task #213): its streamed synthesis on a CPU starts later than
    *  its whole sentence (native/tests/bench/stutter.json's CPU row fails). */
   readonly cpuStreams?: false;
+  /** The commit this card's `main` downloads are pinned to, instead of the run's one commit per repo: a card added later to a
+   * repo whose earlier cards must not move (audio-cpp/audio.cpp-gguf). */
+  readonly pin?: string;
+  /** The batch the card ships in, when it is not its family's (a later checkpoint of an earlier family). */
+  readonly batch?: number;
 }
 
 export interface TtsFamilyOverride {
@@ -224,6 +229,69 @@ const FISH_LANGS = [
   'sa', 'te', 'ka', 'bs', 'pa', 'lt', 'kn', 'si', 'hy', 'mr', 'as', 'gu', 'fo',
 ];
 
+/** Batch 5's commit of audio-cpp/audio.cpp-gguf (2026-12-25); the earlier cards stay at theirs. */
+const AUDIOCPP_GGUF_BATCH5 = 'b0cc520b36ebcf0434a97184224a670677379895';
+
+const CC_BY_NC_4 = {
+  spdx: 'CC-BY-NC-4.0',
+  name: 'Creative Commons Attribution-NonCommercial 4.0 International',
+  nonCommercial: true,
+} as const;
+
+/** Gradium's 40M Phonon checkpoints: weights, tokenizer and default voice, CC BY-NC 4.0 (each folder's README.md and LICENSE). */
+export const PHONON_40M_NOTICE =
+  'The model weights, embedded tokenizer and bundled default voice are licensed by Gradium under Creative Commons Attribution-NonCommercial 4.0 International. … Noncommercial redistribution and use are permitted subject to the license conditions. Commercial use requires separate permission from the relevant rights holder. Converting or quantizing these assets does not remove that restriction; audio.cpp\'s software license does not replace the assets\' license.';
+const PHONON_40M_LICENSE = (folder: string): License => license({
+  ...CC_BY_NC_4,
+  url: `https://huggingface.co/audio-cpp/audio.cpp-gguf/blob/${AUDIOCPP_GGUF_BATCH5}/Gradium-Phonon-GGUF/${folder}/LICENSE`,
+  sourceRepo: `gradium/phonon-${folder}`,
+  attribution: 'Gradium',
+  notice: PHONON_40M_NOTICE,
+});
+
+export const REVERB_NOTICE = 'Model weights: CC BY-NC 4.0, for non-commercial use with attribution.';
+const REVERB_LICENSE: License = license({
+  ...CC_BY_NC_4,
+  url: 'https://huggingface.co/software-mansion/Reverb-TTS/blob/9e9eb5673cded5a27d7731cbe52c7c9ff568e2b2/README.md',
+  sourceRepo: 'software-mansion/Reverb-TTS',
+  attribution: 'Software Mansion',
+  notice: REVERB_NOTICE,
+});
+
+/** The languages with a checkpoint of their own in audio.cpp's spec; the multilingual checkpoint speaks the other five (its model
+ * card), whose one-language files on the hub have no package in the spec. */
+const PHONON_40M_LANGS = ['ar', 'nl', 'fi', 'fr', 'hi', 'it', 'ja', 'ko', 'no', 'pl', 'sv'] as const;
+const PHONON_40M_MULTILINGUAL = ['en', 'fr', 'de', 'es', 'pt'] as const;
+const PHONON_40M_NAMES: Readonly<Record<(typeof PHONON_40M_LANGS)[number], string>> = {
+  ar: 'Arabic', nl: 'Dutch', fi: 'Finnish', fr: 'French', hi: 'Hindi', it: 'Italian', ja: 'Japanese', ko: 'Korean', no: 'Norwegian',
+  pl: 'Polish', sv: 'Swedish',
+};
+const phonon40m = (folder: string, name: string, languages: readonly string[], loadLanguage?: string): TtsCardOverride => ({
+  id: folder === '40m-multilingual' ? 'gradium-phonon-40m' : `gradium-phonon-${folder}`, name, family: 'gradium_phonon_40m',
+  packages: new RegExp(`^gradium_phonon_${folder.replace('-', '_')}_q8_0$`), languages, ...(loadLanguage ? { loadLanguage } : {}), clones: false,
+  sampleRate: 24000, license: PHONON_40M_LICENSE(folder), pin: AUDIOCPP_GGUF_BATCH5, batch: 5,
+  cpuStreams: false,   // no CPU replay yet (stutter.json): whole sentences on a CPU until it passes (#213's rule)
+});
+
+/** Kitten TTS 2 Mini's voices, each named by the language it speaks; the same list as sk_tts_request.cpp's. */
+const KITTEN_MINI2_VOICES = [
+  'en.eleanor', 'en.martha', 'en.serena', 'en.iris', 'en.grace', 'en.edith', 'en.diana', 'en.otis',
+  'en.vincent', 'en.max', 'en.danny', 'de.lena', 'de.greta', 'de.jonas', 'de.felix', 'de.eleanor',
+  'de.martha', 'de.serena', 'de.iris', 'de.grace', 'de.edith', 'de.diana', 'de.otis', 'de.vincent',
+  'es.lucia', 'es.carmen', 'es.javier', 'es.diego', 'es.eleanor', 'es.martha', 'es.serena', 'es.iris',
+  'es.grace', 'es.edith', 'es.diana', 'es.otis', 'es.vincent', 'it.giulia', 'it.chiara', 'it.marco',
+  'it.luca', 'it.eleanor', 'it.martha', 'it.serena', 'it.iris', 'it.grace', 'it.edith', 'it.diana',
+  'it.otis', 'it.vincent', 'pt.beatriz', 'pt.camila', 'pt.rafael', 'pt.thiago', 'pt.eleanor', 'pt.martha',
+  'pt.serena', 'pt.iris', 'pt.grace', 'pt.edith', 'pt.diana', 'pt.otis', 'pt.vincent', 'ru.anastasia',
+  'ru.natasha', 'ru.dmitri', 'ru.ivan', 'ru.eleanor', 'ru.martha', 'ru.serena', 'ru.iris', 'ru.grace',
+  'ru.edith', 'ru.diana', 'ru.otis', 'ru.vincent', 'hi.priya', 'hi.ananya', 'hi.arjun', 'hi.vikram',
+  'da.freja', 'da.mads', 'da.rasmus', 'fi.aino', 'fi.helmi', 'fi.eero', 'fi.juho', 'fi.ville',
+  'fr.camille', 'fr.chloe', 'fr.manon', 'fr.louis', 'fr.antoine', 'fr.julien', 'fr.mathis', 'fr.etienne',
+  'ko.seoyeon', 'ko.minjun', 'ko.jihoon', 'nl.sanne', 'nl.fenna', 'nl.daan', 'nl.bram', 'nl.joris',
+  'sv.astrid', 'sv.elsa', 'sv.oskar', 'sw.zawadi', 'sw.neema', 'sw.baraka', 'sw.juma', 'tr.elif',
+  'tr.zeynep',
+] as const;
+
 export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> = {
   // facts §1: bare synth, clip optional (transcript optional), 4 voices by template + voice id; 44.1 kHz; MIT.
   ming3_tts: {
@@ -320,7 +388,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   // A§1: one GGUF for English and 18 other languages; a clip always, never a transcript; 24 kHz; MIT.
   chatterbox: {
     batch: 2, pinRevision: true,
-    cards: [{ id: 'chatterbox', name: 'Chatterbox', family: 'chatterbox', packages: /^chatterbox_/, clones: true, voiceRequired: true, sampleRate: 24000 }],
+    cards: [{ id: 'chatterbox', name: 'Chatterbox', family: 'chatterbox', packages: /^chatterbox_/, dropLanguages: { ja: 'needs a dictionary the pinned package does not carry', zh: 'needs the Cangjie table the pinned package does not carry' }, clones: true, voiceRequired: true, sampleRate: 24000 }],
   },
   // A§2: 13 region codes are 11 languages; 5 built-in voices, no cloning; 22.05 kHz; NVIDIA Open Model License (permissive).
   magpie_tts: {
@@ -464,8 +532,13 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   kitten_tts: {
     batch: 3, pinRevision: true,
     cards: [{
-      id: 'kitten-tts-mini-0.8', name: 'KittenTTS Mini 0.8', family: 'kitten_tts', packages: /^kitten_tts_mini_0_8_/, clones: false,
+      id: 'kitten-tts-mini-0.8', name: 'KittenTTS Mini 0.8', family: 'kitten_tts', packages: /^kitten_tts_mini_0_8_/, languages: ['en'], clones: false,
       sampleRate: 24000, presets: ['Leo', 'Bella', 'Jasper', 'Luna', 'Bruno', 'Rosie', 'Hugo', 'Kiki'],
+    }, {
+      // Batch 5. Apache-2.0. Every voice speaks one language; the session language picks the model's own default voice for it.
+      id: 'kitten-tts-2-mini', name: 'Kitten TTS 2 Mini', family: 'kitten_tts_mini2', packages: /^kitten_tts_2_mini_f32$/, clones: false,
+      dropLanguages: { ja: 'takes phonemes only: audio.cpp has no Japanese front end for it' },
+      sampleRate: 24000, presets: KITTEN_MINI2_VOICES, pin: AUDIOCPP_GGUF_BATCH5, batch: 5,
     }],
   },
   // A§2: English; one fixed voice, no cloning; 24 kHz; Apache-2.0. Upstream validated neither Vulkan nor Metal and it aborts
@@ -518,9 +591,13 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   gradium_phonon: {
     batch: 3, pinRevision: true,
     cards: [{
-      id: 'gradium-phonon-31m', name: 'Gradium Phonon 31M', family: 'gradium_phonon', packages: /^gradium_phonon_31m_en_q8_0$/, clones: false,
+      id: 'gradium-phonon-31m', name: 'Gradium Phonon 31M', family: 'gradium_phonon', packages: /^gradium_phonon_31m_en_q8_0$/, languages: ['en'], clones: false,
       sampleRate: 24000,
-    }],
+    },
+    // Batch 5: the 40M generation (CC BY-NC 4.0, consent gate). A one-language checkpoint loads with its language, as sanoTTS's do.
+    phonon40m('40m-multilingual', 'Gradium Phonon 40M', PHONON_40M_MULTILINGUAL),
+    ...PHONON_40M_LANGS.map((l) => phonon40m(`40m-${l}`, `Gradium Phonon 40M (${PHONON_40M_NAMES[l]})`, [l], l)),
+    ],
   },
   // A§4: 18 cards, one per voice (a voice is its own file and speaks one language). The rung is the voice's f32 GGUF plus its
   // config.json; the card loads the voice with its language (sk_tts_options.language: exact codes, so Portuguese is 'pt', and
@@ -627,6 +704,78 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     cards: [{
       id: 'fish-audio-s2-pro', name: 'S2 Pro · Built with Fish Audio', family: 'fish_audio', packages: /^fish_audio_s2_pro_/,
       languages: FISH_LANGS, clones: true, voiceRequired: true, transcriptRequired: true, sampleRate: 44100, license: FISH_LICENSE,
+    }],
+  },
+  // Batch 5 (audio.cpp 0.9.9, 2026-12; native/src/sk_tts_request.cpp has each family's request rules).
+  // cpuStreams is false on every card that streams: none has a CPU replay yet (stutter.json), so a CPU speaks
+  // whole sentences until one passes (#213's rule).
+  // Qwen3-TTS's CustomVoice checkpoint: nine named speakers, no cloning; Apache-2.0. The base checkpoints are tts.ts's own rows.
+  qwen3_tts: {
+    batch: 5, pinRevision: true,
+    cards: [{
+      id: 'qwen3-tts-0.6b-customvoice', name: 'Qwen3-TTS 0.6B CustomVoice', family: 'qwen3_tts_custom', packages: /^qwen3_tts_0_6b_customvoice_(q8_0|bf16)$/,
+      clones: false, sampleRate: 24000, cpuStreams: false, presets: ['vivian', 'serena', 'uncle_fu', 'dylan', 'eric', 'ryan', 'aiden', 'ono_anna', 'sohee'], pin: 'ebba44113306dc996012876fda7ea0f0bd21b8f0',
+    }],
+  },
+  // Japanese; an optional clip, no transcript; 48 kHz; MIT. The MeanFlow checkpoint needs fewer steps.
+  irodori_tts_v5: {
+    batch: 5, pinRevision: true,
+    cards: [
+      { id: 'irodori-tts-v5-small', name: 'Irodori-TTS v5 Small', family: 'irodori_tts_v5', packages: /^irodori_tts_v5_small_(q8_0|f16)$/, clones: true, sampleRate: 48000, cpuStreams: false, pin: AUDIOCPP_GGUF_BATCH5 },
+      { id: 'irodori-tts-v5-small-mf', name: 'Irodori-TTS v5 Small MeanFlow', family: 'irodori_tts_v5', packages: /^irodori_tts_v5_small_mf_(q8_0|f16)$/, clones: true, sampleRate: 48000, cpuStreams: false, pin: AUDIOCPP_GGUF_BATCH5 },
+    ],
+  },
+  // Sixteen languages, eight named speakers, no cloning; 24 kHz; Apache-2.0.
+  libra_tts: {
+    batch: 5, pinRevision: true,
+    cards: [{
+      id: 'libra-tts', name: 'Libra-TTS', family: 'libra_tts', packages: /^libra_tts_(q8_0|f16|bf16)$/, clones: false, sampleRate: 24000, cpuStreams: false,
+      presets: ['nina', 'sofia', 'aliya', 'omar', 'jon', 'bob', 'maya', 'sam'], pin: AUDIOCPP_GGUF_BATCH5,
+    }],
+  },
+  // English; ten voices; 24 kHz; Apache-2.0; eSpeak front end.
+  kale_tts: {
+    batch: 5, pinRevision: true,
+    cards: (['nano', 'tiny'] as const).map((size) => ({
+      id: `kale-tts-1-${size}`, name: `Kale TTS 1 ${size === 'nano' ? 'Nano' : 'Tiny'}`, family: 'kale_tts', packages: new RegExp(`^kale_tts_1_${size}_f32$`),
+      languages: ['en'], clones: false, sampleRate: 24000, presets: ['kenzie', 'simone', 'amy', 'frankie', 'darlene', 'owen', 'toby', 'jack', 'earl', 'magnus'],
+      pin: AUDIOCPP_GGUF_BATCH5,
+    })),
+  },
+  // English; eight voices; 24 kHz; Apache-2.0. ggml-vulkan lacks an operation it needs, so CPU only (no op recording).
+  chotu_tts: {
+    batch: 5, pinRevision: true,
+    cards: [{
+      id: 'chotu-tts-0.3', name: 'Chotu-TTS v0.3', family: 'chotu_tts', packages: /^chotu_tts_v0_3_f32$/, clones: false, sampleRate: 24000, cpuStreams: false,
+      presets: ['af_heart', 'af_bella', 'af_nicole', 'am_adam', 'am_fenrir', 'am_michael', 'bf_emma', 'bm_lewis'],
+    }],
+  },
+  // Russian; two voices; 24 kHz; MIT.
+  gigaedge_tts: {
+    batch: 5, pinRevision: true,
+    cards: [{ id: 'gigaedge-tts', name: 'GigaEdge-TTS', family: 'gigaedge_tts', packages: /^gigaedge_tts_(f32|f16)$/, clones: false, sampleRate: 24000, cpuStreams: false, presets: ['voice_1', 'voice_2'] }],
+  },
+  // Seven languages; sixteen voices, each of one language (the session language picks a default), or a clip with its transcript;
+  // 24 kHz; weights CC BY-NC 4.0, so it gates on consent.
+  reverb: {
+    batch: 5, pinRevision: true,
+    cards: [{
+      id: 'reverb-tts', name: 'Reverb-TTS', family: 'reverb', packages: /^reverb_tts_(q8_0|f16)$/, clones: true, transcriptRequired: true,
+      sampleRate: 24000, license: REVERB_LICENSE, pin: '180f437fe7970f1cb2a5e09bea4c168ee67899e0',
+      presets: [
+        'en_female_narrator', 'en_female_whisper', 'en_male_angry', 'en_male_narrator_1', 'en_male_narrator_2',
+        'de_female_standard', 'de_male_standard', 'es_male_standard_1', 'es_male_standard_2', 'fr_female_standard',
+        'fr_male_standard', 'it_male_expressive', 'it_male_standard', 'pl_male_standard', 'pt_female_standard',
+        'pt_male_standard',
+      ],
+    }],
+  },
+  // zh and en; a clip and its transcript are required (without them it speaks a new random voice each time); 24 kHz; MIT.
+  longcat_audiodit2: {
+    batch: 5, pinRevision: true,
+    cards: [{
+      id: 'longcat-audiodit2', name: 'LongCat-AudioDiT 2', family: 'longcat_audiodit2', packages: /^longcat_audiodit2_nar_3_5b_dmdr_(f16|q8_0)$/,
+      clones: true, voiceRequired: true, transcriptRequired: true, sampleRate: 24000, pin: '89bc6572ab532086ff3eee80116cbd429d551a82',
     }],
   },
 };

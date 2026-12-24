@@ -38,6 +38,8 @@ export const EXPECTED_CHUNK_BY_FAMILY: Readonly<Record<string, number>> = {
   sopro_tts: 1.07, gradium_phonon: 0.32, pocket_tts_small: 0.32,
   // batch 4 (BigBlack, same method; zipvoice has none: its later blocks are whole 128-character text chunks)
   breeze_tts: 1.28, fish_audio: 0.28, voxtral_tts: 2.0,
+  // batch 5 (GB10 GPU, 5 sentences a language: a block's length is the model's, not the machine's)
+  qwen3_tts_custom: 0.96, libra_tts: 0.96, irodori_tts_v5: 0.48, gigaedge_tts: 0.41, gradium_phonon_40m: 0.32,
 };
 
 export function expectedChunkS(family: string | undefined): number {

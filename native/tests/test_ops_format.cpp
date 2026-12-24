@@ -201,5 +201,21 @@ int main() {
         assert(n->src[2] && n->src[2]->ne[0] == 128);                  // ggml-vulkan's S_v
         ggml_free(ctx);
     }
+    {   // A merged CONT larger than any the graph held: the batch axis is cut, never below the recorded size.
+        sk_op_desc c; c.op = GGML_OP_CONT; c.dst_type = GGML_TYPE_F32; c.src_type = {GGML_TYPE_F32, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT, SK_SRC_ABSENT};
+        c.max_ne_src0 = {128, 328, 328, 80}; c.max_ne_dst = {128, 328, 328, 80}; c.max_ne_src1 = {1, 1, 1, 1};
+        c.lay_src0.perm = {0, 2, 1, 3}; c.max_bytes = 2351104;
+        ggml_init_params ip = {64 * 1024, nullptr, true};
+        ggml_context *ctx = ggml_init(ip);
+        ggml_tensor *n = sk_ops_rebuild_node(ctx, c, -1);
+        assert(ggml_nbytes(n) > 4294967295ull);
+        assert(sk_ops_fit_batch(c, n) && c.max_ne_dst[3] == 1 && c.max_ne_src0[3] == 1 && c.max_ne_src1[3] == 1);
+        n = sk_ops_rebuild_node(ctx, c, -1);
+        assert(ggml_nbytes(n) >= c.max_bytes && ggml_nbytes(n) < 64u << 20);
+        assert(!sk_ops_fit_batch(c, n));            // nothing left to cut
+        sk_op_desc k = c; k.max_ne_src0 = k.max_ne_dst = {128, 328, 8, 80}; k.max_bytes = 128 * 328 * 8 * 4 * 10;
+        assert(sk_ops_fit_batch(k, sk_ops_rebuild_node(ctx, k, -1)) && k.max_ne_dst[3] == 10);   // kept at the recorded size
+        ggml_free(ctx);
+    }
     return 0;
 }

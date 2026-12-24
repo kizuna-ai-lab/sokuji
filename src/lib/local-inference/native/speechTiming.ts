@@ -10,6 +10,7 @@
  */
 export const SPEED_FAMILIES: ReadonlySet<string> = new Set([
   'supertonic', 'kokoro_tts', 'kitten_tts', 'inflect_v2', 'piper_tts', 'sanotts', 'tiny_voca', 'zipvoice',
+  'kitten_tts_mini2', 'kale_tts', 'gigaedge_tts', 'reverb',
 ]);
 
 /** Load families that resolve to an engine family of SPEED_FAMILIES under another name (sk_tts_request.cpp's table: sanoTTS has one name per graph). */
