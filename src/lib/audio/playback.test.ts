@@ -371,6 +371,26 @@ describe('createPlayback — replay', () => {
     expect(routes[routes.length - 1]).toEqual([{ from: 'replay', to: 'me', gain: 1 }, { from: 'preview', to: 'me', gain: 1 }]);
   });
 
+  it("plays several segments' speech in order, as one replay a later one replaces", () => {
+    const { graph, plays, advance } = fakeGraph();
+    const playback = createPlayback(graph, routing().source);
+    playback.replay('speaker', [translation(4, [{ pcm: pcm(100) }]), translation(5, [{ pcm: EMPTY_PCM }]), translation(6, [{ pcm: pcm(100) }])]);
+    expect(plays.map((p) => p.feed)).toEqual(['replay', 'replay']);
+    advance(LEAD_S + 0.01);
+    expect(playback.queues.replay.position()?.key).toBe('speaker:4:0');
+    advance(0.1);
+    expect(playback.queues.replay.position()?.key).toBe('speaker:6:0');
+    playback.replay('speaker', [translation(7, [{ pcm: pcm(100) }])]);
+    expect(plays[1].done).toBe(true);
+  });
+
+  it('routes a replay of several segments by the first one another voice read', () => {
+    const { graph, routes } = fakeGraph();
+    const playback = createPlayback(graph, routing().source);
+    playback.replay('speaker', [translation(4, [{ pcm: pcm(100) }]), translation(5, [{ pcm: pcm(100), voice: 'participant' }])]);
+    expect(routes[routes.length - 1]).toContainEqual({ from: 'replay', to: 'them', gain: 1 });
+  });
+
   it('replaces a replay in progress, and stops on request', () => {
     const { graph, plays } = fakeGraph();
     const playback = createPlayback(graph, routing().source);

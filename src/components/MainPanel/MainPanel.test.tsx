@@ -43,7 +43,7 @@ const playback = vi.hoisted(() => {
   return {
     queues: { speaker: queue, participant: queue, replay: replayQueue },
     audio() {}, held() {}, clear() {}, live() {}, passthrough() {}, onVoiceIdle: () => () => {},
-    replay(_leg: string, _segment: { ref: number }) {}, stopReplay() {}, preview: async (_clip: unknown) => {}, stopPreview() {},
+    replay(_leg: string, _segments: { ref: number } | readonly { ref: number }[]) {}, stopReplay() {}, preview: async (_clip: unknown) => {}, stopPreview() {},
     ttsTap: { read: () => new Float32Array(0) },
     meter: (_bus: string): null => null,
   };
@@ -632,7 +632,10 @@ describe('MainPanel', () => {
 
       fireEvent.click(button);
       expect(replay).toHaveBeenCalledTimes(1);
-      const [leg, segment] = replay.mock.calls[0];
+      const [leg, line] = replay.mock.calls[0];
+      // The line's one segment (an exchange's line holds its sentences, in order).
+      expect(line).toHaveLength(1);
+      const segment = (line as readonly { ref: number }[])[0];
       // The replay queue plays that segment: karaoke says so, and the row shows it.
       act(() => { replayQueue.play(`${leg}:${segment.ref}:0`); });
       expect(button.classList.contains('playing')).toBe(true);

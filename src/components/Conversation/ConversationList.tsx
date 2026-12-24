@@ -4,6 +4,7 @@ import { Play, User, Users, VolumeX } from 'lucide-react';
 import type { Ear } from '../MainPanel/useFaceToFace';
 import type { LegName, SegmentId } from '../../lib/conversation/types';
 import type { DisplayItem, NoticeEntry } from '../../lib/view/filter';
+import { playedChars, runsOf, runText, segmentsOf } from '../../lib/view/lines';
 import { useDraftSettle } from '../../lib/view/useDraftSettle';
 import { personShade } from '../../lib/view/people';
 import { readingLanguage } from '../../lib/reading/languages';
@@ -37,7 +38,8 @@ export interface ConversationListProps {
   replayLegs: ReadonlySet<LegName>;
   /** The segment kept pcm to replay. */
   canReplay(segmentId: SegmentId): boolean;
-  onReplay(leg: LegName, segmentId: SegmentId): void;
+  /** Replays a line: its segments, in order (several where an exchange's sentences are joined into one line). */
+  onReplay(leg: LegName, segmentIds: readonly SegmentId[]): void;
   /** Set while replay is gated session-wide (plan 1e-3b-1 ruling 15): every slot is disabled and shows this as its title. */
   replayBlocked?: string | null;
   /** Face-to-face (slice 3): the ear each voiced leg's translation plays in; a voiced leg on a centred outlet is 'centre'; a leg with no entry is never voiced. Absent or null: no ear tags. */
@@ -110,7 +112,7 @@ export function ConversationList({
   // One stable callback identity for RowBubble's memo, whatever identity `onReplay` holds this render.
   const onReplayRef = useRef(onReplay);
   onReplayRef.current = onReplay;
-  const replay = useCallback((leg: LegName, segmentId: SegmentId) => onReplayRef.current(leg, segmentId), []);
+  const replay = useCallback((leg: LegName, segmentIds: readonly SegmentId[]) => onReplayRef.current(leg, segmentIds), []);
 
   // A notice's action keeps its identity while `noticeAction` does (plan 1e-3b-1 ruling 14).
   const actions = useRef<{ from: ConversationListProps['noticeAction']; byId: Map<string, NoticeAction | null> }>({ from: undefined, byId: new Map() });
@@ -145,7 +147,15 @@ export function ConversationList({
               // Coloured by the listener: the voice's other side — a speaker-leg translation is heard by the other
               // person, unless it was read abroad, into the speaker's own language, so by the speaker.
               const listener = otherLeg(voiceLeg);
-              const id = item.row.segmentId;
+              // A joined line's segments: its replay plays them all, and a replay or karaoke on any is the line's.
+              const ids = item.rows ? segmentsOf(item.rows) : [item.row.segmentId];
+              const replayingHere = replaying !== null && ids.includes(replaying);
+              // Live speech can be in another sentence of a line being replayed; one line has one boundary, and the
+              // replay, which the user asked for, has it.
+              const heard = replayingHere ? ids.filter((id) => id === replaying && lit.has(id)) : ids.filter((id) => lit.has(id));
+              const upTo = item.rows
+                ? (heard.length > 0 ? playedChars(item.rows, new Map(heard.map((id) => [id, lit.get(id)!]))) : undefined)
+                : lit.get(item.row.segmentId);
               const rowLanguage = item.row.language || (item.row.side === 'translation' ? item.languages.target : item.languages.source);
               const rowReading = readings && readings.size > 0 ? readingLanguage(rowLanguage) : null;
               const readingLang = readings && readings.size > 0 && rowReading && readings.has(rowReading) ? rowReading : null;
@@ -153,11 +163,11 @@ export function ConversationList({
                 <RowBubble
                   key={item.row.key}
                   item={item}
-                  upTo={lit.get(id)}
+                  upTo={upTo}
                   replaySlot={slot}
-                  canReplay={slot && canReplay(id)}
-                  replayingThis={slot && replaying === id}
-                  replayingOther={slot && replaying !== null && replaying !== id}
+                  canReplay={slot && ids.some((id) => canReplay(id))}
+                  replayingThis={slot && replayingHere}
+                  replayingOther={slot && replaying !== null && !replayingHere}
                   blocked={slot ? replayBlocked ?? null : null}
                   onReplay={replay}
                   ear={ear}
@@ -182,14 +192,14 @@ export function ConversationList({
 
 interface RowBubbleProps {
   item: RowItem;
-  /** Characters [0, upTo) of the row's segment are spoken; undefined when karaoke is not on it. */
+  /** Characters [0, upTo) of the row's segment are spoken (of a joined line's text); undefined when karaoke is not on it. */
   upTo: number | undefined;
   replaySlot: boolean;
   canReplay: boolean;
   replayingThis: boolean;
   replayingOther: boolean;
   blocked: string | null;
-  onReplay(leg: LegName, segmentId: SegmentId): void;
+  onReplay(leg: LegName, segmentIds: readonly SegmentId[]): void;
   ear: Ear | 'centre' | 'muted' | null;
   /** Who hears the ear tag's translation: the colour of the tag. */
   listener: LegName;
@@ -228,6 +238,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
   const stable = settledChars(row, lead, text.length);
   const pieces = useReading(text, readingLang, holdTail);
   const segmentId = row.segmentId;
+  const rows = item.rows;
 
   // Open → closed motion: when an open translation closes, only the changed suffix morphs in, and a draft
   // that wrapped to more lines holds its height briefly instead of jumping up.
@@ -356,7 +367,7 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           <button
             type="button"
             className={`row-play-btn ${replayingThis ? 'playing' : ''}`}
-            onClick={canReplay && blocked === null ? () => onReplay(leg, segmentId) : undefined}
+            onClick={canReplay && blocked === null ? () => onReplay(leg, rows ? segmentsOf(rows) : [segmentId]) : undefined}
             disabled={!canReplay || replayingOther || blocked !== null}
             aria-label={blocked ?? t('mainPanel.playItemAudio', "Play this item's audio")}
             title={blocked ?? t('mainPanel.playItemAudio', "Play this item's audio")}
@@ -365,7 +376,11 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </button>
         )}
       </div>
-      {review && <SpeechReviewLine id={segmentId} controls={review} />}
+      {/* One line per sentence, keyed by it even while it is the only one: its controls, and the focus on them, stay
+          when another joins. Under a joined line each has its words, as the Focus view's exchange has. */}
+      {review && (rows ? runsOf(rows) : [[item.row]]).map((run) => (
+        <SpeechReviewLine key={run[0].segmentId} id={run[0].segmentId} controls={review} text={rows ? runText(run).text : undefined} />
+      ))}
     </div>
   );
 });

@@ -11,14 +11,14 @@ import { createProjector, DEFAULT_PROJECTION } from '../../lib/projection/projec
 import { createFakeAdapter } from './adapter';
 import { reflessStreamScript } from './generate';
 import { fakeProvider } from './provider';
-import { FAKE_SCRIPT_NAMES, fakeScript, type FakeScriptName } from './scripts';
+import { FAKE_SCRIPT_NAMES, fakeScript, SENTENCES_SOURCE, SENTENCES_TRANSLATIONS, type FakeScriptName } from './scripts';
 
 const auto: SessionContext = { direction: { source: 'ja', target: 'en' }, speech: true, turns: 'auto' };
 const play = (name: FakeScriptName) => driveAdapter(createFakeAdapter(), { context: auto, config: { script: fakeScript(name) }, credentials: {}, steps: [{ advance: 40_000 }] });
 
 describe('the fake\'s scripts', () => {
-  it("offers the twelve scripts, and every one plays conformant through the kit's driver", async () => {
-    const ALL = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood'] as const;
+  it("offers the thirteen scripts, and every one plays conformant through the kit's driver", async () => {
+    const ALL = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood', 'sentences'] as const;
     expect(FAKE_SCRIPT_NAMES).toEqual(ALL);
     for (const name of ALL) {
       const result = await play(name);
@@ -147,6 +147,21 @@ describe('the fake\'s scripts', () => {
     const exchanges = entries.filter((e) => e.kind === 'exchange');
     expect(exchanges.length).toBeGreaterThan(0);
     for (const ex of exchanges) { if (ex.kind === 'exchange') expect(ex.pairing).toBe('stated'); }
+  });
+
+  it('sentences: one source carries a translation per sentence, all under its origin', async () => {
+    const clock = createVirtualClock();
+    const conv = new Conversation({ leg: 'speaker', session: 'sentences', languages: auto.direction, clock });
+    const events = eventsFrom((e) => conv.apply(e));
+    await createFakeAdapter().start(
+      { context: auto, config: { script: fakeScript('sentences') }, credentials: {}, clock, signal: new AbortController().signal },
+      events,
+    );
+    clock.advance(4_000);
+    const segments = conv.snapshot().segments.filter((s) => s.origin === 'p1');
+    expect(segments.filter((s) => s.side === 'source').map((s) => s.text)).toEqual([SENTENCES_SOURCE.join(' ')]);
+    expect(segments.filter((s) => s.side === 'translation').map((s) => s.text)).toEqual([...SENTENCES_TRANSLATIONS]);
+    expect(segments.every((s) => s.final)).toBe(true);
   });
 
   it('late-ranges: rangeless audio on a closed translation, then its ranges filled in', async () => {

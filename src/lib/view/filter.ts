@@ -7,6 +7,7 @@ import type { Side } from '../contract/adapter';
 import type { Languages, LegName } from '../conversation/types';
 import { sameRow } from '../projection/project';
 import type { Entry, Row } from '../projection/types';
+import { joinRuns, runsOf, stableOf } from './lines';
 import { entryPerson, people, type People } from './people';
 
 /** Which sides of a leg a surface shows: the same union as the stored display modes. */
@@ -29,8 +30,20 @@ export type DisplayItem =
       endsSegment: boolean;
       /** The person's display number (`people()`), on a labelled leg. */
       person?: number;
+      /**
+       * The rows drawn as this one line, when there are several (`lineRows`): `row` is then their joined text, keyed
+       * by the first. Absent when the line is one row, `row` itself.
+       */
+      rows?: readonly Row[];
     }
   | { kind: 'notice'; notice: NoticeEntry };
+
+type RowItem = Extract<DisplayItem, { kind: 'row' }>;
+
+/** The rows a drawn line shows: several when an exchange's segments are joined, else its one row. */
+export function lineRows(item: RowItem): readonly Row[] {
+  return item.rows ?? [item.row];
+}
 
 /**
  * What a leg shows of a conversation whose run only transcribed (owner, 2026-12-08): a leg set to show
@@ -99,25 +112,88 @@ export function displayItems(
       continue;
     }
     const filter = filters[entry.leg];
-    const rows = [
-      ...(showsSide(filter, 'source') ? entry.source : []),
-      ...(showsSide(filter, 'translation') ? entry.translation : []),
+    const lines = [
+      ...(showsSide(filter, 'source') ? linesOf(entry.source, entry.languages.source) : []),
+      ...(showsSide(filter, 'translation') ? linesOf(entry.translation, entry.languages.target) : []),
     ];
     const person = who.numberOf(entry.leg, entryPerson(entry));
-    rows.forEach((row, i) => {
+    lines.forEach((line, i) => {
+      const { row } = line;
       const header = lastLeg !== entry.leg || lastPerson !== person;
-      const endsSegment = rows[i + 1]?.segmentId !== row.segmentId;
+      const endsSegment = lines[i + 1]?.rows[0].segmentId !== line.rows[line.rows.length - 1].segmentId;
       const old = byKey.get(row.key);
+      const rows = line.rows.length > 1 ? line.rows : undefined;
       out.push(
-        old?.kind === 'row' && sameRow(old.row, row) && old.header === header && old.endsSegment === endsSegment
+        old?.kind === 'row' && sameRow(old.row, row) && sameRows(old.rows, rows) && old.header === header && old.endsSegment === endsSegment
           && old.t === entry.t && old.leg === entry.leg && old.person === person
           && old.languages.source === entry.languages.source && old.languages.target === entry.languages.target
           ? old
-          : { kind: 'row', row, leg: entry.leg, languages: entry.languages, t: entry.t, header, endsSegment, person },
+          : { kind: 'row', row, leg: entry.leg, languages: entry.languages, t: entry.t, header, endsSegment, person, ...(rows ? { rows } : {}) },
       );
       lastLeg = entry.leg;
       lastPerson = person;
     });
   }
   return out;
+}
+
+interface Line { row: Row; rows: readonly Row[] }
+
+/**
+ * One side of an exchange as the lines it is drawn in (owner, 2026-12-24: a source's translations, sentence by
+ * sentence, read as one paragraph, not one line each). Segments that follow one another join into one line while
+ * each is drawn whole — a segment the cut split keeps its rows, and nothing joins across it — and while they share a
+ * language and a person: a translation in another language is read into the other ear, so it keeps a line of its own.
+ * `language` is the side's language, which a row with none detected is in.
+ */
+function linesOf(rows: readonly Row[], language: string): Line[] {
+  const lines: Line[] = [];
+  let run: Row[] = [];
+  const close = () => {
+    if (run.length > 0) lines.push(lineOf(run));
+    run = [];
+  };
+  for (const segmentRows of runsOf(rows)) {
+    if (segmentRows.length > 1) {
+      close();
+      for (const row of segmentRows) lines.push({ row, rows: [row] });
+      continue;
+    }
+    const row = segmentRows[0];
+    const last = run[run.length - 1];
+    if (last && ((last.language || language) !== (row.language || language) || last.person !== row.person)) close();
+    run.push(row);
+  }
+  close();
+  return lines;
+}
+
+/** Whole segments as one line: their text joined, keyed by the first; open while any of them is. */
+function lineOf(rows: readonly Row[]): Line {
+  const first = rows[0];
+  if (rows.length === 1) return { row: first, rows };
+  const runs = rows.map((row) => [row]);
+  const text = joinRuns(runs);
+  const stableEnd = stableOf(runs);
+  return {
+    rows,
+    row: {
+      key: first.key,
+      segmentId: first.segmentId,
+      side: first.side,
+      start: 0,
+      end: text.length,
+      text,
+      final: rows.every((r) => r.final),
+      ...(stableEnd !== undefined ? { stableEnd } : {}),
+      ...(first.language !== undefined ? { language: first.language } : {}),
+      ...(first.person !== undefined ? { person: first.person } : {}),
+    },
+  };
+}
+
+function sameRows(a: readonly Row[] | undefined, b: readonly Row[] | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  return a.every((row, i) => sameRow(row, b[i]));
 }

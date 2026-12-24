@@ -21,7 +21,7 @@ import { ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE } from '../../lib/session/or
 import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/openSitePage';
 import { refreshSession } from '../../lib/auth/refreshSession';
 import type { RunEnd, RunState } from '../../lib/session/types';
-import { displayItems, shownWhenTranscribing, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
+import { displayItems, lineRows, shownWhenTranscribing, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
 import { focusItems, focusShownWhenTranscribing, type FocusItem } from '../../lib/view/focus';
 import { transcribedOnly } from '../../lib/session/conversationSet';
 import { actionLabel, signedInTarget, type NoticeActionSpec } from '../../lib/view/noticeActions';
@@ -257,7 +257,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
     if (oldestReview === undefined || takeover || areaHidden || (Boolean(liveNotes) && !areaShows.conversation)) return false;
     return inFocus
       ? focusDrawn.some((item) => item.kind === 'exchange' && item.lines.some((l) => l.side === 'translation' && l.rows.some((r) => r.segmentId === oldestReview)))
-      : drawn.some((item) => item.kind === 'row' && item.row.segmentId === oldestReview);
+      : drawn.some((item) => item.kind === 'row' && lineRows(item).some((r) => r.segmentId === oldestReview));
   }, [oldestReview, takeover, areaHidden, liveNotes, areaShows.conversation, inFocus, focusDrawn, drawn]);
   // Clear dismisses the status line's last-end entry too. The end stays on the runner, which the
   // subtitle surfaces read, so the panel keeps the end it cleared, by
@@ -508,12 +508,13 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
                 readings={showReadings ? readingTargets : undefined}
                 items={drawn} lit={lit} replaying={replaying} replayLegs={replayLegs}
                 canReplay={(id) => { const s = segments.get(id); return !!s?.final && s.speech.some((e) => e.pcm.length > 0); }}
-                onReplay={(leg, id) => {
+                onReplay={(leg, ids) => {
                   if (!audio) return;
                   // The replay that is playing: its button stops it (today's toggle, pre-switch MainPanel.tsx:3543-3551).
-                  if (replaying === id) { audio.playback.stopReplay(); return; }
-                  const s = segments.get(id);
-                  if (s) audio.playback.replay(leg, s);
+                  if (replaying !== null && ids.includes(replaying)) { audio.playback.stopReplay(); return; }
+                  // A joined line plays the sentences that are done; one still being said is not yet replayable.
+                  const line = ids.map((id) => segments.get(id)).filter((s): s is NonNullable<typeof s> => s?.final === true);
+                  if (line.length > 0) audio.playback.replay(leg, line);
                 }}
                 replayBlocked={blocked} noticeAction={noticeAction}
                 ears={voicedEars(f2f)}
