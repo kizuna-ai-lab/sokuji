@@ -23,6 +23,7 @@ import { entryOf, useKeyStore } from '../../stores/keyStore';
 import { entryLabel } from '../../lib/keys/mask';
 import { placeOf, type KeyEntry } from '../../lib/keys/types';
 import { asSonioxRegion, SONIOX_REGION_LABELS } from '../../lib/soniox/regions';
+import { sonioxKeyRegion } from '../../providers/soniox/settings';
 import { useModelStore, useModelStatuses, useStorageUsedMb } from '../../stores/modelStore';
 import { useAccountStore } from '../../stores/accountStore';
 import { useNavigateToSettings } from '../../stores/settingsStore';
@@ -231,8 +232,8 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   const keyForm = (p: AnyProvider, { kind, entry: replaced, disabled, onSave, onRemove, onCheck }: KeyForm) => {
     // Soniox's key is kept by region, found by asking every region (B-11).
     if (p.id === 'soniox') {
-      // What comes in place of a key keeps its region where no region can be asked.
-      const prefers = replaced && typeof replaced.with.region === 'string' ? asSonioxRegion(replaced.with.region) : undefined;
+      // What comes in place of a key keeps its region where no region can be asked: a moved key may be kept with none, or in another's field.
+      const prefers = replaced && sonioxKeyRegion(replaced.values, asSonioxRegion(replaced.with.region));
       return <SonioxKeyForm provider={p} blank={kind !== 'inUse'} prefers={prefers} disabled={disabled} onSave={onSave} onRemove={onRemove} onCheck={onCheck} />;
     }
     const entry = entries[p.id]!;

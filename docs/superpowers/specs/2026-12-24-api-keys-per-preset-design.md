@@ -121,7 +121,7 @@ unknown version, or a damaged one, is never written over.
 | A key is entered over the only one, with no preset | It takes the only one's place: a corrected key leaves no wrong one behind |
 | An entry is replaced (Replace, on its row) | Its values change in place: every preset that names it follows. The row says which, before the change. One equal to another entry: the references move to that one and this entry goes |
 | The key entered equals an entry of the place | That entry is used; none is added |
-| Another preset's key is chosen | The reference and `with` are written; the current preset records them |
+| Another preset's key is chosen | The reference and `with` are written; the current preset records them, and only then is the choice said as stored |
 | A key is removed | Confirmed, naming the presets that use it; the entry goes, then references to it become `''` |
 | A preset is deleted, or a reference moves | Entries stay until the user removes them, on both platforms: a key is saved on its own (the owner, 2026-12-24). One no preset names is listed as unused |
 | A session is running | The keys are locked, as now |

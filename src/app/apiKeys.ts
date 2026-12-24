@@ -8,7 +8,7 @@
  */
 import { removeOldValues } from '../lib/keys/migrate';
 import { keyRef, placeOf, sameValues, type KeyEntry, type VaultDocument } from '../lib/keys/types';
-import { editPresetValues, usePresetStore, type PresetStore, type SessionPreset } from '../lib/presets/store';
+import { editPresetValues, flushRecording, usePresetStore, type PresetStore, type SessionPreset } from '../lib/presets/store';
 import { sameValue } from '../lib/presets/values';
 import type { AnyProvider } from '../lib/provider/types';
 import { requestRegionChange } from '../lib/region/regionChange';
@@ -121,6 +121,8 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
       ok = await store(p, here.ref) && ok;
     } else if (ref !== undefined && shown === ref) ok = await store(p, ref) && ok;
     // Else another key was chosen since: that is newer.
+    // The current preset records what was stored a moment later: done once it has.
+    ok = await flushRecording() && ok;
     const backend = vaultBackend();
     // The desktop's plain copy would be moved over this change at the next launch. The extension's belongs to the key made from it.
     const { migrated } = useKeyStore.getState().document;

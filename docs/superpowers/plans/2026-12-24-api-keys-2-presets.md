@@ -284,6 +284,9 @@ The tasks above are kept in step with the code. What changed on the way, and why
   preset that names no key keeps the one it used; a step after a choice that fails, with no change of the vault too, is
   said as not stored and done by Try again; Find models asks with the address and key typed, which are not stored for
   that; a Soniox key put in place of another keeps that one's region when Soniox cannot be asked.
+- From its second review: a choice is done once the current preset has recorded it too; until then it is said as not
+  stored. After a save that was not stored, the form's button stores again before it checks. The region a replaced Soniox
+  key keeps is that of the field the key is in, as a moved key may have no region of its own.
 - From part 1's check on macOS: while the saved keys cannot be read, a row whose key is chosen says it can't be read now
   and its button is View; a link to the key leaves it closed, and opened by the user it shows the one empty field, as a
   row with no keys does, without asking for a key, until the keys are read.

@@ -244,6 +244,27 @@ it("shows a Soniox key's region, and an address stays when only the key is repla
   expect(panel.getByLabelText('API key (optional)')).toHaveValue('');
 });
 
+it('a moved Soniox key kept with no region is replaced in the region of its field when Soniox cannot be asked', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+  vault = memoryBackend({ version: 1, migrated: {}, keys: [
+    { id: 's1', place: 'soniox', values: { apiKeyEu: 'soniox-europe-key-0001' }, with: {} },
+    { id: 's2', place: 'soniox', values: { apiKeyJp: 'soniox-japan-key-0002' }, with: { region: 'jp' } },
+  ] });
+  setVaultBackend(vault);
+  stored.set('settings.soniox.keyId', 's2');
+  stored.set('settings.soniox.region', 'jp');
+  usePresetStore.setState({ loaded: true, current: null, presets: [], busy: false });
+  await useProviderStore.getState().load(PROVIDERS.find((x) => x.id === 'soniox')!);
+  render(<AccountsCategory locked={false} openedBy="provider:soniox" />);
+  const soniox = within(screen.getByRole('group', { name: 'Soniox' }));
+  fireEvent.click(soniox.getByRole('button', { name: 'Replace soni…0001' }));
+  const panel = within(soniox.getByRole('group', { name: /^Replace/ }));
+  fireEvent.change(panel.getByLabelText('API key'), { target: { value: 'soniox-new-key-0003' } });
+  fireEvent.click(panel.getByRole('button', { name: 'Save and find its region' }));
+  await waitFor(() => expect(vault.document.keys[0]).toMatchObject({ values: { apiKeyEu: 'soniox-new-key-0003' }, with: { region: 'eu' } }));
+  vi.unstubAllGlobals();
+});
+
 it("offers the key's region when another was chosen on its own, and the switch brings it", async () => {
   vault = memoryBackend({ version: 1, migrated: {}, keys: [{ id: 's1', place: 'soniox', values: { apiKey: 'soniox-states-key-0002' }, with: { region: 'us' } }] });
   setVaultBackend(vault);

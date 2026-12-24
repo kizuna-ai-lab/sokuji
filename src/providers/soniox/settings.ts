@@ -123,6 +123,11 @@ export function sonioxKeyField(region: SonioxRegion): SonioxKeyField {
   return SONIOX_KEY_FIELD[region];
 }
 
+/** The region a kept key works in, by the field it is in: `region`'s, where that one is filled; none without a key. */
+export function sonioxKeyRegion(values: Readonly<Record<string, string | undefined>>, region: SonioxRegion): SonioxRegion | undefined {
+  return [region, ...SONIOX_REGIONS].find((r) => (values[SONIOX_KEY_FIELD[r]] ?? '').trim() !== '');
+}
+
 /** The field holding a region's voice: a cloned voice is a UUID inside one region's project. */
 export function sonioxVoiceField(region: SonioxRegion): SonioxVoiceField {
   return SONIOX_VOICE_FIELD[region];

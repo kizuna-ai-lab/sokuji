@@ -12,7 +12,7 @@ import type { AnyProvider } from '../../lib/provider/types';
 import { asSonioxRegion, SONIOX_REGION_LABELS, SONIOX_REGIONS, type SonioxRegion } from '../../lib/soniox/regions';
 import { noticeText } from '../../lib/view/noticeText';
 import { regionsAccepting, type KeyRegions } from '../../providers/soniox/keyRegion';
-import { SONIOX_KEY_FIELD, type SonioxSettings } from '../../providers/soniox/settings';
+import { SONIOX_KEY_FIELD, sonioxKeyRegion, type SonioxSettings } from '../../providers/soniox/settings';
 import { useProviderStore } from '../../stores/providerStore';
 
 type Outcome =
@@ -43,7 +43,7 @@ export function SonioxKeyForm({ provider, disabled, blank = false, prefers, dete
   const selected = asSonioxRegion(settings?.region);
   const keyOf = (r: SonioxRegion) => (credentials[SONIOX_KEY_FIELD[r]] ?? '').trim();
   // The key shown: the selected region's; failing that, one an older version kept for another region.
-  const keyRegion = keyOf(selected) ? selected : SONIOX_REGIONS.find((r) => keyOf(r) !== '');
+  const keyRegion = sonioxKeyRegion(credentials, selected);
   /** What was typed and is not stored yet. */
   const [typed, setTyped] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

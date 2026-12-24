@@ -16,7 +16,7 @@ vi.mock('../services/ServiceFactory', () => ({
 vi.mock('./runPhase', () => ({ currentRunPhase: () => phase.now, registerRunPhase: () => {} }));
 
 import type { KeyEntry } from '../lib/keys/types';
-import { PRESETS_KEY, usePresetStore, type StoredPresets } from '../lib/presets/store';
+import { flushRecording, PRESETS_KEY, usePresetStore, type StoredPresets } from '../lib/presets/store';
 import { PROVIDERS } from '../providers/registry';
 import { setVaultBackend, type VaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
@@ -279,6 +279,21 @@ describe('a preset list that cannot be written', () => {
     setSetting.mockImplementation(write);
     expect(await landVault()).toBe(true);
     expect([stored.get(REF), values('c')[REF], useKeyStore.getState().unsaved]).toEqual(['two', 'one', false]);
+  });
+
+  it('says the change is not stored when only the current preset could not record it, and a try records it', async () => {
+    stored.set(REF, 'one');
+    // Every other preset names its key: only the current one's recording writes the list.
+    await launch([key('one', 'k1'), key('two', 'k2')], { a: { [REF]: 'one' } }, 'a');
+    // Nothing else waits to be recorded.
+    expect(await flushRecording()).toBe(true);
+    const write = setSetting.getMockImplementation()!;
+    setSetting.mockImplementation(async (k: string, v: unknown) => (k === PRESETS_KEY ? { success: false, error: 'full' } : write(k, v)));
+    expect(await chooseKey(GEMINI, 'two')).toBe('failed');
+    expect([values('a')[REF], useKeyStore.getState().unsaved]).toEqual(['one', true]);
+    setSetting.mockImplementation(write);
+    expect(await landVault()).toBe(true);
+    expect([values('a')[REF], useKeyStore.getState().unsaved]).toEqual(['two', false]);
   });
 });
 

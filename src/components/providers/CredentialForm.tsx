@@ -41,6 +41,8 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** The last save was not stored: the key is in use for now, so nothing differs from it, but pressing again has to store it. */
+  const [failed, setFailed] = useState(false);
 
   const { choice } = provider.credentials;
   const inEffect = choice ? String((settings as Record<string, unknown>)[choice.setting] ?? '') : '';
@@ -60,17 +62,19 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
   useEffect(() => () => drafts.current?.(null), []);
 
   const checking = readiness.state === 'checking';
-  const blocked = disabled || checking || saving || same || fields.some((f) => !f.optional && !values[f.key].trim());
+  const blocked = disabled || checking || saving || (same && !failed) || fields.some((f) => !f.optional && !values[f.key].trim());
   // An answer is about the saved key, not about what is typed over it.
   const status = changed ? '' : readiness.state === 'ready' ? 'valid' : readiness.state === 'not-ready' ? 'invalid' : '';
 
   const submit = async () => {
     if (blocked || !onCheck) return;
-    if (changed) {
+    if (changed || failed) {
       setSaving(true);
       try {
         // Not stored: what was typed stays.
-        if (await onSave({ values, ...(choice ? { with: { [choice.setting]: chosen } } : {}) }) !== 'done') return;
+        const result = await onSave({ values, ...(choice ? { with: { [choice.setting]: chosen } } : {}) });
+        setFailed(result === 'failed');
+        if (result !== 'done') return;
         setTyped({});
         setPicked(null);
       } finally {
