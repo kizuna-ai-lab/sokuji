@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, cleanup } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { BingIcon, KizunaAIIcon, OpenAIIcon, SonioxIcon } from '../Icons/ProviderIcons';
 
@@ -33,6 +33,7 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { useModelStore } from '../../stores/modelStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
+import { useKeyStore } from '../../stores/keyStore';
 
 const row = (name: string) => screen.getByRole('group', { name });
 
@@ -47,7 +48,7 @@ beforeEach(() => {
     } as never,
   });
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); useKeyStore.setState({ state: 'ok', refs: {} }); });
 
 describe('accounts and keys', () => {
   // Rudolf's review of B-11: a saved key is not a working one. The row says so until its check passes.
@@ -67,6 +68,16 @@ describe('accounts and keys', () => {
     render(<AccountsCategory locked={false} />);
     expect(soniox()).toHaveTextContent('Key not verified');
     expect(soniox()).not.toHaveClass('is-ok');
+  });
+
+  it("says a chosen key that the saved keys cannot be read for is there, and one never chosen is needed", () => {
+    useProviderStore.setState({ entries: { ...useProviderStore.getState().entries, gemini: { settings: {}, credentials: { apiKey: '' }, pair: { source: 'ja', target: 'en' } } } as never });
+    render(<AccountsCategory locked={false} />);
+    // Set once the page has started the stores' loads, which begin the key store anew.
+    act(() => { useKeyStore.setState({ state: 'unreadable', refs: { openai: 'a' } }); });
+    expect(row('OpenAI').querySelector('.accounts-row__state')).toHaveTextContent("Saved key can't be read now");
+    expect(within(row('OpenAI')).getByRole('button', { name: 'View' })).toBeInTheDocument();
+    expect(row('Google Gemini').querySelector('.accounts-row__state')).toHaveTextContent('Needs a key');
   });
 
   // B-11: Soniox's key is kept by region, found by asking every region.
@@ -244,6 +255,19 @@ describe('accounts and keys — opened from a notice or the tour', () => {
     expect(within(row('Soniox')).getByRole('button', { name: 'View' })).toHaveAttribute('aria-expanded', 'false');
     expect(row('OpenAI')).toHaveAttribute('id', 'account-openai-section');
     expect(row('Soniox')).toHaveAttribute('id', 'account-soniox-section');
+  });
+
+  // Seen on macOS with the keychain refused: the link from "Enter your API key" opened an empty field under "can't be read".
+  it("opened by a link while the saved keys cannot be read, keeps a chosen key's row closed, and opened asks for no key", () => {
+    runsOn('openai');
+    useProviderStore.setState({ readiness: { openai: { state: 'not-ready', code: 'credentials_missing', reason: 'API key is required' } } as never });
+    render(<AccountsCategory locked={false} openedBy="provider" />);
+    act(() => { useKeyStore.setState({ state: 'unreadable', refs: { openai: 'a' } }); });
+    const toggle = within(row('OpenAI')).getByRole('button', { name: 'View' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    expect(within(row('OpenAI')).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true');
+    expect(row('OpenAI')).not.toHaveTextContent('Enter your API key in Settings before starting.');
   });
 
   it("opened by the 'provider' target under a hosted provider, shows the Kizuna AI sign-in", () => {

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, session, systemPreferences, desktopCapturer, nativeTheme, powerMonitor, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, session, systemPreferences, desktopCapturer, nativeTheme, powerMonitor, protocol, safeStorage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { betterAuthAdapter, PACKAGED_ORIGIN } = require('./better-auth-adapter');
@@ -9,6 +9,7 @@ const { setupPopoverWindowHandlers } = require('./popover-windows.js');
 const { isAppPage, guardMainWindowNavigation } = require('./main-window-navigation.js');
 const { setupHistoryHandlers, openHistoryAtLaunch } = require('./history-ipc.js');
 const { setupTextModelHandlers } = require('./text-model-request.js');
+const { setupSecretHandlers } = require('./secret-vault.js');
 const { HISTORY_SCHEME, registerHistoryScheme, trackResponse } = require('./history-audio.js');
 
 // The player's way to a recording: privileged before the app is ready, as Electron requires.
@@ -744,6 +745,8 @@ app.whenReady().then(async () => {
   protocol.handle(HISTORY_SCHEME, (request) => (historyStore ? trackResponse(historyStore, request) : new Response(null, { status: 404 })));
   // A compatible text-model service is asked from here: the packaged page's file:// origin meets its CORS.
   setupTextModelHandlers({ ipcMain, isTrustedSender: isMainPageSender });
+  // The user's API keys, encrypted by the system.
+  setupSecretHandlers({ ipcMain, isTrustedSender: isMainPageSender, safeStorage, dir: app.getPath('userData') });
   setInterval(() => {
     try { historyStore?.purgeExpired(); } catch (error) { console.error('[Sokuji] [History] Purging the bin failed:', error); }
   }, HISTORY_PURGE_EVERY_MS).unref();

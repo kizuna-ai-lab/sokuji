@@ -183,6 +183,8 @@ export interface SonioxVoiceCredentials {
 
 export const sonioxCredentials: Provider<SonioxSettings, SonioxCredentials, never>['credentials'] = {
   keys: SONIOX_KEY_FIELDS,
+  // A key works in one region only.
+  boundSettings: ['region'],
   fields: (s) => [{ key: sonioxKeyField(asSonioxRegion(s.region)), labelKey: 'setup.credentials.apiKey', secret: true, placeholderKey: 'providers.soniox.apiKeyPlaceholder' }],
   // `values` holds exactly the one field `fields(s)` shows, so its key names the region (spec: "read sees the values of exactly the fields").
   read: (values): SonioxCredentials | CredentialsMissing => {

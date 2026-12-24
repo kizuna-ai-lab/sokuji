@@ -12,10 +12,12 @@ const { stored, getSetting, setSetting } = vi.hoisted(() => {
   };
 });
 vi.mock('../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting }) },
+  ServiceFactory: { getSettingsService: () => ({ getSetting, setSetting, removeSettings: async () => ({ success: true }) }) },
 }));
 
 import { useProviderStore } from './providerStore';
+import { setVaultBackend } from '../services/vault/backend';
+import { memoryBackend } from '../services/vault/memoryBackend';
 import { runsOn } from './lineUpStore.testing';
 import { openaiProvider } from '../providers/openai/provider';
 import { openaiTranslateProvider } from '../providers/openai_translate/provider';
@@ -23,7 +25,11 @@ import { openaiLiveProvider } from '../providers/openai_live/provider';
 
 const entry = (id: string) => useProviderStore.getState().entries[id];
 
+let vault: ReturnType<typeof memoryBackend>;
+const savedKeys = () => vault.document.keys.map((k) => [k.place, k.values]);
+
 beforeEach(() => {
+  setVaultBackend((vault = memoryBackend()));
   stored.clear();
   getSetting.mockClear();
   setSetting.mockClear();
@@ -62,8 +68,7 @@ describe('one OpenAI key', () => {
     await useProviderStore.getState().load(openaiLiveProvider);
     useProviderStore.getState().setCredential(openaiLiveProvider, 'apiKey', 'sk-new');
     expect(await useProviderStore.getState().flush(openaiLiveProvider, ['apiKey'])).toBe(true);
-    expect(stored.get('settings.openai.apiKey')).toBe('sk-new');
-    expect(stored.get('settings.openaiLive.apiKey')).toBe('sk-l');
+    expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-new' }]]);
     expect(entry('openai').credentials.apiKey).toBe('sk-new');
     expect(entry('openai_live').credentials.apiKey).toBe('sk-new');
   });
@@ -98,18 +103,12 @@ describe('one OpenAI key — loads and saves in flight', () => {
 
   it('a flush of one OpenAI provider retries the one key and says when it did not land', async () => {
     await useProviderStore.getState().load(openaiLiveProvider);
-    setSetting.mockImplementation(async (key: string, value: unknown) => {
-      if (key === 'settings.openai.apiKey') return { success: false };
-      stored.set(key, value);
-      return { success: true };
-    });
+    const write = vault.write;
+    vault.write = async () => { throw new Error('denied'); };
     useProviderStore.getState().setCredential(openaiLiveProvider, 'apiKey', 'sk-x');
     expect(await useProviderStore.getState().flush(openaiLiveProvider)).toBe(false);
-    setSetting.mockImplementation(async (key: string, value: unknown) => {
-      stored.set(key, value);
-      return { success: true };
-    });
+    vault.write = write;
     expect(await useProviderStore.getState().flush(openaiLiveProvider)).toBe(true);
-    expect(stored.get('settings.openai.apiKey')).toBe('sk-x');
+    expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-x' }]]);
   });
 });

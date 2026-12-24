@@ -28,6 +28,7 @@ import { Provider, type ProviderType } from '../../types/Provider';
 import { readCredentials } from '../../lib/provider/credentials';
 import { volcengineAst2Provider } from '../../providers/volcengine_ast2/provider';
 import { localInferenceProvider } from '../../providers/localInference/provider';
+import { entryOf } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { stageProviderId, useLineUpStore } from '../../stores/lineUpStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -143,7 +144,7 @@ describe("useApplySetup's applyProvider (review Minor 4)", () => {
     expect(readCredentials(volcengineAst2Provider, entry.settings, entry.credentials, { signedIn: false, getToken: async () => null }))
       .toEqual({ kind: 'apiKey', apiKey: 'key-1' });
     expect(setSetting).toHaveBeenCalledWith('settings.volcengineAST2.authMode', 'apiKey');
-    expect(setSetting).toHaveBeenCalledWith('settings.volcengineAST2.apiKey', 'key-1');
+    expect(entryOf('volcengineAST2')).toMatchObject({ values: { apiKey: 'key-1' }, with: { authMode: 'apiKey' } });
   });
 
   it('Finish writes the credential choice before the credentials, which are the fields it shows', async () => {
@@ -289,7 +290,7 @@ describe("useApplySetup's applyLineUp", () => {
   it('Finish on OpenAI Realtime stores the typed key as the one OpenAI key', async () => {
     const { result } = renderHook(() => useApplySetup());
     await result.current(draft({ providerPath: 'own-key', provider: Provider.OPENAI, credentials: { apiKey: 'sk-live' } }));
-    expect(stored.get('settings.openai.apiKey')).toBe('sk-live');
+    expect(entryOf('openai')?.values).toEqual({ apiKey: 'sk-live' });
     expect(stored.get('settings.lineup')).toMatchObject({ stages: { transcription: 'openai', translation: 'openai', speech: 'openai' } });
   });
 });

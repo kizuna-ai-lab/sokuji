@@ -111,7 +111,7 @@
             
             <h3>User-Provided Information</h3>
             <ul>
-                <li><strong>OpenAI API Key</strong>: You provide your own OpenAI API key which is stored locally on your device.</li>
+                <li><strong>OpenAI API Key</strong>: You provide your own OpenAI API key. The desktop app stores it on your device, encrypted by the operating system where the system provides a keychain or keyring. The browser extension stores it in your browser's extension storage, which Chrome also keeps in your Google account when Chrome sync is on. It is never sent to our servers.</li>
                 <li><strong>Audio Content</strong>: The extension processes audio from your microphone when you actively use the interpretation feature. This audio is processed in real-time and is not stored.</li>
                 <li><strong>Configuration Settings</strong>: Your preferences for language models, voice settings, and other configuration options.</li>
             </ul>
@@ -190,7 +190,7 @@
             
             <h3>Local Storage</h3>
             <ul>
-                <li>All user data, including your OpenAI API key and configuration settings, is stored locally on your device using the browser's secure storage mechanisms.</li>
+                <li>In the desktop app, your API keys and settings are stored on your device; the API keys are encrypted by the operating system where it provides a keychain or keyring. In the browser extension, they are stored in the browser's extension storage, which Chrome synchronizes with your Google account when Chrome sync is on.</li>
                 <li>No user data is stored on our servers.</li>
                 <li>Analytics consent preferences are stored locally on your device.</li>
             </ul>

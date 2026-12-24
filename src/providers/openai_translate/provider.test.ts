@@ -124,6 +124,7 @@ describe('the OpenAI Translate definition', () => {
     expect(entry.pair).toEqual({ source: 'ko', target: 'ja' });
     const config = whole.build({ direction: entry.pair, speech: true, turns: 'auto' }, entry.settings as TranslateSettings, SHARED) as TranslateConfig;
     expect(config).toMatchObject({ transport: 'websocket', noiseReduction: 'far_field', transcriptModel: 'gpt-live-transcribe', target: 'ja' });
-    expect(setSetting).not.toHaveBeenCalled();
+    // Only which saved key is in use: the key itself moved into the vault.
+    expect(setSetting.mock.calls.map(([k]) => k)).toEqual(['settings.openai.keyId']);
   });
 });

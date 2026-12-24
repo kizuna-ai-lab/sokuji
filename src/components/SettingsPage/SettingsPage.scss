@@ -527,6 +527,20 @@ $lineup-rows-min: 600px;
   }
 }
 
+// Above the accounts: the saved keys could not be read, or nothing protects them.
+.accounts-vault {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: vars.$space-4;
+  padding: 10px;
+  border: 1px solid vars.$color-warning-border;
+  border-radius: vars.$radius-md;
+  background: vars.$color-warning-bg;
+  &__text { flex: 1 1 240px; margin: 0; font-size: 12px; line-height: 1.5; color: vars.$color-warning; }
+}
+
 // The audio page's mode switch, above the microphone: the same room under it as between the page's sections.
 .audio-mode-switch { margin-bottom: vars.$space-4; }
 // The other-side choice under it (owner, 2026-12-08): the same room below it, so the sentence does not sit against the tiles.

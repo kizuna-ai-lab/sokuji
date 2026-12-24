@@ -14,9 +14,12 @@ import { reportWarning, describeCause } from '../lib/diagnostics/report';
  */
 const LOCAL_AREA_KEYS: ReadonlySet<string> = new Set(['settings.words', 'settings.sessionBackground', 'soniox.voiceOnlyLease', 'settings.sessionPresets']);
 
+/** Which key a service uses (`lib/keys/types.ts`): a choice of this computer, as the presets that hold it are. */
+const KEY_REFERENCE = /^settings\.\w+\.keyId$/;
+
 /** The extension's storage area for `key`. */
 // @ts-ignore - Chrome API is defined in global scope for extensions
-const chromeArea = (key: string) => (LOCAL_AREA_KEYS.has(key) ? chrome.storage.local : chrome.storage.sync);
+const chromeArea = (key: string) => (LOCAL_AREA_KEYS.has(key) || KEY_REFERENCE.test(key) ? chrome.storage.local : chrome.storage.sync);
 
 export class SettingsService implements ISettingsService {
   private readonly usesChromeStorage: boolean;
@@ -175,6 +178,28 @@ export class SettingsService implements ISettingsService {
         success: false,
         error: error.message || i18n.t('settings.failedToSaveSetting', { key: keys.join(', ') })
       };
+    }
+  }
+
+  /** Remove settings, as if never stored: from each key's own area in the extension. */
+  async removeSettings(keys: readonly string[]): Promise<SettingsOperationResult> {
+    try {
+      if (!this.usesChromeStorage) {
+        for (const key of keys) localStorage.removeItem(key);
+        return { success: true };
+      }
+      const byArea = new Map<unknown, string[]>();
+      for (const key of keys) byArea.set(chromeArea(key), [...(byArea.get(chromeArea(key)) ?? []), key]);
+      for (const [area, names] of byArea) {
+        const failure = await new Promise<string | undefined>((resolve) => {
+          // @ts-ignore - Chrome API is defined in global scope for extensions
+          (area as typeof chrome.storage.sync).remove(names, () => resolve(chrome.runtime.lastError ? chrome.runtime.lastError.message || 'unknown error' : undefined));
+        });
+        if (failure !== undefined) return { success: false, error: failure };
+      }
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: describeCause(error) };
     }
   }
 

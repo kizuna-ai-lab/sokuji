@@ -137,6 +137,7 @@ const text = (v: unknown): string => (v === undefined || v === null ? '' : Strin
 
 export const palabraCredentials: Provider<PalabraSettings, PalabraCredentials, never>['credentials'] = {
   keys: ['apiKey', 'clientId', 'clientSecret'],
+  boundSettings: ['authMode'],
   fields: (s) => (s.authMode === 'app' ? [CLIENT_ID, CLIENT_SECRET] : [API_KEY]),
   // `values` holds exactly the fields `fields(s)` shows, so its keys name the mode.
   read: (values): PalabraCredentials | CredentialsMissing => {

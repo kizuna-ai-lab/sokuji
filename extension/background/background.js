@@ -11,6 +11,13 @@ import './platforms.generated.js';
 // The generic upgrade header rules, as pure functions: copied beside this file at build (vite.config.ts).
 import { buildRule, createRequestIds, isExtensionPage, ruleIdsFor, ruleProblem, sweepIds } from './wsHeaderRule.js';
 
+// Web pages' scripts may read neither storage area: the user's API keys are in them. Before anything else, at each start
+// of this worker; the panel does it too before it stores a key (src/services/vault/extensionBackend.ts).
+for (const area of [chrome.storage.local, chrome.storage.sync]) {
+  area.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })
+    ?.catch((error) => console.warn('[Sokuji] [Background] Could not close the storage to web pages:', error));
+}
+
 // Uninstall feedback URL - hosted on backend
 const UNINSTALL_FEEDBACK_BASE_URL = 'https://sokuji.kizuna.ai/uninstall-feedback';
 

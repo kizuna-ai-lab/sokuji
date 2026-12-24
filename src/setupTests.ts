@@ -4,6 +4,8 @@ import useLogStore from './stores/logStore'
 import { resetReportThrottle } from './lib/diagnostics/report'
 import { setRegionMeasure } from './lib/region/measure'
 import { useRegionLatencyStore } from './stores/regionLatencyStore'
+import { setVaultBackend } from './services/vault/backend'
+import { memoryBackend } from './services/vault/memoryBackend'
 
 // logStore and the report throttle are module-level singletons shared by every
 // test in a file. Without this, entries written by one test are still present
@@ -20,4 +22,9 @@ afterEach(() => {
 beforeEach(() => {
   setRegionMeasure(() => new Promise(() => {}))
   useRegionLatencyStore.setState({ families: {} })
+})
+
+// Each test starts with no saved key, in a vault of its own.
+beforeEach(() => {
+  setVaultBackend(memoryBackend())
 })

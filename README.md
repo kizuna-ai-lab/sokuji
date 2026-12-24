@@ -189,7 +189,7 @@ Run everything on your device — no API keys, no internet once models are downl
 **Your audio stays on your device — if you choose Local Inference, your audio and text never leave.**
 
 - Cloud mode connects **directly** to provider APIs — no intermediary servers
-- API keys stored **locally only**, never transmitted to us
+- API keys are never sent to us: the desktop app stores them on your computer, the extension in your browser (and in your Google account when Chrome sync is on)
 - Local Inference processes audio and text **on-device**; anonymous usage analytics are still sent to PostHog
 - Anonymous usage analytics via PostHog
 

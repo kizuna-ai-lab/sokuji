@@ -17,9 +17,13 @@ import type { AuthContext, LanguagePair, ModelOption } from '../lib/run/types';
 import { capabilitiesAlone } from '../lib/plan/wholeUnit';
 import { languageContext, type Speaking, type SpeechInputs } from '../lib/session/shape';
 import { namingProvider } from '../lib/session/codes';
+import { awaitsKeys, migratePlace, removeOldValues } from '../lib/keys/migrate';
+import { keyRef, placeOf, type KeyEntry } from '../lib/keys/types';
 import { persistSetting } from '../services/persistSetting';
 import type { GetSettingOptions } from '../services/interfaces/ISettingsService';
 import { ServiceFactory } from '../services/ServiceFactory';
+import { vaultBackend } from '../services/vault/backend';
+import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, setRef, useKeyStore, type KeyStoreState } from './keyStore';
 import { localModels } from './localModels';
 import { nativeModels } from './nativeModels';
 
@@ -150,15 +154,15 @@ function storageKey(p: AnyProvider, field: string): string {
   return `settings.${p.settings.key}.${field}`;
 }
 
-/** Where a credential is written: the shared place when the provider keeps it with others (`storedAt`), else under its own prefix. */
+/** What a credential's write is known by, for `flush`: its place and field. The value itself goes to the key vault. */
 function credentialKey(p: AnyProvider, key: string): string {
-  return p.credentials.storedAt ? `settings.${p.credentials.storedAt.key}.${key}` : storageKey(p, key);
+  return `settings.${placeOf(p)}.${key}`;
 }
 
-/** Every place a credential may be read from, first non-empty wins. */
-function credentialReadKeys(p: AnyProvider, key: string): string[] {
-  const at = p.credentials.storedAt;
-  return at ? [credentialKey(p, key), ...at.fallbacks.map((f) => `settings.${f}.${key}`)] : [storageKey(p, key)];
+/** `p`'s credentials: those of the entry its place uses, '' where it has none. */
+function credentialsOf(p: AnyProvider, state?: Pick<KeyStoreState, 'document' | 'refs'>): Record<string, string> {
+  const values = entryOf(placeOf(p), state)?.values ?? {};
+  return Object.fromEntries(p.credentials.keys.map((k) => [k, values[k] ?? '']));
 }
 
 /** A legacy key: a field under the provider's prefix, or — starting with `settings.` — a whole storage key, a global the provider now owns a copy of (Stage 2 Gemini, choice 1). */
@@ -178,11 +182,21 @@ export function loadedProvider(id: string): AnyProvider | undefined {
   return loadedProviders.get(id);
 }
 
+/** `p`'s key, moved into the vault where an older version stored it plainly, is there to be read (`credentialsOf`). */
+async function readKey(p: AnyProvider): Promise<void> {
+  if (p.credentials.keys.length === 0) return;
+  await migratePlace(p);
+  await loadVault();
+  await loadRef(placeOf(p));
+}
+
 /**
- * What storage holds for `p`: its settings as `migrate` makes them, and its credentials. Nothing set, nothing written.
- * Asked `strict`, every read is: one that fails rejects instead of answering its default.
+ * `p`'s settings exactly as `load` makes them: each field with its default, the legacy keys, then `migrate` with the
+ * credentials known so far. Nothing set, nothing written. `load` and `reload` read through it, so the three agree. Asked
+ * `strict`, a read that fails rejects (a session preset is never made or compared from defaults standing in for it).
+ * It does not wait for the key: the system may be asking the user to unlock the keychain.
  */
-async function readProvider(p: AnyProvider, options?: GetSettingOptions): Promise<{ settings: Record<string, unknown>; credentials: Record<string, string> }> {
+export async function readStoredSettings(p: AnyProvider, options?: GetSettingOptions): Promise<Record<string, unknown>> {
   const service = ServiceFactory.getSettingsService();
   const read = <T,>(key: string, defaultValue: T): Promise<T> =>
     (options ? service.getSetting(key, defaultValue, options) : service.getSetting(key, defaultValue));
@@ -192,39 +206,15 @@ async function readProvider(p: AnyProvider, options?: GetSettingOptions): Promis
   // Every value is read with a default of its own type: getSetting returns
   // a stored string untouched only when the default is a string, and
   // JSON-parses it otherwise — a key "123456" would come back a number.
-  const [values, secrets, legacyValues] = await Promise.all([
+  const [values, legacyValues] = await Promise.all([
     Promise.all(fields.map((f) => read<unknown>(storageKey(p, f), defaults[f]))),
-    Promise.all(p.credentials.keys.map(async (k) => {
-      if (!p.credentials.storedAt) return read(storageKey(p, k), '');
-      // The shared key once stored, even cleared, is the answer; the old per-provider keys are read only
-      // while it was never stored (a user who filled only OpenAI Live's key before keeps it).
-      // Read without a string default (to tell "never stored" apart), so a key that parses as JSON comes back
-      // as a number or a boolean: turned back into the text that was stored.
-      const shared = await read<unknown>(credentialKey(p, k), undefined);
-      if (shared !== undefined) return typeof shared === 'string' ? shared : String(shared);
-      for (const key of credentialReadKeys(p, k).slice(1)) {
-        const value = await read(key, '');
-        if (value) return value;
-      }
-      return '';
-    })),
     // No default: `undefined` tells "never stored" from "stored as the default" (F5).
     Promise.all(legacyKeys.map((k) => read<unknown>(legacyStorageKey(p, k), undefined))),
   ]);
   const stored = Object.fromEntries(fields.map((f, i) => [f, values[i]]));
-  const credentials: Record<string, string> = Object.fromEntries(p.credentials.keys.map((k, i) => [k, secrets[i]]));
+  if (!p.settings.migrate) return stored;
   const legacy = Object.fromEntries(legacyKeys.map((k, i) => [k, legacyValues[i]]));
-  const settings = p.settings.migrate ? p.settings.migrate(stored, { legacy, credentials }) as Record<string, unknown> : stored;
-  return { settings, credentials };
-}
-
-/**
- * `p`'s settings exactly as `load` makes them: each field with its default, the legacy keys, then `migrate` with the
- * stored credentials. Nothing set, nothing written. `load` and `reload` read through it, so the three agree. Asked
- * `strict`, a read that fails rejects (a session preset is never made or compared from defaults standing in for it).
- */
-export async function readStoredSettings(p: AnyProvider, options?: GetSettingOptions): Promise<Record<string, unknown>> {
-  return (await readProvider(p, options)).settings;
+  return p.settings.migrate(stored, { legacy, credentials: credentialsOf(p) }) as Record<string, unknown>;
 }
 
 /** The global pair as stored: '' for a side never picked. Asked `strict`, a read that fails rejects. */
@@ -252,17 +242,19 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
   const put = (p: AnyProvider, entry: ProviderEntry) => set((st) => ({ entries: { ...st.entries, [p.id]: entry } }));
   /** Writes in flight, and the last value per key whose write did not land (a later write of the key replaces it). */
   const writing = new Set<Promise<boolean>>();
-  const unsaved = new Map<string, unknown>();
+  /** By key, how to write again what did not land. */
+  const unsaved = new Map<string, () => Promise<boolean>>();
   const latest = new Map<string, number>();
   let writes = 0;
   /** Every write this store makes goes through here, so `flush` can wait for it. */
-  const write = (key: string, value: unknown): void => {
+  const write = (key: string, value: unknown): void => { track(key, () => persistSetting(key, value)); };
+  /** Starts a write known by `key`: `start` never rejects, reports a failure itself, and is run again by `flush` when it did not land. */
+  const track = (key: string, start: () => Promise<boolean>, again = start): void => {
     const mine = ++writes;
     latest.set(key, mine);
     unsaved.delete(key);
-    // persistSetting never rejects; it reports a failure itself.
-    const done = persistSetting(key, value).then((ok) => {
-      if (!ok && latest.get(key) === mine) unsaved.set(key, value);
+    const done = start().then((ok) => {
+      if (!ok && latest.get(key) === mine) unsaved.set(key, again);
       return ok;
     });
     writing.add(done);
@@ -274,7 +266,7 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     unsaved.delete(key);
   };
   /** The loads under way, for `reload` to wait on. */
-  const loading = new Set<Promise<void>>();
+  const loading = new Map<Promise<void>, AnyProvider>();
   /**
    * The reloads under way, each with what was edited since it began (fields by provider id, and whether a pair was
    * picked): an edit is newer than what the reload reads, and stays. The settings controls stay enabled while a
@@ -285,8 +277,9 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
   const readSinceReload = async (p: AnyProvider) => {
     for (;;) {
       const generation = reloads;
-      const [read, pair] = await Promise.all([readProvider(p), readStoredPair()]);
-      if (generation === reloads) return { ...read, pair };
+      await readKey(p);
+      const [settings, pair] = await Promise.all([readStoredSettings(p), readStoredPair()]);
+      if (generation === reloads) return { settings, pair };
     }
   };
   const persistPair = (before: LanguagePair | null | undefined, after: LanguagePair) => {
@@ -351,6 +344,21 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     }
   };
 
+  // Another key is in use, or the one in use changed (through another service of its place, or on another computer).
+  useKeyStore.subscribe((now, before) => {
+    // Not read yet: there is nothing to say about any key.
+    if (now.state === 'loading' || (now.document === before.document && now.refs === before.refs)) return;
+    for (const p of loadedProviders.values()) {
+      const entry = get().entries[p.id];
+      if (!entry) continue;
+      const values = credentialsOf(p, now);
+      const was = credentialsOf(p, before);
+      if (p.credentials.keys.every((k) => values[k] === was[k] || values[k] === entry.credentials[k])) continue;
+      put(p, { ...entry, credentials: { ...entry.credentials, ...values } });
+      forgetReadiness(p);
+    }
+  });
+
   return {
     entries: {},
     intent: undefined,
@@ -407,28 +415,18 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
 
     load(p) {
       const landing = (async () => {
-        const { settings, credentials: stored, pair } = await readSinceReload(p);
+        const { settings, pair } = await readSinceReload(p);
         // A second load racing the first (a remounted panel) must not undo an
         // edit made after the first one landed.
         if (get().entries[p.id]) return;
-        const credentials = { ...stored };
-        // A key kept in one place with loaded providers may have been edited through one of them while this load read
-        // storage: theirs is the newer value (setCredential keeps them in step), so it is the one this entry takes.
-        const shared = p.credentials.storedAt?.key;
-        if (shared) {
-          for (const other of loadedProviders.values()) {
-            const otherEntry = get().entries[other.id];
-            if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
-            for (const k of p.credentials.keys) if (k in otherEntry.credentials) credentials[k] = otherEntry.credentials[k];
-            break;
-          }
-        }
+        // As the key store has them now: a key changed while this load read storage is the newer one.
+        const credentials = credentialsOf(p);
         // The first load to land reads the intent; a pick made meanwhile is newer and stays.
         if (get().intent === undefined) set({ intent: intentOf(pair) });
         loadedProviders.set(p.id, p);
         put(p, { settings, credentials, pair: derive(p, settings) });
       })();
-      loading.add(landing);
+      loading.set(landing, p);
       const done = () => { loading.delete(landing); };
       void landing.then(done, done);
       return landing;
@@ -440,7 +438,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
       const edited = { fields: new Map<string, Set<string>>(), pair: false };
       editedSinceReload.add(edited);
       try {
-        await Promise.allSettled([...loading]);
+        // One held up by a question about the keychain reads its settings after this, and lands when that is answered.
+        await Promise.allSettled([...loading].filter(([, p]) => !awaitsKeys(p)).map(([landing]) => landing));
         const providers = [...loadedProviders.values()].filter((p) => get().entries[p.id]);
         // Strict: a read that fails rejects before anything shown or queued is replaced, and the switch reports it.
         const [settings, pair] = await Promise.all([Promise.all(providers.map((p) => readStoredSettings(p, { strict: true }))), readStoredPair({ strict: true })]);
@@ -462,6 +461,8 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
           supersedeWrites(PAIR_KEYS.source);
           supersedeWrites(PAIR_KEYS.target);
         }
+        // One that landed while this read (a keychain question answered meanwhile) derived its pair from the old intent.
+        rederive();
       } finally {
         editedSinceReload.delete(edited);
       }
@@ -488,19 +489,36 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
     setCredential(p, key, value) {
       const entry = loaded(p);
       if (!p.credentials.keys.includes(key)) throw new Error(`Provider "${p.id}" has no credential "${key}"`);
-      put(p, { ...entry, credentials: { ...entry.credentials, [key]: value } });
-      write(credentialKey(p, key), value);
+      const credentials = { ...entry.credentials, [key]: value };
+      put(p, { ...entry, credentials });
       forgetReadiness(p);
-      // Providers that keep this key in the same place read the new value too.
-      const shared = p.credentials.storedAt?.key;
-      if (shared) {
-        for (const other of loadedProviders.values()) {
-          const otherEntry = get().entries[other.id];
-          if (other.id === p.id || other.credentials.storedAt?.key !== shared || !otherEntry) continue;
-          put(other, { ...otherEntry, credentials: { ...otherEntry.credentials, [key]: value } });
-          forgetReadiness(other);
-        }
+      const place = placeOf(p);
+      // Newer than the key a move in this launch would put in use, also when it edits the one in use.
+      noteKeyChange(place);
+      const id = entryOf(place)?.id ?? crypto.randomUUID();
+      const isNew = entryOf(place) === null;
+      const label = credentialKey(p, key);
+      if (Object.values(credentials).every((v) => v.trim() === '')) {
+        // Nothing is left of the key: it is removed, and none is in use.
+        track(label, () => changeVault((d) => ({ ...d, keys: d.keys.filter((k) => k.id !== id) })), landVault);
+        // The extension's plain copies, kept for another computer, go with it.
+        track(`${label} (plain)`, () => removeOldValues(p));
+      } else {
+        const settings = entry.settings as Record<string, unknown>;
+        const made: KeyEntry = {
+          id, place, values: credentials,
+          with: Object.fromEntries((p.credentials.boundSettings ?? []).map((field) => [field, settings[field]])),
+        };
+        track(label, () => changeVault((d) => (d.keys.some((k) => k.id === id)
+          ? { ...d, keys: d.keys.map((k) => (k.id === id ? { ...k, values: { ...k.values, [key]: value } } : k)) }
+          : { ...d, keys: [...d.keys, made] }), {
+          // The migration may have stopped short of these; left there, the next launch would put the old key back in use.
+          after: async () => !vaultBackend().removesOld || entryOf(place)?.id !== id || (await setRef(place, id) && removeOldValues(p)),
+        }), landVault);
+        if (isNew) track(keyRef(place), () => setRef(place, id));
+        return;
       }
+      if (!isNew) track(keyRef(place), () => setRef(place, ''));
     },
 
     setPair(p, pair) {
@@ -527,14 +545,17 @@ export const useProviderStore = create<ProviderStore>()((set, get) => {
 
     async flush(p, fields) {
       const pairKey = (field: string) => (field === SOURCE ? PAIR_KEYS.source : field === TARGET ? PAIR_KEYS.target : undefined);
+      // Which key is in use goes with the key itself.
+      const ref = p && keyRef(placeOf(p));
       const covers = (key: string) => !p
         || (fields
-          ? fields.some((field) => key === storageKey(p, field) || key === credentialKey(p, field) || key === pairKey(field))
+          ? fields.some((field) => key === storageKey(p, field) || key === pairKey(field)
+            || (p.credentials.keys.includes(field) && (key === credentialKey(p, field) || key === ref)))
           : key.startsWith(`settings.${p.settings.key}.`) || key === PAIR_KEYS.source || key === PAIR_KEYS.target
             // Its credentials too, where they are kept elsewhere (the one OpenAI key).
-            || p.credentials.keys.some((k) => key === credentialKey(p, k)));
-      for (const [key, value] of [...unsaved]) {
-        if (covers(key)) write(key, value);
+            || key === ref || p.credentials.keys.some((k) => key === credentialKey(p, k)));
+      for (const [key, again] of [...unsaved]) {
+        if (covers(key)) track(key, again);
       }
       await Promise.all([...writing]);
       return ![...unsaved.keys()].some(covers);

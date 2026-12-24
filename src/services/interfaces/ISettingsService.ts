@@ -49,6 +49,9 @@ export interface ISettingsService {
    */
   setSettings(entries: Readonly<Record<string, unknown>>): Promise<SettingsOperationResult>;
   
+  /** Remove settings, as if never stored. Resolves a result; does not reject. */
+  removeSettings(keys: readonly string[]): Promise<SettingsOperationResult>;
+
   /**
    * Get the path to the settings file (if applicable to the platform)
    */

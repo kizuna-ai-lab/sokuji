@@ -127,6 +127,9 @@ export async function launch(options: {
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+      // The keys are kept as on a computer without a keyring: a run neither waits for this machine's keyring to be
+      // unlocked nor writes to it. SOKUJI_E2E_KEYRING=1 uses the machine's own.
+      ...(process.platform === 'linux' && process.env.SOKUJI_E2E_KEYRING !== '1' ? ['--password-store=basic'] : []),
       // The virtual screen's size is set: left to itself it is too small to hold the main window.
       ...(offScreen ? ['--ozone-platform=headless', '--ozone-override-screen-size=1920,1080'] : []),
     ],
@@ -223,7 +226,9 @@ export async function launch(options: {
  */
 export function forgetSecrets(userData: string): void {
   if (!isTestUserData(userData)) return;
-  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network']) {
+  // The vault, its temporary file (a later launch would put it in place) and every file set aside.
+  const vault = fs.existsSync(userData) ? fs.readdirSync(userData).filter((name) => name.startsWith('secrets.')) : [];
+  for (const name of ['Local Storage', 'Session Storage', 'IndexedDB', 'Cookies', 'Cookies-journal', 'Network', ...vault]) {
     fs.rmSync(path.join(userData, name), { recursive: true, force: true });
   }
 }

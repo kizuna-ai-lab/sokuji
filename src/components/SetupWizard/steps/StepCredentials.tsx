@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink } from 'lucide-react';
+import { isExtension } from '../../../utils/environment';
 import { openExternalUrl } from '../../../utils/openExternalUrl';
 import { useAuth, useUser } from '../../../lib/auth/hooks';
 import { useSetAuthOverlay } from '../../../stores/settingsStore';
@@ -145,7 +146,9 @@ const OwnKeyCredentials: React.FC<Props & { skipButton(keepExisting: boolean): R
   return (
     <section className="setup-step">
       <h2>{t('setup.steps.credentials.ownKeyTitle', 'Your API key')}</h2>
-      <p>{t('setup.credentials.ownKeyDesc', 'This key is stored on this device only, and the app calls the provider straight from here — it never reaches Kizuna AI. You pay the provider for what you use.')}</p>
+      <p>{isExtension()
+        ? t('setup.credentials.ownKeyDescExtension', 'This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use.')
+        : t('setup.credentials.ownKeyDesc', 'This key is stored on this device only, and the app calls the provider straight from here — it never reaches Kizuna AI. You pay the provider for what you use.')}</p>
       <CredentialPrefill draft={draft} dispatch={dispatch} slice={saved} fieldKeys={fields.map((f) => f.key)} />
       {choice && chosen !== undefined && (
         <div className="credential-choice-group">

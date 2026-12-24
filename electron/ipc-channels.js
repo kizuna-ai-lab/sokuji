@@ -171,6 +171,9 @@ export const INVOKE_CHANNELS = [
   // A compatible text-model service, asked from the main process (electron/text-model-request.js)
   'text-model:request',
   'text-model:cancel',
+  // The user's API keys, encrypted by the system (electron/secret-vault.js)
+  'secrets-read',
+  'secrets-write',
   // Externally-registered (electron-audio-loopback)
   ...EXTERNAL_INVOKE_CHANNELS,
 ];

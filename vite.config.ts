@@ -166,6 +166,7 @@ export default defineConfig(({ command, mode }) => {
           entry: {
             'better-auth-adapter': 'electron/better-auth-adapter.js',
             'browser-user-agent': 'electron/browser-user-agent.js',
+            'secret-vault': 'electron/secret-vault.js',
             'session-network-diagnostics': 'electron/session-network-diagnostics.js',
             'caption-share': 'electron/caption-share.js',
             'caption-share-core': 'electron/caption-share-core.js',

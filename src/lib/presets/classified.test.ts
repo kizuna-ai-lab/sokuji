@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PROVIDERS } from '../../providers/registry';
+import { keyRef, placeOf } from '../keys/types';
 import { isPresetKey, OTHER_PAGE_FIELDS, PRESET_EXCLUDED_KEYS, PRESET_EXCLUDED_PREFIXES } from './keys';
 
 // 1. Every provider field is classified. A field added to a provider fails here until it is put in the provider's
@@ -98,6 +99,10 @@ describe('storage keys named in src', () => {
   it('excludes nothing it also includes', () => {
     for (const k of PRESET_EXCLUDED_KEYS) expect(isPresetKey(k), k).toBe(false);
     for (const k of storageKeyLiterals().filter(isPresetKey)) expect(excluded(k), k).toBe(false);
+  });
+
+  it('leaves out, for now, which key a service uses', () => {
+    for (const p of PROVIDERS) expect(isPresetKey(keyRef(placeOf(p))), p.id).toBe(false);
   });
 
   it('keeps credentials out of a preset', () => {

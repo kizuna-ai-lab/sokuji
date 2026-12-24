@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi, type MockInstance } from 'vitest';
 
 // Same reason as ProviderPanel.test.tsx: a `stored` map and a `setSetting`
 // spy stand in for the settings service every store loads through.
@@ -39,6 +39,9 @@ import { registerPresentProviders } from '../lib/plan/present';
 import type { AnyProvider } from '../lib/provider/types';
 import { presentProviders } from '../providers/registry';
 import useLogStore from '../stores/logStore';
+import { setVaultBackend } from '../services/vault/backend';
+import { memoryBackend } from '../services/vault/memoryBackend';
+import { useKeyStore } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { runsOn } from '../stores/lineUpStore.testing';
 import { useRoutingStore } from '../stores/routingStore';
@@ -97,6 +100,46 @@ describe('loadSessionStores', () => {
     expect(useProviderStore.getState().entries.kizunaai_soniox).toBeDefined();
     expect(running()).toBe('kizunaai_soniox');
     expect(writesBesidesLineUp()).toEqual([]);
+  });
+
+  it('moves every saved key into the vault, those of services that do not run included', async () => {
+    useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    await loadSessionStores();
+    await vi.waitFor(() => expect(useKeyStore.getState().document.keys).toHaveLength(1));
+    expect(useKeyStore.getState().document.keys).toEqual([expect.objectContaining({ place: 'gemini', values: { apiKey: 'gm-old' } })]);
+  });
+
+  it("is not held up by a system that has not answered for the keys: neither the launch, nor an own-key line-up's word list", async () => {
+    useSegmentationStore.setState({ refresh: vi.fn(async () => {}) });
+    const { load } = useWordList.getState();
+    const words = vi.fn(load);
+    useWordList.setState({ load: words });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    let second: Promise<unknown> | undefined;
+    // Answered and awaited however the test ends: no load of this launch is left for the next test.
+    onTestFinished(async () => { answer(); await second; });
+    const vault = memoryBackend();
+    const waiting = { ...vault, read: () => answered.then(() => vault.read()) };
+    setVaultBackend(waiting);
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    await loadSessionStores();
+    expect(words).toHaveBeenCalledTimes(1);
+
+    setVaultBackend({ ...waiting });
+    useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null, locked: false });
+    // Worked out from the provider: the launch before stored its own.
+    stored.delete('settings.lineup');
+    stored.set('settings.common.provider', 'openai');
+    second = loadSessionStores();
+    await vi.waitFor(() => expect(words).toHaveBeenCalledTimes(2));
+    expect(useProviderStore.getState().entries.openai).toBeUndefined();
+    // Answered at last: no load of this launch is left for the next test.
+    answer();
+    await second;
+    expect(useProviderStore.getState().entries.openai).toBeDefined();
+    useWordList.setState({ load });
   });
 
   it('loads the stored push key, and Space in place of one a hold cannot take', async () => {
@@ -456,6 +499,36 @@ describe('reloadSessionStores', () => {
     devices = vi.spyOn(useAudioStore.getState(), 'refreshDevices').mockResolvedValue(noDevices);
     stored.set('settings.lineup', { version: 2, stages: sonioxLineUp });
     useLineUpStore.setState({ lineUp: sonioxLineUp, stored: true });
+  });
+
+  it('is not held up by a system that has not answered for the keys, and what lands afterwards is as the preset has it', async () => {
+    // The watch an earlier launch left behind loads what `beforeEach` names: done with before this launch.
+    await loadLineUpProviders(presentProviders());
+    useProviderStore.setState({ entries: {} });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    onTestFinished(() => answer());
+    const vault = memoryBackend();
+    setVaultBackend({ ...vault, read: () => answered.then(() => vault.read()) });
+    const started: string[] = [];
+    const { load } = useProviderStore.getState();
+    useProviderStore.setState({ load: (p) => { started.push(p.id); return load(p); } });
+    stored.set('settings.soniox.region', 'us');
+    const launch = loadSessionStores();
+    await vi.waitFor(() => expect(started).toEqual(['soniox']));
+
+    // Another preset: its values are in storage, and it names a service nobody opened.
+    stored.set('settings.soniox.region', 'eu');
+    stored.set('settings.gemini.apiKey', 'gm-old');
+    stored.set('settings.lineup', { version: 2, stages: { ...sonioxLineUp, translation: 'gemini' } });
+    expect(await reloadSessionStores()).toBe(true);
+    expect(useProviderStore.getState().entries).toEqual({});
+
+    answer();
+    await launch;
+    await vi.waitFor(() => expect(Object.keys(useProviderStore.getState().entries).sort()).toEqual(['gemini', 'soniox']));
+    expect(useProviderStore.getState().entries.gemini.credentials).toEqual({ apiKey: 'gm-old' });
+    expect(useProviderStore.getState().entries.soniox.settings).toMatchObject({ region: 'eu' });
   });
 
   it('waits for a provider load under way before reading again', async () => {
