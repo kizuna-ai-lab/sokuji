@@ -20,11 +20,13 @@ type Outcome =
   | { kind: 'refused' }
   | { kind: 'unreachable'; region: SonioxRegion };
 
-export function SonioxKeyForm({ provider, disabled, blank = false, detect, onSave, onRemove, onCheck }: {
+export function SonioxKeyForm({ provider, disabled, blank = false, prefers, detect, onSave, onRemove, onCheck }: {
   provider: AnyProvider;
   disabled: boolean;
   /** Stands for another key: starts empty, and is empty again once one is stored. Otherwise it shows the key in use. */
   blank?: boolean;
+  /** The region of the key it stands in for: kept when no region can be asked, and first when several accept the key. */
+  prefers?: SonioxRegion;
   /** Which regions accept a key; the regions themselves are asked unless a test says otherwise. */
   detect?: (key: string) => Promise<KeyRegions>;
   /** Stores the key with its region. */
@@ -76,11 +78,12 @@ export function SonioxKeyForm({ provider, disabled, blank = false, detect, onSav
       if (usePresetStore.getState().current !== preset) return;
       // Kept where it is accepted, the selected region first; asked nowhere, kept for the selected region, and no other
       // region's key goes for a key nothing vouched for.
-      const region = accepted.includes(selected) ? selected : accepted[0];
+      const first = prefers ?? selected;
+      const region = accepted.includes(first) ? first : accepted[0];
       if (!region) {
         if (unreachable.length === 0) { setOutcome({ kind: 'refused' }); return; }
-        if (!await store({ values: { [SONIOX_KEY_FIELD[selected]]: key }, with: { region: selected } })) return;
-        setOutcome({ kind: 'unreachable', region: selected });
+        if (!await store({ values: { [SONIOX_KEY_FIELD[first]]: key }, with: { region: first } })) return;
+        setOutcome({ kind: 'unreachable', region: first });
       } else {
         // The key works in its own region only: the region follows it (a Soniox voice may be asked about first), and no
         // other region's key is kept with it. Declined, nothing is stored.

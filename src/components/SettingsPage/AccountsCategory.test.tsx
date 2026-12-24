@@ -219,6 +219,15 @@ describe('accounts and keys', () => {
     expect(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Find models' })).toBeEnabled();
   });
 
+  it('a compatible service asks Find models with the address typed, which is not stored for that', () => {
+    useProviderStore.setState((st) => ({ entries: { ...st.entries, openai_compatible: { settings: {}, credentials: { baseUrl: '', apiKey: '' }, pair: { source: 'ja', target: 'en' } } } as never }));
+    render(<AccountsCategory locked={false} />);
+    fireEvent.click(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Configure' }));
+    fireEvent.change(within(row('OpenAI-Compatible Service')).getByRole('textbox', { name: 'Address' }), { target: { value: 'http://localhost:1234/v1' } });
+    expect(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Find models' })).toBeEnabled();
+    expect(useProviderStore.getState().entries.openai_compatible?.credentials.baseUrl).toBe('');
+  });
+
   it('a compatible service never configured (nothing stored yet) needs an address, and is configured, not keyed', () => {
     // Its entry is not loaded: the row reads the fields its provider asks for, as it does once one is.
     const load = useProviderStore.getState().load;

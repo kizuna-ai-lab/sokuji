@@ -13,7 +13,7 @@ import { caps, carriedTogether } from '../../lib/lineup/catalog';
 import { RUN_STAGES, type RunStage } from '../../lib/lineup/types';
 import { planFromStores } from '../../lib/plan/fromStores';
 import { transcriptionProvider } from '../../lib/plan/read';
-import type { AnyProvider } from '../../lib/provider/types';
+import type { AnyProvider, CredentialValues } from '../../lib/provider/types';
 import { presentProviders } from '../../providers/registry';
 import { providerNameKey } from '../../providers/nameKey';
 import { useNativeRunsHere } from '../../lib/lineup/useStagesToNative';
@@ -76,6 +76,8 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   const readiness = useProviderStore((s) => s.readiness);
   const keys = useKeyStore();
   const [open, setOpen] = useState<string | null>(null);
+  /** By provider, what is typed over the key in use and not saved: Find models asks with it. */
+  const [drafts, setDrafts] = useState<Readonly<Record<string, CredentialValues>>>({});
   // The row a link or the tour opened, not the user: while its saved key cannot be read it stays closed.
   const [shownByLink, setShownByLink] = useState<string | null>(null);
   const navigateToSettings = useNavigateToSettings();
@@ -228,14 +230,19 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   /** The fields of a key: the one in use, another, or what comes in place of one. Of a key that is to go only the mask is shown. */
   const keyForm = (p: AnyProvider, { kind, entry: replaced, disabled, onSave, onRemove, onCheck }: KeyForm) => {
     // Soniox's key is kept by region, found by asking every region (B-11).
-    if (p.id === 'soniox') return <SonioxKeyForm provider={p} blank={kind !== 'inUse'} disabled={disabled} onSave={onSave} onRemove={onRemove} onCheck={onCheck} />;
+    if (p.id === 'soniox') {
+      // What comes in place of a key keeps its region where no region can be asked.
+      const prefers = replaced && typeof replaced.with.region === 'string' ? asSonioxRegion(replaced.with.region) : undefined;
+      return <SonioxKeyForm provider={p} blank={kind !== 'inUse'} prefers={prefers} disabled={disabled} onSave={onSave} onRemove={onRemove} onCheck={onCheck} />;
+    }
     const entry = entries[p.id]!;
     const settings = replaced ? { ...(entry.settings as Record<string, unknown>), ...replaced.with } : entry.settings;
     // What is not secret (an address, an app id) is likely to stay as it is.
     const plain = replaced ? Object.fromEntries(p.credentials.fields(settings as never).filter((f) => !f.secret).map((f) => [f.key, replaced.values[f.key] ?? ''])) : {};
     return (
       <CredentialForm provider={p} settings={settings} saved={kind === 'inUse' ? entry.credentials : plain} fresh={kind !== 'inUse'} replaces={replaced?.values}
-        readiness={(kind === 'inUse' && !keyUnreadable(p) && readiness[p.id]) || { state: 'unknown' }} onSave={onSave} onCheck={() => void onCheck()} disabled={disabled} />
+        readiness={(kind === 'inUse' && !keyUnreadable(p) && readiness[p.id]) || { state: 'unknown' }} onSave={onSave} onCheck={() => void onCheck()} disabled={disabled}
+        onDraft={kind === 'inUse' ? (draft) => setDrafts(({ [p.id]: _, ...others }) => (draft ? { ...others, [p.id]: draft } : others)) : undefined} />
     );
   };
   const maskOf = (p: AnyProvider | undefined) => {
@@ -307,7 +314,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
             )}
             {/* A compatible service's models, asked with the address and key as they stand (spec 2026-11-22 §7). */}
             {isOpen && a.kind === 'key' && p && entry && p.id === 'openai_compatible' && (
-              <FindModels service="compatible" credentials={entry.credentials} disabled={locked} />
+              <FindModels service="compatible" credentials={{ ...entry.credentials, ...drafts[p.id] }} disabled={locked} />
             )}
           </div>
         );

@@ -266,6 +266,22 @@ it('presetsUsing takes the current preset by the key in use, the others by the o
   expect(names('two')).toEqual(['a', 'c']);
 });
 
+describe('a preset list that cannot be written', () => {
+  it('leaves the key in use stored as it was, says the change is not stored, and a try does it all', async () => {
+    stored.set(REF, 'one');
+    await launch([key('one', 'k1'), key('two', 'k2')], { a: { [REF]: 'one' }, c: {} }, 'a');
+    const write = setSetting.getMockImplementation()!;
+    setSetting.mockImplementation(async (k: string, v: unknown) => (k === PRESETS_KEY ? { success: false, error: 'full' } : write(k, v)));
+    expect(await chooseKey(GEMINI, 'two')).toBe('failed');
+    // C names no key: it used key one, and would take two from the reference.
+    expect([stored.get(REF), values('c')]).toEqual(['one', {}]);
+    expect(useKeyStore.getState().unsaved).toBe(true);
+    setSetting.mockImplementation(write);
+    expect(await landVault()).toBe(true);
+    expect([stored.get(REF), values('c')[REF], useKeyStore.getState().unsaved]).toEqual(['two', 'one', false]);
+  });
+});
+
 describe('a change belongs to the preset it was made in', () => {
   const soniox = (id: string, field: string, region: string): KeyEntry => ({ id, place: 'soniox', values: { [field]: id }, with: { region } });
   const S_REF = 'settings.soniox.keyId';

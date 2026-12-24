@@ -193,6 +193,15 @@ describe("Soniox's key and its region", () => {
     expect(creds().apiKey).toBe('sk-us');
   });
 
+  it("in place of another region's key, keeps the new one for that region when Soniox cannot be asked", async () => {
+    const onSave = vi.fn(async () => 'done' as const);
+    render(<SonioxKeyForm provider={soniox} disabled={false} blank prefers="eu" onSave={onSave} onCheck={check}
+      detect={async () => ({ accepted: [], unreachable: ['us', 'eu', 'jp', 'in'] })} />);
+    paste('sk-maybe');
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ values: { apiKeyEu: 'sk-maybe' }, with: { region: 'eu' } }));
+  });
+
   it("keeps the key for the selected region when Soniox cannot be asked, removes no other region's key, and says so", async () => {
     await given('us', { apiKeyJp: 'sk-old-jp' });
     mount(async () => ({ accepted: [], unreachable: ['us', 'eu', 'jp', 'in'] }));

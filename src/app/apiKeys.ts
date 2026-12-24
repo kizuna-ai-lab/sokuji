@@ -13,7 +13,7 @@ import { sameValue } from '../lib/presets/values';
 import type { AnyProvider } from '../lib/provider/types';
 import { requestRegionChange } from '../lib/region/regionChange';
 import { vaultBackend } from '../services/vault/backend';
-import { changeVault, entriesOf, entryOf, hasUnlanded, noteKeyChange, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
+import { changeVault, entriesOf, entryOf, followUp, hasUnlanded, noteKeyChange, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { currentAuth } from './currentAuth';
 import { currentRunPhase } from './runPhase';
@@ -107,6 +107,8 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
       const held = refKey in values || before === undefined ? values : { ...values, [refKey]: before };
       return { ...held, ...(uses && presetValues(p, uses)) };
     }) === 'done';
+    // Not in the presets: nor is anything else, or a preset that names no key would take the new one. A later try does it all.
+    if (!ok) return false;
     const { current } = usePresetStore.getState();
     const shown = useKeyStore.getState().refs[place];
     // Switched to since, or away and back: what it is to use is not what is in effect.
@@ -144,7 +146,7 @@ async function take(p: AnyProvider, step: Step): Promise<KeyResult> {
       // A new key is there before it is named, and one that goes is named no more before it does: never a moment without.
       if (ref && !find(place, ref)) { put(); name(); } else { name(); put(); }
     });
-    storing ??= follow();
+    storing ??= followUp(follow);
     return true;
   };
 

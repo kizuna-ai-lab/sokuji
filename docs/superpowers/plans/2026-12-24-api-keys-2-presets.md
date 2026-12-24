@@ -272,8 +272,7 @@ The tasks above are kept in step with the code. What changed on the way, and why
   before anything names it or its plain copy goes; region and authentication are stored after the vault; the way back to
   a key's region; Replace keeps a secret that is not typed over.
 - Left as they are: a long right-to-left preset name is cut at its beginning in a left-to-right window; typed text goes when
-  the row changes between the one field and the list; replacing a Soniox key that is not in use while Soniox cannot be
-  asked files it under the region in effect; in the extension, a key typed on a computer that has not updated, after another one migrated, is not
+  the row changes between the one field and the list; in the extension, a key typed on a computer that has not updated, after another one migrated, is not
   taken over when it updates; an older Soniox entry whose key is in another region's field has to be replaced to be used
   from the list; when the vault is first read by Try again, older presets get their keys at the next launch and use the
   key in use until then.
@@ -281,6 +280,10 @@ The tasks above are kept in step with the code. What changed on the way, and why
   names another key (`showRefs`), count as the user's choice (`noteKeyChange`, `refVersion`), so a key that Try again
   moves later in the launch is stored but not put in use over it. One saved while the move still reads the old values
   lands before the move's own change, so its being stored first does not keep it in use.
+- From the review of the presets' part: when the presets cannot be written, the key in use is not stored either, so a
+  preset that names no key keeps the one it used; a step after a choice that fails, with no change of the vault too, is
+  said as not stored and done by Try again; Find models asks with the address and key typed, which are not stored for
+  that; a Soniox key put in place of another keeps that one's region when Soniox cannot be asked.
 - From part 1's check on macOS: while the saved keys cannot be read, a row whose key is chosen says it can't be read now
   and its button is View; a link to the key leaves it closed, and opened by the user it shows the one empty field, as a
   row with no keys does, without asking for a key, until the keys are read.

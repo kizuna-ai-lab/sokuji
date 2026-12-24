@@ -1,5 +1,5 @@
 import { CheckCircle } from 'lucide-react';
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KeyInput, KeyResult } from '../../app/apiKeys';
 import type { AnyProvider, CredentialValues } from '../../lib/provider/types';
@@ -24,6 +24,8 @@ interface CredentialFormProps {
   onSave(input: KeyInput): Promise<KeyResult>;
   /** Checks the key in use, after it was stored or when nothing was changed. Absent: no button — a local provider checks itself. */
   onCheck?(): void;
+  /** What is shown while it is not what is saved; null once it is, or when the form goes. Not stored. */
+  onDraft?(values: CredentialValues | null): void;
   disabled?: boolean;
 }
 
@@ -32,7 +34,7 @@ interface CredentialFormProps {
  * stores and checks the key. The markup is ProviderSection's multi-field credential groups; a credential choice (F4) is
  * its Palabra group's segmented control above them (`CredentialChoiceControl`), stored with the key it goes with.
  */
-export function CredentialForm({ provider, settings, saved, readiness, fresh = false, replaces, onSave, onCheck, disabled }: CredentialFormProps) {
+export function CredentialForm({ provider, settings, saved, readiness, fresh = false, replaces, onSave, onCheck, onDraft, disabled }: CredentialFormProps) {
   const { t } = useTranslation();
   const cautionId = useId();
   /** What was typed and picked over the saved key, not stored yet. */
@@ -51,6 +53,11 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
   const same = replaces && chosen === inEffect && fields.every((f) => valueOf(f.key) === (replaces[f.key] ?? ''));
   const changed = fresh || chosen !== inEffect || fields.some((f) => valueOf(f.key) !== (saved[f.key] ?? ''));
   const caution = provider.credentials.caution?.({ ...saved, ...values }) ?? null;
+  const drafts = useRef(onDraft);
+  drafts.current = onDraft;
+  const draft = changed ? JSON.stringify(values) : null;
+  useEffect(() => { drafts.current?.(draft === null ? null : JSON.parse(draft) as CredentialValues); }, [draft]);
+  useEffect(() => () => drafts.current?.(null), []);
 
   const checking = readiness.state === 'checking';
   const blocked = disabled || checking || saving || same || fields.some((f) => !f.optional && !values[f.key].trim());

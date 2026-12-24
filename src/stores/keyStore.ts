@@ -293,6 +293,12 @@ export function changeVault(change: Change, options: ChangeOptions = {}): Promis
   return serially(land);
 }
 
+/** Does what follows no change of the vault as what follows one: told until it is done, and tried again. */
+export function followUp(step: () => Promise<boolean>): Promise<boolean> {
+  ownBackend();
+  return serially(() => { following.push({ step, safe: false }); return follow(); });
+}
+
 /** Whether a change has not landed: then what is shown is not all stored. */
 export const hasUnlanded = (): boolean => { ownBackend(); return pending.length > 0; };
 
