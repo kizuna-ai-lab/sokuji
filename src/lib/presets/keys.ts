@@ -1,12 +1,14 @@
 /**
  * What a session preset holds: the settings of the two pages "Session and audio" (the line-up page) and "Word list
- * and background", minus credentials. Each key carries the value the app uses when nothing is stored, read the way
+ * and background", and which saved key each service uses (its name in the vault, never the key), with the settings that
+ * go with that key. Each key carries the value the app uses when nothing is stored, read the way
  * its store reads it, so a preset can say "this key was never set" without a null that means something else.
  *
  * `classified.test.ts` scans the code for storage keys and fails on one that is neither held here nor excluded
  * below, so a control added to either page cannot silently stay out of presets.
  */
 import { OUTLET_NAMES } from '../audio/outlets';
+import { keyRef, placeOf } from '../keys/types';
 import type { AnyProvider } from '../provider/types';
 import { DEFAULT_PUSH_KEY } from '../turn/pushKey';
 import { LEGACY_TURN_DETECTION_FIELDS, TURN_DETECTION_DEFAULTS, TURN_DETECTION_PREFIX } from '../turn/turnDetectionSettings';
@@ -21,7 +23,10 @@ import { PUSH_KEY, TURN_MODE_KEY } from '../../stores/turnModeStore';
 
 export interface PresetKey {
   key: string;
-  /** The value the app uses when nothing is stored. A string key has a string fallback, so Electron's `getSetting` returns it raw. */
+  /**
+   * The value the app uses when nothing is stored. A string key has a string fallback, so Electron's `getSetting` returns it raw.
+   * Undefined: a preset made while nothing is stored does not hold the key.
+   */
   fallback: unknown;
   /** Set on provider keys: the value is read through the provider's own `migrate`. */
   owner?: { provider: AnyProvider; field: string };
@@ -30,10 +35,6 @@ export interface PresetKey {
 /** Provider fields drawn on other pages (Engines, Accounts), by provider id: not in a preset. */
 export const OTHER_PAGE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   local_native: ['asrDevice', 'translationDevice', 'ttsDevice', 'ttsVoice', 'liveText', 'removeFillers'],
-  volcengine_ast2: ['authMode'],
-  palabraai: ['authMode'],
-  // Its region follows the key, which is stored on Accounts.
-  soniox: ['region'],
 };
 
 const c = defaultCommonSettings;
@@ -90,6 +91,8 @@ function fixedKeys(): PresetKey[] {
 function providerKeys(providers: readonly AnyProvider[]): PresetKey[] {
   const keys: PresetKey[] = [];
   for (const p of providers) {
+    // Which of its saved keys is in use: chosen on Accounts, for this preset.
+    if (p.credentials.keys.length > 0) keys.push({ key: keyRef(placeOf(p)), fallback: undefined });
     const defaults = p.settings.defaults as Record<string, unknown>;
     for (const field of Object.keys(defaults)) {
       if (OTHER_PAGE_FIELDS[p.id]?.includes(field) || p.credentials.keys.includes(field)) continue;

@@ -10,10 +10,15 @@ import { create } from 'zustand';
 import { appTrack } from '../../app/appTrack';
 import { reloadSessionStores } from '../../app/loadStores';
 import { onSettingWritten, persistSetting, persistSettings, settled } from '../../services/persistSetting';
+import { PROVIDERS } from '../../providers/registry';
 import { ServiceFactory } from '../../services/ServiceFactory';
+import { loadVault, useKeyStore } from '../../stores/keyStore';
+import { readStoredSettings } from '../../stores/providerStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { speedSaved } from '../../stores/settingsStore';
 import { describeCause, reportWarning } from '../diagnostics/report';
+import { migrateAll } from '../keys/migrate';
+import { keyRef, placeOf } from '../keys/types';
 import { isPresetKey, presetKeys } from './keys';
 import { changedValues, cleanName, parseStoredPresets, readValues, sameValue } from './values';
 
@@ -233,6 +238,64 @@ async function writesLanded(): Promise<boolean> {
   return flushRecording();
 }
 
+/**
+ * Changes the values of every preset at once, over what was heard before; one whose values come back equal is left as it
+ * is. 'failed' when what was heard, or the change, could not be written.
+ */
+export async function editPresetValues(
+  change: (values: Readonly<Record<string, unknown>>, presetId: string) => Record<string, unknown>,
+): Promise<PresetResult> {
+  if (!await writesLanded()) return 'failed';
+  return edit((list) => withValues(list, change));
+}
+
+function withValues(list: StoredPresets, change: Parameters<typeof editPresetValues>[0]): Change {
+  let changed = false;
+  const presets = list.presets.map((preset) => {
+    const values = change(preset.values, preset.id);
+    if (sameValue(values, preset.values)) return preset;
+    changed = true;
+    return { ...preset, values };
+  });
+  return { list: changed ? { ...list, presets } : list };
+}
+
+/**
+ * Presets made before they held keys get one: this copy's current preset the key in use, the others the one that was
+ * stored when every preset shared it, each with the settings that go with the key. A place nothing is known of stays out,
+ * and a switch keeps its key. After the vault is read, for which the system may be asking the user.
+ */
+async function giveKeys(): Promise<void> {
+  const own = PROVIDERS.filter((p) => p.credentials.keys.length > 0);
+  await migrateAll(own);
+  await loadVault();
+  const { state, document } = useKeyStore.getState();
+  if (state !== 'ok') return;
+  const lacks = (values: Readonly<Record<string, unknown>>) => own.some((p) => !(keyRef(placeOf(p)) in values));
+  if (!usePresetStore.getState().presets.some((p) => lacks(p.values))) return;
+  await edit(async (list) => {
+    const service = ServiceFactory.getSettingsService();
+    /** What to give for each provider: under its keys, the key's name and the settings that go with it. */
+    const inUse: Record<string, unknown>[] = [];
+    const shared: Record<string, unknown>[] = [];
+    for (const p of own) {
+      const ref = keyRef(placeOf(p));
+      const bound = (from: Readonly<Record<string, unknown>>) =>
+        Object.fromEntries((p.credentials.boundSettings ?? []).map((f) => [`settings.${p.settings.key}.${f}`, from[f]]));
+      const chosen = await service.getSetting<unknown>(ref, undefined, { strict: true });
+      if (chosen !== undefined && chosen !== null) {
+        inUse.push({ [ref]: String(chosen), ...bound(await readStoredSettings(p, { strict: true })) });
+      }
+      const entry = document.keys.find((k) => k.id === document.migrated[placeOf(p)]);
+      if (entry) shared.push({ [ref]: entry.id, ...bound({ ...(p.settings.defaults as Record<string, unknown>), ...entry.with }) });
+    }
+    return withValues(list, (values, id) => {
+      const given = (id === usePresetStore.getState().current ? inUse : shared).filter((g) => !(Object.keys(g)[0] in values));
+      return given.length === 0 ? values : { ...Object.assign({}, ...given), ...values };
+    });
+  });
+}
+
 export const usePresetStore = create<PresetStore>()((set, get) => ({
   loaded: false,
   current: null,
@@ -256,6 +319,7 @@ export const usePresetStore = create<PresetStore>()((set, get) => ({
     if (current !== null) for (const [key, value] of early) tag(current, key, value);
     early.clear();
     if (pending.size > 0) recordSoon();
+    if (list) await giveKeys();
   },
 
   async create(name) {

@@ -2026,7 +2026,20 @@
       },
       "findModels": "Trova modelli",
       "configure": "Configura",
-      "manageModels": "Gestisci modelli"
+      "manageModels": "Gestisci modelli",
+      "keys": {
+        "unused": "Non usata",
+        "replace": "Sostituisci",
+        "remove": "Rimuovi",
+        "another": "Un’altra chiave",
+        "usedBy": "Usata da",
+        "replaceNote": "Questi preset useranno la nuova chiave:",
+        "removeNote": "Questi preset avranno bisogno di una chiave:",
+        "removeSynced": "Viene rimossa anche dagli altri tuoi computer.",
+        "replaceFor": "Sostituisci {{key}}",
+        "removeFor": "Rimuovi {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Composizione",
@@ -2136,7 +2149,7 @@
       "empty": "Ora qui non si vede niente: entrambe le parti sono impostate su «Niente»."
     },
     "intro": {
-      "accounts": "Account e chiavi: ogni servizio si compila una volta sola. Poi ciò che fa si sceglie in «Sessione e audio».",
+      "accounts": "Le chiavi e gli account di ogni servizio. Con i preset, ognuno usa la chiave scelta qui; ciò che fa un servizio si sceglie in «Sessione e audio».",
       "models": "Qui si gestiscono tutti i modelli scaricati su questo computer: quelli delle sessioni, quelli ausiliari e le voci importate.",
       "audio": "Microfono, voce e audio dell’altra parte. Tutto si può cambiare durante una sessione, tranne «Traduzione che sente l’altra parte» e «Rivedi prima di parlare».",
       "display": "Gli stessi valori dei pulsanti sopra la conversazione e della barra dei sottotitoli: ovunque li cambi, valgono subito. Finestra principale e modalità sottotitoli hanno ciascuna i propri."
@@ -2639,14 +2652,14 @@
     "label": "Preset",
     "none": "Impostazioni attuali (fuori da un preset)",
     "saveAs": "+ Salva come preset…",
-    "hint": "Le impostazioni di questa pagina e di “Elenco parole e contesto”, salvate come insieme e cambiate con un clic. Le modifiche vengono registrate nel preset attuale.",
+    "hint": "Le impostazioni di “Sessione e audio” e di “Elenco parole e contesto”, e la chiave usata da ogni servizio, salvate come insieme e cambiate con un clic. Le modifiche vengono registrate nel preset attuale.",
     "new": "Nuovo preset…",
     "rename": "Rinomina “{{name}}”…",
     "delete": "Elimina “{{name}}”…",
     "name": "Nome",
     "save": "Salva",
     "cancel": "Annulla",
-    "newHint": "Copia le impostazioni attuali; le modifiche successive su queste due pagine vengono registrate nel nuovo preset.",
+    "newHint": "Copia le impostazioni attuali; le modifiche successive vengono registrate nel nuovo preset.",
     "deleteConfirm": "Eliminare “{{name}}”? Le impostazioni attuali restano invariate.",
     "deleteAction": "Elimina",
     "full": "Puoi conservare fino a {{count}} preset.",

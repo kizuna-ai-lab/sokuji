@@ -19,10 +19,12 @@ vi.mock('../services/ServiceFactory', () => ({
 
 // Fresh module per test: the store keeps its check bookkeeping at module scope.
 let store: typeof import('./providerStore');
+let keys: typeof import('./keyStore.testing');
 beforeEach(async () => {
   vi.resetModules();
   reportErrorSpy.mockClear();
   store = await import('./providerStore');
+    keys = await import('./keyStore.testing');
 });
 
 const opt = (value: string): LanguageOption => ({ value });
@@ -58,7 +60,7 @@ function deferred<T>() {
 async function loadedWithKey(p: AnyProvider, key = 'k1') {
   const s = store.useProviderStore.getState();
   await s.load(p);
-  s.setCredential(p, 'apiKey', key);
+  void keys.saveTestKey(p, { apiKey: key });
 }
 
 const readiness = () => store.useProviderStore.getState().readiness.probe;
@@ -162,7 +164,7 @@ describe('refreshReadiness', () => {
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     expect(check).toHaveBeenCalledTimes(1);
-    store.useProviderStore.getState().setCredential(p, 'apiKey', 'k2');
+    void keys.saveTestKey(p, { apiKey: 'k2' });
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     expect(check).toHaveBeenCalledTimes(2);
   });
@@ -206,7 +208,7 @@ describe('refreshReadiness', () => {
     const p = probe('own-key', () => answer.promise);
     await loadedWithKey(p);
     const done = store.useProviderStore.getState().refreshReadiness(p, noAuth);
-    store.useProviderStore.getState().setCredential(p, 'apiKey', 'k2');
+    void keys.saveTestKey(p, { apiKey: 'k2' });
     expect(readiness()).toEqual({ state: 'unknown' });
     answer.resolve({ ok: true });
     await done;
@@ -287,7 +289,7 @@ describe('refreshReadiness — a provider that declares what its check reads (St
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     store.useProviderStore.getState().updateSettings(p, { slider: 5 });
     expect(readiness()).toEqual({ state: 'ready', models: [] });
-    store.useProviderStore.getState().setCredential(p, 'apiKey', 'k2');
+    void keys.saveTestKey(p, { apiKey: 'k2' });
     expect(readiness()).toEqual({ state: 'unknown' });
   });
 
@@ -305,6 +307,7 @@ describe('refreshReadiness — a provider that declares what its check reads (St
     // A fresh module: nothing kept from the half above.
     vi.resetModules();
     store = await import('./providerStore');
+    keys = await import('./keyStore.testing');
     const thrown = vi.fn(async (): Promise<CheckResult> => { throw new Error('offline'); });
     const q = narrowed(thrown, []);
     await loadedWithKey(q);
@@ -401,13 +404,14 @@ describe('refreshReadiness — the models a ready answer found (F2; choice 3)', 
     await loadedWithKey(p);
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     expect(models()).toEqual([{ id: 'm1' }]);
-    store.useProviderStore.getState().setCredential(p, 'apiKey', '');
+    void keys.saveTestKey(p, { apiKey: '' });
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     expect(models()).toEqual([]);
 
     // A fresh module: nothing kept from the half above.
     vi.resetModules();
     store = await import('./providerStore');
+    keys = await import('./keyStore.testing');
     let throws = false;
     const q = probe('own-key', async () => {
       if (throws) throw new Error('offline');
@@ -428,10 +432,10 @@ describe('refreshReadiness — the models a ready answer found (F2; choice 3)', 
     const p = probe('own-key', check);
     await loadedWithKey(p, 'k1');
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
-    store.useProviderStore.getState().setCredential(p, 'apiKey', '');
+    void keys.saveTestKey(p, { apiKey: '' });
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     expect(models()).toEqual([]);
-    store.useProviderStore.getState().setCredential(p, 'apiKey', 'k1');
+    void keys.saveTestKey(p, { apiKey: 'k1' });
     await store.useProviderStore.getState().refreshReadiness(p, noAuth);
     // Asked once: the answer came from the kept one, so only its recording can have restored the list.
     expect(check).toHaveBeenCalledTimes(1);

@@ -2,6 +2,7 @@ import { Cpu, ExternalLink, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAnalytics } from '../../lib/analytics';
+import { saveKey } from '../../app/apiKeys';
 import { capabilitiesAlone } from '../../lib/plan/wholeUnit';
 import type { AnyProvider, EngineSlot } from '../../lib/provider/types';
 import type { AuthContext } from '../../lib/run/types';
@@ -13,6 +14,7 @@ import Tooltip from '../Tooltip/Tooltip';
 import { CredentialForm } from './CredentialForm';
 import { ManagedAccountRow } from './ManagedAccountRow';
 import { ProviderOption, useOptionModel } from './ProviderOption';
+import { useKeyCheck } from './useKeyCheck';
 import { ownProps, useProviderEntry, useStageProvider } from './useProviderEntry';
 // The rich option markup below (icon, name-line, description) is styled by
 // the shared rules ProviderSection.tsx also relies on (`.provider-select__*`,
@@ -75,11 +77,10 @@ export function ProviderPicker({ providers, auth, disabled, openSlot }: Provider
   // plain text.
   const [richSelect] = useState(() => supportsBaseSelect());
   const optionModel = useOptionModel();
+  const checkKey = useKeyCheck(auth);
 
   if (!selection) return null;
   const { provider, entry, readiness } = selection;
-  const { setCredential, refreshReadiness, updateSettings } = useProviderStore.getState();
-  const credentialChoice = provider.credentials.choice;
   // The first managed provider offered, as the wizard's managed card recommends it (today's ProviderSection.tsx:553-580).
   const recommendedId = providers.find((p) => p.kind === 'managed')?.id;
   const recommendedLabel = t('simpleSettings.recommended', 'Recommended');
@@ -158,30 +159,14 @@ export function ProviderPicker({ providers, auth, disabled, openSlot }: Provider
       {/* A managed provider has no field: its account row says whether the sign-in covers it. */}
       {entry && (provider.kind === 'managed' ? <ManagedAccountRow auth={auth} /> : (
         <CredentialForm
-          fields={provider.credentials.fields(entry.settings)}
-          values={entry.credentials}
+          key={provider.id}
+          provider={provider}
+          settings={entry.settings}
+          saved={entry.credentials}
           readiness={readiness}
-          onChange={(key, value) => setCredential(provider, key, value)}
-          caution={provider.credentials.caution?.(entry.credentials) ?? null}
-          // F4: which fields show is a setting, written as any settings edit is (the readiness driver re-checks the other fields).
-          choice={credentialChoice && {
-            options: credentialChoice.options,
-            value: String((entry.settings as Record<string, unknown>)[credentialChoice.setting] ?? ''),
-            onChange: (value) => updateSettings(provider, { [credentialChoice.setting]: value }),
-          }}
+          onSave={(input) => saveKey(provider, input)}
           // A local provider checks itself, and a managed one follows the sign-in (F1): only an own-key provider offers Validate.
-          onCheck={provider.kind === 'own-key' ? () => {
-            void refreshReadiness(provider, auth).then((answer) => {
-              // Superseded (an edit meanwhile, or a newer check still running): this press found nothing out.
-              if (answer.state === 'unknown' || answer.state === 'checking') return;
-              // Today's event (ProviderSection.tsx's handleValidateApiKey), for the button a person pressed.
-              trackEvent('api_key_validated', {
-                provider: provider.id,
-                success: answer.state === 'ready',
-                ...(answer.state === 'not-ready' && answer.code ? { error_type: answer.code } : {}),
-              });
-            });
-          } : undefined}
+          onCheck={provider.kind === 'own-key' ? () => void checkKey(provider) : undefined}
           disabled={disabled}
         />
       ))}

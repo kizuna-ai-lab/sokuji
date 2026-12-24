@@ -2026,7 +2026,20 @@
       },
       "findModels": "Hanapin ang mga modelo",
       "configure": "I-configure",
-      "manageModels": "Pamahalaan ang mga model"
+      "manageModels": "Pamahalaan ang mga model",
+      "keys": {
+        "unused": "Hindi ginagamit",
+        "replace": "Palitan",
+        "remove": "Alisin",
+        "another": "Isa pang key",
+        "usedBy": "Ginagamit ng",
+        "replaceNote": "Gagamitin ng mga preset na ito ang bagong key:",
+        "removeNote": "Mangangailangan ng key ang mga preset na ito:",
+        "removeSynced": "Aalisin din ito sa iba mo pang computer.",
+        "replaceFor": "Palitan ang {{key}}",
+        "removeFor": "Alisin ang {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Line-up",
@@ -2136,7 +2149,7 @@
       "empty": "Walang lumalabas dito ngayon: parehong panig ay naka-set sa \"Wala\"."
     },
     "intro": {
-      "accounts": "Mga account at key: isang beses lang pinupunan ang bawat serbisyo. Pagkatapos, pinipili sa “Session at audio” ang gagawin nito.",
+      "accounts": "Ang mga key at account ng bawat serbisyo. Kapag may mga preset, ginagamit ng bawat isa ang key na pinili rito; pinipili sa “Session at audio” ang gagawin ng serbisyo.",
       "models": "Dito pinamamahalaan ang lahat ng model na na-download sa computer na ito: ginagamit ng session, pantulong, at in-import na boses.",
       "audio": "Mikropono, pagsasalita, at audio ng kabilang panig. Mababago ang lahat habang may session maliban sa “Salin na naririnig ng kabilang panig” at “Review before speaking”.",
       "display": "Pareho ng mga button sa itaas ng usapan at sa caption bar: saanman baguhin, agad itong gumagana. May kani-kaniyang setting ang pangunahing window at caption mode."
@@ -2639,14 +2652,14 @@
     "label": "Preset",
     "none": "Kasalukuyang mga setting (wala sa preset)",
     "saveAs": "+ I-save bilang preset…",
-    "hint": "Ang mga setting ng pahinang ito at ng “Listahan ng salita at background”, na sine-save bilang isang set at pinapalitan sa isang click. Itinatala ang mga pagbabago sa kasalukuyang preset.",
+    "hint": "Ang mga setting ng “Session at audio” at “Listahan ng salita at background”, at ang key na ginagamit ng bawat serbisyo, na sine-save bilang isang set at pinapalitan sa isang click. Itinatala ang mga pagbabago sa kasalukuyang preset.",
     "new": "Bagong preset…",
     "rename": "Palitan ang pangalan ng “{{name}}”…",
     "delete": "I-delete ang “{{name}}”…",
     "name": "Pangalan",
     "save": "I-save",
     "cancel": "Kanselahin",
-    "newHint": "Kinokopya ang kasalukuyang mga setting; ang mga susunod na pagbabago sa dalawang pahinang ito ay itinatala sa bagong preset.",
+    "newHint": "Kinokopya ang kasalukuyang mga setting; ang mga susunod na pagbabago ay itinatala sa bagong preset.",
     "deleteConfirm": "I-delete ang “{{name}}”? Mananatili ang kasalukuyang mga setting.",
     "deleteAction": "I-delete",
     "full": "Hanggang {{count}} preset ang maitatago mo.",

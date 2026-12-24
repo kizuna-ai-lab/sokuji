@@ -15,13 +15,13 @@ const INCLUDED: Record<string, readonly string[]> = {
   bing: [],
   edge: ['voices'],
   gemini: ['useTemplateMode', 'systemInstructions', 'participantSystemInstructions', 'model', 'voice', 'participantVoice', 'temperature', 'maxTokens', 'vadStartSensitivity', 'vadEndSensitivity', 'vadSilenceDurationMs', 'vadPrefixPaddingMs'],
-  volcengine_ast2: ['hotWordTableId', 'replacementTableId', 'glossaryTableId', 'voices'],
+  volcengine_ast2: ['hotWordTableId', 'replacementTableId', 'glossaryTableId', 'voices', 'authMode'],
   openai: ['useTemplateMode', 'systemInstructions', 'participantSystemInstructions', 'model', 'voice', 'participantVoice', 'turnDetectionMode', 'threshold', 'prefixPadding', 'silenceDuration', 'semanticEagerness', 'maxTokens', 'transcriptModel', 'noiseReduction', 'reasoningEffort'],
   openai_translate: ['noiseReduction'],
   openai_live: ['useTemplateMode', 'systemInstructions', 'participantSystemInstructions', 'voice', 'participantVoice'],
-  soniox: ['voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
+  soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
   qwen_livetranslate: ['voice', 'participantVoice', 'pauseMs', 'region', 'screenContext', 'speakerLabels'],
-  palabraai: ['voiceId', 'participantVoiceId', 'segmentConfirmationSilenceThreshold', 'sentenceSplitterEnabled', 'translatePartialTranscriptions', 'desiredQueueLevelMs', 'maxQueueLevelMs', 'voiceName', 'participantVoiceName'],
+  palabraai: ['authMode', 'voiceId', 'participantVoiceId', 'segmentConfirmationSilenceThreshold', 'sentenceSplitterEnabled', 'translatePartialTranscriptions', 'desiredQueueLevelMs', 'maxQueueLevelMs', 'voiceName', 'participantVoiceName'],
   openai_text: ['translationModel', 'translationReasoning', 'notesModel', 'notesReasoning'],
   gemini_transcribe: ['model'],
   gemini_text: ['translationModel', 'translationReasoning', 'notesModel', 'notesReasoning'],
@@ -101,8 +101,11 @@ describe('storage keys named in src', () => {
     for (const k of storageKeyLiterals().filter(isPresetKey)) expect(excluded(k), k).toBe(false);
   });
 
-  it('leaves out, for now, which key a service uses', () => {
-    for (const p of PROVIDERS) expect(isPresetKey(keyRef(placeOf(p))), p.id).toBe(false);
+  it('holds which key a service uses, and what goes with that key', () => {
+    for (const p of PROVIDERS.filter((x) => x.credentials.keys.length > 0)) {
+      expect(isPresetKey(keyRef(placeOf(p))), p.id).toBe(true);
+      for (const field of p.credentials.boundSettings ?? []) expect(isPresetKey(`settings.${p.settings.key}.${field}`), `${p.id}.${field}`).toBe(true);
+    }
   });
 
   it('keeps credentials out of a preset', () => {

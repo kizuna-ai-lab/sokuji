@@ -77,11 +77,12 @@ unknown version, or a damaged one, is never written over.
   written over. When the user enters a key anyway, the new file is written first, the unreadable one is
   copied to `secrets.unreadable.bin` (`-2`, `-3`, … when there is one) while it stays in its place, and one rename
   replaces it. One that may not even be copied is moved there instead; if the app stops before the new file takes its
-  place, the next read puts the new one there. A write that fails leaves the key shown and in use for this launch; the
-  page says it is not stored and offers Try again, which stores it and then moves the plain keys that waited; a write the
-  system would not encrypt (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart. A
-  step after a stored change that fails (the reference to the key) is said the same way until Try again does it; the
-  plain keys are moved all the same.
+  place, the next read puts the new one there. A write that fails leaves the key shown and in use until the app closes or
+  another preset is switched to; the page says it is not stored and offers Try again, which stores it, gives it to the
+  preset it was entered for, and then moves the plain keys that waited; a write the system would not encrypt
+  (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart. A step after a stored change
+  that fails (the preset or the reference to the key) is said the same way until Try again does it; the plain keys are
+  moved all the same.
 
 ### Extension
 
@@ -105,17 +106,23 @@ unknown version, or a damaged one, is never written over.
 - `ProviderEntry.credentials` keeps its shape, filled from the entry the reference names; everything that reads it is
   unchanged. `providerStore.reload()` must stop keeping the old credentials: it resolves the reference again. Readiness is
   already forgotten there, and the Soniox voice is already reconciled after a reload.
+- A change belongs to the preset that was current when the user made it, also when another one is current by the time it is
+  stored. While a Soniox key's region is being found, a switch drops the save and the text stays.
+- The region or `authMode` that goes with a key is stored with the reference, after the vault; until then it is only shown.
+- The region can be changed on its own in Session and audio. The key then reads as none, and its line offers the way back
+  to its region.
 - A reference that names no entry reads as no key: "Needs a key". Never another entry.
 
 | Event | Result |
 |---|---|
 | New preset | The current references are part of the snapshot |
 | The first key of a place is added | It goes into every preset whose reference there is empty or absent |
-| Another key is entered | A new entry; the current reference moves to it. The other presets are unchanged |
+| Another key is entered | A new entry; the current reference moves to it. The other presets are unchanged; one that named none yet (absent, not `''`) first gets the key in use so far |
+| A key is entered over the only one, with no preset | It takes the only one's place: a corrected key leaves no wrong one behind |
 | An entry is replaced (Replace, on its row) | Its values change in place: every preset that names it follows. The row says which, before the change. One equal to another entry: the references move to that one and this entry goes |
 | The key entered equals an entry of the place | That entry is used; none is added |
-| Another preset's key is chosen | The reference and `with` are written; the current preset records them |
-| A key is removed | Confirmed, naming the presets that use it; references to it become `''` |
+| Another preset's key is chosen | The reference and `with` are written; the current preset records them, and only then is the choice said as stored |
+| A key is removed | Confirmed, naming the presets that use it; the entry goes, then references to it become `''` |
 | A preset is deleted, or a reference moves | Entries stay until the user removes them, on both platforms: a key is saved on its own (the owner, 2026-12-24). One no preset names is listed as unused |
 | A session is running | The keys are locked, as now |
 
@@ -128,12 +135,17 @@ Mock-ups: the Chinese page linked in the task.
   the local models are not in a preset. The page's description, "each service is filled in once", is reworded.
 - **Accounts row**: state, masked key, then the setup guide link, which stays as it is.
 - **Accounts row, open**: with one key and no preset, the field as today. Otherwise a radio list of the place's keys, each
-  with the presets that use it, Replace and Remove, then a field for another key.
+  with the presets that use it, Replace and Remove, then a field for another key. A Soniox key's line also says its region.
+  The field for one key has a Remove too, which asks first; emptying the field removes nothing.
+- **Replace** fills in what is not secret (an address, an app id). A secret field is empty with the saved one's mask as its
+  placeholder, and what is not typed over stays, so an address can be corrected alone. A service that no longer needs a
+  key is removed and added again.
 - **Preset names** are user text and can hold any separator, so they are never joined into a sentence: one chip each,
   cut with an ellipsis when long; two chips, then "+n" with all the names in its tooltip and accessible name. Replace
   and Remove show every name.
 - A key is stored when the user presses Validate or Enter, no longer on each keystroke: a keystroke must not create
-  entries. A refused key is still kept and shown as refused, as now.
+  entries. Until then the row's state speaks of the key in use. Typed text stays while the row is open; it goes when the one field
+  becomes the list or the list the field (the first preset is made, say). A refused key is still kept and shown as refused, as now.
 - **Session and audio**: the masked key beside the service's name on each own-key stage card.
 - `SonioxKeyForm`, `ProviderPicker` and the setup wizard write through the same vault calls.
 - **Mask**: 16 characters or more, the first 4 and the last 4; from 8, the last 2 only; shorter, dots only. The
@@ -157,13 +169,21 @@ be asking the user about its keychain:
    computer that has not updated keeps its key, and the next version removes them. Removing a key in the app removes its
    `sync` copy at once.
 
-Presets made before this (second pull request): when the preset list loads, one that has no `keyId` for a place gets the
-entry `migrated[place]` names, with that entry's `with`. It needs no key of its own version, so it does not matter which
+Presets made before this (second pull request): once the vault is read, which the preset list does not wait for, one that
+has no `keyId` for a place gets the entry `migrated[place]` names, with that entry's `with`; the current preset gets the
+key in use. It needs no key of its own version, so it does not matter which
 of the two pull requests a development build ran first.
 
 Each step can run again: a launch cut short repeats what is missing. A failed step keeps the old values, reports once,
 and this launch uses the old values. An older version of the app does not see migrated keys: a downgrade needs them
-entered again. Removed `localStorage` values can stay in LevelDB's files until it compacts them.
+entered again.
+
+Left as it is (the owner, 2026-12-24): on the desktop the app no longer reads or keeps the old plain values, but their
+bytes can stay in the files under `Local Storage/leveldb` in the profile folder until LevelDB drops them on its own. They
+were still there after several restarts on Linux and macOS. Removing the entries, or `localStorage.clear()`, does not
+erase them; only having Chromium clear the whole store and writing the settings back does, and that is not worth its
+risk: whoever can read those files could read the keys there before. A user who wants to be sure replaces the key at the
+service.
 
 ## 7. Text to correct
 

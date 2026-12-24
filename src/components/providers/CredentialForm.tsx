@@ -1,45 +1,98 @@
 import { CheckCircle } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CredentialChoice, CredentialField, CredentialValues } from '../../lib/provider/types';
+import type { KeyInput, KeyResult } from '../../app/apiKeys';
+import type { AnyProvider, CredentialValues } from '../../lib/provider/types';
 import type { Readiness } from '../../stores/providerStore';
+import { maskKey } from '../../lib/keys/mask';
 import { noticeText } from '../../lib/view/noticeText';
 import { CredentialChoiceControl } from './CredentialChoiceControl';
 
 interface CredentialFormProps {
-  fields: readonly CredentialField[];
-  values: CredentialValues;
+  provider: AnyProvider;
+  /** The provider's settings in effect: what its credential choice says, until another is picked here. */
+  settings: unknown;
+  /** The key the form stands for; empty for another one. */
+  saved: CredentialValues;
+  /** What the check found about `saved`. */
   readiness: Readiness;
-  onChange(key: string, value: string): void;
-  /** Absent: no check button — a local provider checks itself. */
+  /** Stands for a key that is not saved yet: what it shows is stored even when nothing was typed over it. */
+  fresh?: boolean;
+  /** The key that is to go: a field of it that is not shown says which it is by its mask, and stays unless something is typed there. */
+  replaces?: CredentialValues;
+  /** Stores what is shown: on Enter or the button, never while typing. */
+  onSave(input: KeyInput): Promise<KeyResult>;
+  /** Checks the key in use, after it was stored or when nothing was changed. Absent: no button — a local provider checks itself. */
   onCheck?(): void;
+  /** What is shown while it is not what is saved; null once it is, or when the form goes. Not stored. */
+  onDraft?(values: CredentialValues | null): void;
   disabled?: boolean;
-  /** The provider's credential choice (F4), drawn above the fields: its options, the setting's current value, and how to change it. */
-  choice?: { options: CredentialChoice['options']; value: string; onChange(value: string): void };
-  /** The provider's caution about the values entered (`credentials.caution`), an i18n key; it disables nothing. */
-  caution?: string | null;
 }
 
 /**
- * Any provider's credential inputs, drawn from its `credentials.fields`, with
- * the readiness check beside the last one. The markup is ProviderSection's
- * multi-field credential groups; a credential choice (F4) is its Palabra
- * group's segmented control above them (`CredentialChoiceControl`).
+ * Any provider's credential inputs, drawn from its `credentials.fields`, with one button beside the last one that
+ * stores and checks the key. The markup is ProviderSection's multi-field credential groups; a credential choice (F4) is
+ * its Palabra group's segmented control above them (`CredentialChoiceControl`), stored with the key it goes with.
  */
-export function CredentialForm({ fields, values, readiness, onChange, onCheck, disabled, choice, caution }: CredentialFormProps) {
+export function CredentialForm({ provider, settings, saved, readiness, fresh = false, replaces, onSave, onCheck, onDraft, disabled }: CredentialFormProps) {
   const { t } = useTranslation();
   const cautionId = useId();
+  /** What was typed and picked over the saved key, not stored yet. */
+  const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
+  const [picked, setPicked] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  /** What was saved is not stored yet: the key is in use for now, so nothing differs from it, but pressing again has to store it. */
+  const [failed, setFailed] = useState(false);
+
+  const { choice } = provider.credentials;
+  const inEffect = choice ? String((settings as Record<string, unknown>)[choice.setting] ?? '') : '';
+  const chosen = picked ?? inEffect;
+  const fields = provider.credentials.fields((choice ? { ...(settings as Record<string, unknown>), [choice.setting]: chosen } : settings) as never);
+  const valueOf = (key: string) => typed[key] ?? saved[key] ?? replaces?.[key] ?? '';
+  /** A secret that stays as it is and is not shown. */
+  const hidden = (key: string) => typed[key] === undefined && saved[key] === undefined && (replaces?.[key] ?? '') !== '';
+  const values = Object.fromEntries(fields.map((f) => [f.key, valueOf(f.key)]));
+  const same = replaces && chosen === inEffect && fields.every((f) => valueOf(f.key) === (replaces[f.key] ?? ''));
+  const changed = fresh || chosen !== inEffect || fields.some((f) => valueOf(f.key) !== (saved[f.key] ?? ''));
+  const caution = provider.credentials.caution?.({ ...saved, ...values }) ?? null;
+  const drafts = useRef(onDraft);
+  drafts.current = onDraft;
+  const draft = changed ? JSON.stringify(values) : null;
+  useEffect(() => { drafts.current?.(draft === null ? null : JSON.parse(draft) as CredentialValues); }, [draft]);
+  useEffect(() => () => drafts.current?.(null), []);
+
   const checking = readiness.state === 'checking';
-  const status = readiness.state === 'ready' ? 'valid' : readiness.state === 'not-ready' ? 'invalid' : '';
+  const blocked = disabled || checking || saving || (same && !failed) || fields.some((f) => !f.optional && !values[f.key].trim());
+  // An answer is about the saved key, not about what is typed over it.
+  const status = changed ? '' : readiness.state === 'ready' ? 'valid' : readiness.state === 'not-ready' ? 'invalid' : '';
+
+  const submit = async () => {
+    if (blocked || !onCheck) return;
+    if (changed || failed) {
+      setSaving(true);
+      try {
+        // Not stored: what was typed stays.
+        const result = await onSave({ values, ...(choice ? { with: { [choice.setting]: chosen } } : {}) });
+        // Refused meanwhile (a session, a preset being applied): still not stored.
+        setFailed((before) => result === 'failed' || (before && result !== 'done'));
+        if (result !== 'done') return;
+        setTyped({});
+        setPicked(null);
+      } finally {
+        setSaving(false);
+      }
+    }
+    onCheck();
+  };
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    void submit();
+  };
+
   const check = onCheck && (
-    <button
-      type="button"
-      className="validate-button"
-      onClick={onCheck}
-      disabled={disabled || checking || fields.some((f) => !f.optional && !values[f.key])}
-      title={t('simpleSettings.validate')}
-    >
-      {checking ? <span className="spinner" /> : readiness.state === 'ready' ? <CheckCircle size={16} /> : t('simpleSettings.validate')}
+    <button type="button" className="validate-button" onClick={() => void submit()} disabled={blocked} title={t('simpleSettings.validate')}>
+      {checking || saving ? <span className="spinner" /> : readiness.state === 'ready' && !changed ? <CheckCircle size={16} /> : t('simpleSettings.validate')}
     </button>
   );
 
@@ -52,9 +105,10 @@ export function CredentialForm({ fields, values, readiness, onChange, onCheck, d
           <div className="api-key-input-group" key={f.key}>
             <input
               type={f.secret ? 'password' : 'text'}
-              value={values[f.key] ?? ''}
-              onChange={(e) => onChange(f.key, e.target.value)}
-              placeholder={t(f.placeholderKey ?? f.labelKey, f.key)}
+              value={hidden(f.key) ? '' : values[f.key]}
+              onChange={(e) => { const { value } = e.target; setTyped((now) => ({ ...now, [f.key]: value })); }}
+              onKeyDown={onKeyDown}
+              placeholder={hidden(f.key) ? maskKey(values[f.key]) : t(f.placeholderKey ?? f.labelKey, f.key)}
               aria-label={t(f.labelKey, f.key)}
               aria-describedby={caution ? cautionId : undefined}
               className={`api-key-input ${status}`.trim()}
@@ -68,7 +122,7 @@ export function CredentialForm({ fields, values, readiness, onChange, onCheck, d
       <div className="credential-caution" id={cautionId} role="status">
         {caution && <div className="validation-message caution">{t(caution)}</div>}
       </div>
-      {readiness.state === 'not-ready' && (
+      {!changed && readiness.state === 'not-ready' && (
         <div className="validation-message error">{noticeText(t, { code: readiness.code, params: readiness.params, message: readiness.reason })}</div>
       )}
     </>
@@ -76,7 +130,7 @@ export function CredentialForm({ fields, values, readiness, onChange, onCheck, d
   if (!choice) return form;
   return (
     <div className="credential-choice-group">
-      <CredentialChoiceControl options={choice.options} value={choice.value} onChange={choice.onChange} disabled={disabled} />
+      <CredentialChoiceControl options={choice.options} value={chosen} onChange={setPicked} disabled={disabled} />
       {form}
     </div>
   );

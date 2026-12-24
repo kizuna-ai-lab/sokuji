@@ -2026,7 +2026,20 @@
       },
       "findModels": "Hae malleja",
       "configure": "Määritä",
-      "manageModels": "Hallitse malleja"
+      "manageModels": "Hallitse malleja",
+      "keys": {
+        "unused": "Ei käytössä",
+        "replace": "Vaihda",
+        "remove": "Poista",
+        "another": "Toinen avain",
+        "usedBy": "Käyttäjät",
+        "replaceNote": "Nämä esiasetukset käyttävät jatkossa uutta avainta:",
+        "removeNote": "Nämä esiasetukset tarvitsevat jatkossa avaimen:",
+        "removeSynced": "Se poistetaan myös muilta tietokoneiltasi.",
+        "replaceFor": "Vaihda {{key}}",
+        "removeFor": "Poista {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Kokoonpano",
@@ -2136,7 +2149,7 @@
       "empty": "Täällä ei nyt näy mitään: molemmat puolet on asetettu tilaan ”Ei mitään”."
     },
     "intro": {
-      "accounts": "Tilit ja avaimet: kukin palvelu täytetään kerran. Sen jälkeen sen tehtävät valitaan kohdassa ”Istunto ja ääni”.",
+      "accounts": "Kunkin palvelun avaimet ja tilit. Jos käytät esiasetuksia, kukin käyttää tässä valittua avainta; palvelun tehtävät valitaan kohdassa ”Istunto ja ääni”.",
       "models": "Kaikkia tälle tietokoneelle ladattuja malleja hallitaan täällä: istuntojen malleja, apumalleja ja tuotuja ääniä.",
       "audio": "Mikrofoni, puhe ja toisen osapuolen ääni. Kaikkea paitsi ”Käännös, jonka toinen osapuoli kuulee” ja ”Tarkista ennen puhumista” voi muuttaa istunnon aikana.",
       "display": "Samat arvot kuin keskustelun yläpuolen ja tekstityspalkin painikkeissa: missä tahansa muutat, ne pätevät heti. Pääikkunalla ja tekstitystilalla on omansa."
@@ -2639,14 +2652,14 @@
     "label": "Esiasetus",
     "none": "Nykyiset asetukset (ei esiasetuksessa)",
     "saveAs": "+ Tallenna esiasetukseksi…",
-    "hint": "Tämän sivun ja ”Sanalista ja tausta” -sivun asetukset tallennettuna joukoksi ja vaihdettuna yhdellä napsautuksella. Muutokset tallentuvat nykyiseen esiasetukseen.",
+    "hint": "Sivujen ”Istunto ja ääni” ja ”Sanalista ja tausta” asetukset sekä kunkin palvelun käyttämä avain tallennettuna joukoksi ja vaihdettuna yhdellä napsautuksella. Muutokset tallentuvat nykyiseen esiasetukseen.",
     "new": "Uusi esiasetus…",
     "rename": "Nimeä ”{{name}}” uudelleen…",
     "delete": "Poista ”{{name}}”…",
     "name": "Nimi",
     "save": "Tallenna",
     "cancel": "Peruuta",
-    "newHint": "Kopioi nykyiset asetukset; myöhemmät muutokset näillä kahdella sivulla tallentuvat uuteen esiasetukseen.",
+    "newHint": "Kopioi nykyiset asetukset; myöhemmät muutokset tallentuvat uuteen esiasetukseen.",
     "deleteConfirm": "Poistetaanko ”{{name}}”? Nykyiset asetukset säilyvät ennallaan.",
     "deleteAction": "Poista",
     "full": "Voit säilyttää enintään {{count}} esiasetusta.",

@@ -412,6 +412,9 @@ The tasks above are kept in step with the code. What changed on the way, and why
   one is not taken over. Left as it is: a file whose bytes are damaged is told apart from one the
   keychain refused only by asking the system again, which on macOS would show its question once more right after the user
   said no; so it is named as the keychain's.
+- Part 2 changed two things described above. `setCredential` is gone: a key is stored when it is confirmed, through
+  `src/app/apiKeys.ts`, so `flush` covers settings only and the vault's changes answer for themselves (`changeVault`,
+  `landVault`). In the extension, only removing the entry the migration made removes the old plain copies (Task 5).
 - Left as they are: nothing says that the system is waiting for an answer about the keychain; closing the app while it
   waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; when a plain
   key could not be removed at the move nor again when it is replaced, the next launch uses it again, with the new one

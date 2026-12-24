@@ -93,7 +93,7 @@ export function PresetNamePopover({ anchor, panel, onConfirm, onClose, pending =
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); save(); } }}
           />
         </label>
-        {panel.kind === 'new' && <p className="session-presets__panel-note">{t('sessionPresets.newHint', 'Copies the current settings; later changes on these two pages are recorded in the new preset.')}</p>}
+        {panel.kind === 'new' && <p className="session-presets__panel-note">{t('sessionPresets.newHint', 'Copies the current settings; later changes are recorded in the new preset.')}</p>}
         {notice && <p className="session-presets__panel-note" role="alert">{notice}</p>}
         <div className="session-presets__panel-actions">
           <button type="button" disabled={clean === null || pending} onClick={save}>{t('sessionPresets.save', 'Save')}</button>

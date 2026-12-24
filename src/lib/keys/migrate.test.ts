@@ -8,7 +8,8 @@ vi.mock('../../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsS
 
 import { setVaultBackend, type VaultBackend } from '../../services/vault/backend';
 import { memoryBackend } from '../../services/vault/memoryBackend';
-import { changeVault, landVault, useKeyStore } from '../../stores/keyStore';
+import { removeKey, saveKey } from '../../app/apiKeys';
+import { changeVault, entryOf, landVault, useKeyStore } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useLogStore from '../../stores/logStore';
 import { PROVIDERS } from '../../providers/registry';
@@ -91,8 +92,7 @@ describe('a key stored plainly before', () => {
     if (step === 'removal') removeSettings.mockImplementationOnce(async () => ({ success: false, error: 'denied' }));
     await load('openai');
     refuse = false;
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
-    expect(await useProviderStore.getState().flush()).toBe(true);
+    expect(await saveKey(byId('openai'), { values: { apiKey: 'sk-new' } })).toBe('done');
     expect([...stored.values()]).not.toContain('sk-old');
     launch();
     expect(await load('openai')).toEqual({ apiKey: 'sk-new' });
@@ -105,7 +105,7 @@ describe('a key stored plainly before', () => {
     launch({ write: async (next, before) => { if (refuse) throw new Error('denied'); await vault.write(next, before); } });
     await load('openai');
     expect(useKeyStore.getState().unsaved).toBe(false); // the old copy is still there: nothing is lost
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    void saveKey(byId('openai'), { values: { apiKey: 'sk-new' } });
     await vi.waitFor(() => expect(useKeyStore.getState().unsaved).toBe(true));
     refuse = false;
     expect(await landVault()).toBe(true);
@@ -245,10 +245,10 @@ describe('nothing to move', () => {
     locked = false;
     const retry = retryKeys(PROVIDERS);
     await vi.waitFor(() => expect(held).toBe(true));
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
+    const saving = saveKey(byId('openai'), { values: { apiKey: 'sk-new' } });
     open();
     await retry;
-    await useProviderStore.getState().flush();
+    expect(await saving).toBe('done');
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-new' });
     // The old one is stored all the same, and its plain copy gone.
     expect(vault.document.keys.map((k) => k.values.apiKey).sort()).toEqual(['sk-new', 'sk-old']);
@@ -271,12 +271,13 @@ describe('nothing to move', () => {
     locked = false;
     const retry = retryKeys(PROVIDERS);
     await vi.waitFor(() => expect(held).toBe(true));
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-edited');
+    const saving = saveKey(byId('openai'), { values: { apiKey: 'sk-edited' } });
     open();
     await retry;
-    await useProviderStore.getState().flush();
+    expect(await saving).toBe('done');
+    // With the moved key beside it, what is typed is saved as a key of its own, and that one is in use.
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-edited' });
-    expect(useKeyStore.getState().refs.openai).toBe('x');
+    expect(entryOf('openai')?.values.apiKey).toBe('sk-edited');
   });
 
   it('leaves in use the key the user enters while Try again reads the old one', async () => {
@@ -296,8 +297,7 @@ describe('nothing to move', () => {
     });
     const retry = retryKeys(PROVIDERS);
     await vi.waitFor(() => expect(held).toBe(true));
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', 'sk-new');
-    expect(await useProviderStore.getState().flush()).toBe(true);
+    expect(await saveKey(byId('openai'), { values: { apiKey: 'sk-new' } })).toBe('done');
     open();
     await retry;
     expect(entry('openai').credentials).toEqual({ apiKey: 'sk-new' });
@@ -381,8 +381,7 @@ describe('in the extension', () => {
     stored.set('settings.openaiLive.apiKey', 'sk-older');
     launch({}, false);
     await load('openai');
-    useProviderStore.getState().setCredential(byId('openai'), 'apiKey', '');
-    expect(await useProviderStore.getState().flush()).toBe(true);
+    expect(await removeKey(byId('openai'), entryOf('openai')!.id)).toBe('done');
     expect(vault.document.keys).toEqual([]);
     expect([...stored.keys()].filter((k) => k.endsWith('apiKey'))).toEqual([]);
     launch({}, false);

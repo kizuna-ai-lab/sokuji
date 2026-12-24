@@ -2026,7 +2026,20 @@
       },
       "findModels": "Cari model",
       "configure": "Atur",
-      "manageModels": "Kelola model"
+      "manageModels": "Kelola model",
+      "keys": {
+        "unused": "Tidak dipakai",
+        "replace": "Ganti",
+        "remove": "Hapus",
+        "another": "Kunci lain",
+        "usedBy": "Dipakai oleh",
+        "replaceNote": "Preset ini akan memakai kunci baru:",
+        "removeNote": "Preset ini akan memerlukan kunci:",
+        "removeSynced": "Kunci ini juga dihapus dari komputer Anda yang lain.",
+        "replaceFor": "Ganti {{key}}",
+        "removeFor": "Hapus {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Susunan",
@@ -2136,7 +2149,7 @@
       "empty": "Saat ini tidak ada yang tampil di sini: kedua sisi disetel ke \"Tidak ada\"."
     },
     "intro": {
-      "accounts": "Akun dan kunci: setiap layanan diisi sekali saja. Setelah itu, tugasnya dipilih di “Sesi dan audio”.",
+      "accounts": "Kunci dan akun setiap layanan. Jika ada preset, setiap preset memakai kunci yang dipilih di sini; tugas suatu layanan dipilih di “Sesi dan audio”.",
       "models": "Semua model yang diunduh ke komputer ini dikelola di sini: yang dipakai sesi, model pendukung, dan suara impor.",
       "audio": "Mikrofon, ucapan, dan audio pihak lain. Semuanya bisa diubah selama sesi, kecuali “Terjemahan yang didengar pihak lain” dan “Tinjau sebelum berbicara”.",
       "display": "Nilai yang sama dengan tombol di atas percakapan dan di bilah subtitel: diubah di mana pun, langsung berlaku. Jendela utama dan mode subtitel punya nilainya sendiri."
@@ -2639,14 +2652,14 @@
     "label": "Preset",
     "none": "Pengaturan saat ini (tidak ada di preset)",
     "saveAs": "+ Simpan sebagai preset…",
-    "hint": "Pengaturan halaman ini dan “Daftar kata dan latar”, disimpan sebagai satu set dan dialihkan dengan satu klik. Perubahan dicatat di preset saat ini.",
+    "hint": "Pengaturan “Sesi dan audio” dan “Daftar kata dan latar”, serta kunci yang dipakai setiap layanan, disimpan sebagai satu set dan dialihkan dengan satu klik. Perubahan dicatat di preset saat ini.",
     "new": "Preset baru…",
     "rename": "Ganti nama “{{name}}”…",
     "delete": "Hapus “{{name}}”…",
     "name": "Nama",
     "save": "Simpan",
     "cancel": "Batal",
-    "newHint": "Menyalin pengaturan saat ini; perubahan berikutnya di dua halaman ini dicatat di preset baru.",
+    "newHint": "Menyalin pengaturan saat ini; perubahan berikutnya dicatat di preset baru.",
     "deleteConfirm": "Hapus “{{name}}”? Pengaturan saat ini tetap seperti semula.",
     "deleteAction": "Hapus",
     "full": "Anda dapat menyimpan hingga {{count}} preset.",

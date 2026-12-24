@@ -2,7 +2,7 @@
 // every region. B-39 (the owner, 2026-11-17): the row says only which region the key belongs to — no list of regions,
 // no word about the others — the region follows the key, and one key is kept.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, act } from '@testing-library/react';
 
 vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
@@ -10,18 +10,21 @@ vi.mock('../../services/ServiceFactory', () => ({
 // A region change as the app makes it: the region setting changes (unless `refuse`, as a declined voice question would).
 const change = vi.hoisted(() => ({ calls: [] as Array<{ providerId: string; to: string }>, refuse: false }));
 vi.mock('../../lib/region/regionChange', () => ({
-  requestRegionChange: async (r: { providerId: string; to: string }) => {
+  requestRegionChange: async (r: { providerId: string; to: string; apply(): boolean }) => {
     change.calls.push({ providerId: r.providerId, to: r.to });
     if (change.refuse) return false;
-    const { useProviderStore: store } = await import('../../stores/providerStore');
-    const entries = store.getState().entries as Record<string, { settings: Record<string, unknown> }>;
-    store.setState({ entries: { ...entries, soniox: { ...entries.soniox, settings: { ...entries.soniox.settings, region: r.to } } } as never });
-    return true;
+    return r.apply();
   },
 }));
 
 import '../../locales';
 import { SonioxKeyForm } from './SonioxKeyForm';
+import { removeKey, saveKey } from '../../app/apiKeys';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { entryOf } from '../../stores/keyStore';
+import { saveTestKey } from '../../stores/keyStore.testing';
+import { usePresetStore } from '../../lib/presets/store';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { registerRunPhase } from '../../app/runPhase';
@@ -30,32 +33,34 @@ import type { KeyRegions } from '../../providers/soniox/keyRegion';
 import type { AnyProvider } from '../../lib/provider/types';
 
 const soniox = presentProviders().find((p) => p.id === 'soniox') as AnyProvider;
-const auth = { signedIn: false, getToken: async () => null };
-// The key's check, as the store would run it: answered here, never asked of Soniox; counted.
+// The key's check, answered here, never asked of Soniox; counted.
 let checked = 0;
-const check = async () => { checked += 1; return { state: 'unknown' }; };
-function given(region: string, credentials: Record<string, string>, readiness?: unknown) {
+const check = async () => { checked += 1; };
+async function given(region: string, credentials: Record<string, string>, readiness?: unknown) {
   checked = 0;
+  setVaultBackend(memoryBackend());
   runsOn('soniox');
-  useProviderStore.setState({
-    refreshReadiness: check as never,
-    readiness: (readiness ? { soniox: readiness } : {}) as never,
-    entries: { soniox: { settings: { region }, credentials: { apiKey: '', apiKeyEu: '', apiKeyJp: '', apiKeyIn: '', ...credentials }, pair: { source: 'ja', target: 'en' } } } as never,
-  });
+  useProviderStore.setState({ entries: {}, readiness: {} });
+  await useProviderStore.getState().load(soniox);
+  useProviderStore.getState().updateSettings(soniox, { region });
+  if (Object.keys(credentials).length > 0) await saveTestKey(soniox, credentials);
+  useProviderStore.setState({ readiness: (readiness ? { soniox: readiness } : {}) as never });
 }
 const creds = () => useProviderStore.getState().entries.soniox!.credentials as Record<string, string>;
 const region = () => (useProviderStore.getState().entries.soniox!.settings as { region: string }).region;
 const mount = (detect: (key: string) => Promise<KeyRegions>, disabled = false) =>
-  render(<SonioxKeyForm provider={soniox} auth={auth} disabled={disabled} detect={detect} />);
+  render(<SonioxKeyForm provider={soniox} disabled={disabled} detect={detect} onSave={(input) => saveKey(soniox, input)}
+    onRemove={() => void removeKey(soniox, entryOf('soniox')!.id)} onCheck={check} />);
 const nowhere = async (): Promise<KeyRegions> => ({ accepted: [], unreachable: [] });
 const paste = (key: string) => fireEvent.change(screen.getByLabelText('API key'), { target: { value: key } });
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save and find its region' }));
 const line = () => document.querySelector('.soniox-key__line');
 
-beforeEach(() => {
+beforeEach(async () => {
+  usePresetStore.setState({ current: null });
   change.calls = [];
   change.refuse = false;
-  given('us', {});
+  await given('us', {});
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); registerRunPhase(() => 'idle'); });
 
@@ -68,32 +73,32 @@ function pending() {
 const saveButton = () => screen.findByRole('button', { name: 'Save and find its region' });
 
 describe("Soniox's key and its region", () => {
-  it('says what its check found and which region it belongs to, and names no other region', () => {
-    given('jp', { apiKeyJp: 'sk-jp' }, { state: 'ready', models: [] });
+  it('says what its check found and which region it belongs to, and names no other region', async () => {
+    await given('jp', { apiKeyJp: 'sk-jp' }, { state: 'ready', models: [] });
     mount(nowhere);
     expect(line()).toHaveTextContent('Key works · Belongs to 日本 (Japan)');
     expect(screen.queryByRole('list')).toBeNull();
     for (const other of ['United States', 'European Union', 'India']) expect(document.body).not.toHaveTextContent(other);
   });
 
-  it('says a refused key is refused, and a key not checked yet is not verified', () => {
-    given('us', { apiKey: 'sk-us' }, { state: 'not-ready', code: 'auth', reason: 'HTTP 401' });
+  it('says a refused key is refused, and a key not checked yet is not verified', async () => {
+    await given('us', { apiKey: 'sk-us' }, { state: 'not-ready', code: 'auth', reason: 'HTTP 401' });
     const { unmount } = mount(nowhere);
     expect(line()).toHaveTextContent('Key refused · Belongs to United States');
     unmount();
-    given('us', { apiKey: 'sk-us' });
+    await given('us', { apiKey: 'sk-us' });
     mount(nowhere);
     expect(line()).toHaveTextContent('Key saved, not verified yet · Belongs to United States');
   });
 
-  it('says nothing about a region when there is no key', () => {
+  it('says nothing about a region when there is no key', async () => {
     mount(nowhere);
     expect(line()).toBeNull();
     expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
   });
 
   it("keeps a key the selected region accepts there, as the one key, and checks it", async () => {
-    given('us', { apiKeyJp: 'sk-old-jp' });
+    await given('us', { apiKeyJp: 'sk-old-jp' });
     const detect = vi.fn(async () => ({ accepted: ['us' as const], unreachable: [] }));
     mount(detect);
     paste('sk-new');
@@ -106,7 +111,7 @@ describe("Soniox's key and its region", () => {
   });
 
   it("switches to the region a key belongs to, keeps it there as the one key, and says so", async () => {
-    given('us', { apiKey: 'sk-refused' });
+    await given('us', { apiKey: 'sk-refused' });
     mount(async () => ({ accepted: ['jp'], unreachable: [] }));
     paste('sk-jp');
     save();
@@ -120,52 +125,29 @@ describe("Soniox's key and its region", () => {
     await waitFor(() => expect(checked).toBeGreaterThan(0));
   });
 
-  it("offers the switch when the region could not be changed (a voice question declined)", async () => {
+  it('stores nothing when the region could not be changed (a voice question declined), and keeps what was pasted', async () => {
     change.refuse = true;
+    await given('us', { apiKey: 'sk-us' }, { state: 'ready', models: [] });
     mount(async () => ({ accepted: ['jp'], unreachable: [] }));
     paste('sk-jp');
     save();
-    await waitFor(() => expect(creds().apiKeyJp).toBe('sk-jp'));
+    await waitFor(() => expect(change.calls).toEqual([{ providerId: 'soniox', to: 'jp' }]));
+    await waitFor(async () => expect(await saveButton()).toBeEnabled());
     expect(region()).toBe('us');
-    expect(line()).toHaveTextContent('Key saved · Belongs to 日本 (Japan)');
-    change.refuse = false;
-    fireEvent.click(await screen.findByRole('button', { name: 'Switch to 日本 (Japan)' }));
-    await waitFor(() => expect(region()).toBe('jp'));
+    expect([creds().apiKey, creds().apiKeyJp]).toEqual(['sk-us', '']);
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-jp');
+    expect(checked).toBe(0);
   });
 
-  it("keeps the selected region's working key when the switch to the new key's region is declined", async () => {
-    change.refuse = true;
-    given('us', { apiKey: 'sk-us' }, { state: 'ready', models: [] });
-    mount(async () => ({ accepted: ['jp'], unreachable: [] }));
-    paste('sk-jp');
-    save();
-    await waitFor(() => expect(creds().apiKeyJp).toBe('sk-jp'));
-    expect(change.calls).toEqual([{ providerId: 'soniox', to: 'jp' }]);
-    expect(region()).toBe('us');
-    expect(creds().apiKey).toBe('sk-us');
-    await waitFor(() => expect(checked).toBeGreaterThan(0));
-  });
 
-  it('empties a key stored for another region while this one was being placed', async () => {
-    const search = pending();
-    mount(search.detect);
-    paste('sk-us');
-    save();
-    const entry = useProviderStore.getState().entries.soniox!;
-    useProviderStore.setState({ entries: { soniox: { ...entry, credentials: { ...entry.credentials, apiKeyEu: 'sk-eu' } } } as never });
-    search.answer({ accepted: ['us'], unreachable: [] });
-    await waitFor(() => expect(creds().apiKey).toBe('sk-us'));
-    expect(creds().apiKeyEu).toBe('');
-  });
 
   it('stores nothing when the region was changed while the key was being placed', async () => {
-    given('us', { apiKeyEu: 'sk-eu' });
+    await given('us', { apiKeyEu: 'sk-eu' });
     const search = pending();
     mount(search.detect);
     paste('sk-us');
     save();
-    const entry = useProviderStore.getState().entries.soniox!;
-    useProviderStore.setState({ entries: { soniox: { ...entry, settings: { ...(entry.settings as object), region: 'eu' } } } as never });
+    act(() => useProviderStore.getState().updateSettings(soniox, { region: 'eu' }));
     search.answer({ accepted: ['us'], unreachable: [] });
     await saveButton();
     expect(creds().apiKeyEu).toBe('sk-eu');
@@ -173,8 +155,23 @@ describe("Soniox's key and its region", () => {
     expect(checked).toBe(0);
   });
 
+  it('stores nothing when another preset was switched to while the region was being found, and keeps what was pasted', async () => {
+    await given('us', { apiKey: 'sk-b' });
+    usePresetStore.setState({ current: 'a' });
+    const search = pending();
+    mount(search.detect);
+    paste('sk-new');
+    save();
+    act(() => usePresetStore.setState({ current: 'b' }));
+    search.answer({ accepted: ['us'], unreachable: [] });
+    await saveButton();
+    expect(creds().apiKey).toBe('sk-b');
+    expect(checked).toBe(0);
+    expect(screen.getByLabelText('API key')).toHaveValue('sk-new');
+  });
+
   it('stores nothing when a session started while the region was being found', async () => {
-    given('us', { apiKeyJp: 'sk-old-jp' });
+    await given('us', { apiKeyJp: 'sk-old-jp' });
     const search = pending();
     mount(search.detect);
     paste('sk-new');
@@ -188,7 +185,7 @@ describe("Soniox's key and its region", () => {
   });
 
   it('keeps no key that no region accepts, and says so', async () => {
-    given('us', { apiKey: 'sk-us' });
+    await given('us', { apiKey: 'sk-us' });
     mount(nowhere);
     paste('not-a-key');
     save();
@@ -196,8 +193,17 @@ describe("Soniox's key and its region", () => {
     expect(creds().apiKey).toBe('sk-us');
   });
 
+  it("in place of another region's key, keeps the new one for that region when Soniox cannot be asked", async () => {
+    const onSave = vi.fn(async () => 'done' as const);
+    render(<SonioxKeyForm provider={soniox} disabled={false} blank prefers="eu" onSave={onSave} onCheck={check}
+      detect={async () => ({ accepted: [], unreachable: ['us', 'eu', 'jp', 'in'] })} />);
+    paste('sk-maybe');
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ values: { apiKeyEu: 'sk-maybe' }, with: { region: 'eu' } }));
+  });
+
   it("keeps the key for the selected region when Soniox cannot be asked, removes no other region's key, and says so", async () => {
-    given('us', { apiKeyJp: 'sk-old-jp' });
+    await given('us', { apiKeyJp: 'sk-old-jp' });
     mount(async () => ({ accepted: [], unreachable: ['us', 'eu', 'jp', 'in'] }));
     paste('sk-maybe');
     save();
@@ -207,18 +213,17 @@ describe("Soniox's key and its region", () => {
     expect(screen.getByRole('status')).toHaveTextContent('Could not ask Soniox which region this key belongs to; saved for United States, the region selected now.');
   });
 
-  it('removes the key, empties the field and checks again', async () => {
-    given('jp', { apiKeyJp: 'sk-jp' });
+  it('removes the key and empties the field', async () => {
+    await given('jp', { apiKeyJp: 'sk-jp' });
     mount(nowhere);
     fireEvent.click(screen.getByRole('button', { name: 'Remove the key for 日本 (Japan)' }));
-    expect(creds().apiKeyJp).toBe('');
+    await waitFor(() => expect(creds().apiKeyJp).toBe(''));
     expect(screen.getByLabelText('API key')).toHaveValue('');
     expect(line()).toBeNull();
-    await waitFor(() => expect(checked).toBeGreaterThan(0));
   });
 
   it("shows a key kept for another region before (an older version), with the switch to it", async () => {
-    given('eu', { apiKey: 'sk-us' });
+    await given('eu', { apiKey: 'sk-us' });
     mount(nowhere);
     expect(screen.getByLabelText('API key')).toHaveValue('sk-us');
     expect(line()).toHaveTextContent('Key saved · Belongs to United States');
@@ -227,8 +232,20 @@ describe("Soniox's key and its region", () => {
     await waitFor(() => expect(change.calls).toEqual([{ providerId: 'soniox', to: 'us' }]));
   });
 
-  it('takes no key and removes none during a session', () => {
-    given('us', { apiKey: 'sk-us' });
+  it('for another key starts empty, says nothing of the key in use, and is empty again once stored', async () => {
+    await given('us', { apiKey: 'sk-us' }, { state: 'ready', models: [] });
+    const onSave = vi.fn(async () => 'done' as const);
+    render(<SonioxKeyForm provider={soniox} disabled={false} blank detect={async () => ({ accepted: ['us'], unreachable: [] })} onSave={onSave} onCheck={check} />);
+    expect(screen.getByLabelText('API key')).toHaveValue('');
+    expect(line()).toBeNull();
+    paste('sk-two');
+    save();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ values: { apiKey: 'sk-two', apiKeyEu: '', apiKeyJp: '', apiKeyIn: '' }, with: { region: 'us' } }));
+    await waitFor(() => expect(screen.getByLabelText('API key')).toHaveValue(''));
+  });
+
+  it('takes no key and removes none during a session', async () => {
+    await given('us', { apiKey: 'sk-us' });
     mount(nowhere, true);
     expect(screen.getByLabelText('API key')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Save and find its region' })).toBeDisabled();

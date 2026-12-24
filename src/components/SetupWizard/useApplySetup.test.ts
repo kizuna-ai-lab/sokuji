@@ -28,7 +28,11 @@ import { Provider, type ProviderType } from '../../types/Provider';
 import { readCredentials } from '../../lib/provider/credentials';
 import { volcengineAst2Provider } from '../../providers/volcengine_ast2/provider';
 import { localInferenceProvider } from '../../providers/localInference/provider';
-import { entryOf } from '../../stores/keyStore';
+import { usePresetStore } from '../../lib/presets/store';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { entriesOf, entryOf } from '../../stores/keyStore';
+import { saveTestKey } from '../../stores/keyStore.testing';
 import { useProviderStore } from '../../stores/providerStore';
 import { stageProviderId, useLineUpStore } from '../../stores/lineUpStore';
 import { useSettingsStore } from '../../stores/settingsStore';
@@ -44,6 +48,7 @@ const draft = (over: Partial<SetupDraft>): SetupDraft => ({
 });
 
 beforeEach(() => {
+  setVaultBackend(memoryBackend());
   stored.clear();
   // A stored pair different from the draft's, so setPair's own persist call
   // (only fields that actually change) is guaranteed to fire either way.
@@ -147,25 +152,24 @@ describe("useApplySetup's applyProvider (review Minor 4)", () => {
     expect(entryOf('volcengineAST2')).toMatchObject({ values: { apiKey: 'key-1' }, with: { authMode: 'apiKey' } });
   });
 
-  it('Finish writes the credential choice before the credentials, which are the fields it shows', async () => {
-    const { updateSettings, setCredential } = useProviderStore.getState();
-    const spies = { updateSettings: vi.fn(updateSettings), setCredential: vi.fn(setCredential) };
-    useProviderStore.setState(spies);
+  it('run again with the key unchanged adds none, whatever its other option holds', async () => {
+    await useProviderStore.getState().load(volcengineAst2Provider);
+    await saveTestKey(volcengineAst2Provider, { apiKey: 'key-1', appId: 'app-1' });
+    usePresetStore.setState({ presets: [{ id: 'a', name: 'a', values: {} }] });
     try {
       const { result } = renderHook(() => useApplySetup());
-
-      await result.current(draft({
-        providerPath: 'own-key', provider: Provider.VOLCENGINE_AST2,
-        credentials: { apiKey: 'key-1' }, credentialChoice: { setting: 'authMode', value: 'apiKey' },
-      }));
-
-      const choiceAt = spies.updateSettings.mock.calls.findIndex(([p, patch]) => p.id === 'volcengine_ast2' && 'authMode' in patch);
-      expect(choiceAt).toBeGreaterThanOrEqual(0);
-      expect(spies.setCredential).toHaveBeenCalledWith(expect.objectContaining({ id: 'volcengine_ast2' }), 'apiKey', 'key-1');
-      expect(spies.updateSettings.mock.invocationCallOrder[choiceAt]).toBeLessThan(Math.min(...spies.setCredential.mock.invocationCallOrder));
+      await result.current(draft({ providerPath: 'own-key', provider: Provider.VOLCENGINE_AST2, credentials: { apiKey: 'key-1' }, credentialChoice: { setting: 'authMode', value: 'apiKey' } }));
+      expect(entriesOf('volcengineAST2')).toMatchObject([{ values: { apiKey: 'key-1', appId: 'app-1' }, with: { authMode: 'apiKey' } }]);
     } finally {
-      useProviderStore.setState({ updateSettings, setCredential });
+      usePresetStore.setState({ presets: [] });
     }
+  });
+
+  it('fails Finish, recording nothing, when the key cannot be stored', async () => {
+    setVaultBackend({ ...memoryBackend(), write: async () => { throw new Error('denied'); } });
+    const { result } = renderHook(() => useApplySetup());
+    await expect(result.current(draft({ providerPath: 'own-key', provider: Provider.OPENAI, credentials: { apiKey: 'sk-1' } }))).rejects.toBeInstanceOf(SetupPersistError);
+    expect(setSetting).not.toHaveBeenCalledWith('settings.setup', expect.anything());
   });
 
   it('writes no setting a provider has no credential choice over', async () => {

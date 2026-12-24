@@ -15,7 +15,7 @@ vi.mock('../services/ServiceFactory', () => ({ ServiceFactory: { getSettingsServ
 import useLogStore from './logStore';
 import { RefusedBySystem, setVaultBackend } from '../services/vault/backend';
 import { memoryBackend } from '../services/vault/memoryBackend';
-import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, refVersion, retryVault, setKeysLocked, setRef, useKeyStore } from './keyStore';
+import { changeVault, entryOf, landVault, loadRef, loadVault, noteKeyChange, refVersion, retryVault, setKeysLocked, setRef, showRefs, useKeyStore } from './keyStore';
 
 const key = (id: string, apiKey = `value-${id}`, place = 'gemini'): KeyEntry => ({ id, place, values: { apiKey }, with: {} });
 const doc = (...keys: KeyEntry[]): VaultDocument => ({ version: 1, migrated: {}, keys });
@@ -63,6 +63,7 @@ describe('which key is in use', () => {
     expect(await loadRef('gemini')).toBe('');
     expect(setSetting).not.toHaveBeenCalled();
   });
+
 });
 
 describe('the user\'s choice', () => {
@@ -78,6 +79,17 @@ describe('the user\'s choice', () => {
     expect([refVersion('gemini'), refVersion('openai')]).toEqual([1, 0]);
     use(memoryBackend(doc()));
     expect(refVersion('gemini')).toBe(0);
+  });
+
+  it('is a preset switched to that names another key, not one that names the same', async () => {
+    use(memoryBackend(doc(key('a'), key('b'))));
+    stored.set('settings.gemini.keyId', 'a');
+    await loadVault();
+    await loadRef('gemini');
+    showRefs({ gemini: 'a' });
+    expect(refVersion('gemini')).toBe(0);
+    showRefs({ gemini: 'b' });
+    expect(refVersion('gemini')).toBe(1);
   });
 
   it('made while the one in use is read, stays', async () => {

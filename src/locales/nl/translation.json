@@ -2026,7 +2026,20 @@
       },
       "findModels": "Modellen zoeken",
       "configure": "Instellen",
-      "manageModels": "Modellen beheren"
+      "manageModels": "Modellen beheren",
+      "keys": {
+        "unused": "Niet gebruikt",
+        "replace": "Vervangen",
+        "remove": "Verwijderen",
+        "another": "Nog een sleutel",
+        "usedBy": "Gebruikt door",
+        "replaceNote": "Deze voorinstellingen gebruiken dan de nieuwe sleutel:",
+        "removeNote": "Deze voorinstellingen hebben dan een sleutel nodig:",
+        "removeSynced": "Hij wordt ook van je andere computers verwijderd.",
+        "replaceFor": "{{key}} vervangen",
+        "removeFor": "{{key}} verwijderen",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Opstelling",
@@ -2136,7 +2149,7 @@
       "empty": "Hier wordt nu niets getoond: beide kanten staan op 'Niets'."
     },
     "intro": {
-      "accounts": "Accounts en sleutels: elke dienst vul je één keer in. Wat hij doet, kies je daarna bij ‘Sessie en audio’.",
+      "accounts": "De sleutels en accounts van elke dienst. Met voorinstellingen gebruikt elke voorinstelling de sleutel die je hier kiest; wat een dienst doet, kies je bij ‘Sessie en audio’.",
       "models": "Alle modellen die op deze computer staan, beheer je hier: die van de sessies, de hulpmodellen en geïmporteerde stemmen.",
       "audio": "Microfoon, spraak en het geluid van de andere kant. Alles behalve ‘Vertaling die de andere kant hoort’ en ‘Controleren vóór spreken’ kun je tijdens een sessie wijzigen.",
       "display": "Dezelfde waarden als de knoppen boven het gesprek en op de ondertitelbalk: waar je ze ook wijzigt, ze gelden meteen. Het hoofdvenster en de ondertitelmodus hebben elk hun eigen."
@@ -2639,14 +2652,14 @@
     "label": "Voorinstelling",
     "none": "Huidige instellingen (niet in een voorinstelling)",
     "saveAs": "+ Opslaan als voorinstelling…",
-    "hint": "De instellingen van deze pagina en van “Woordenlijst en achtergrond”, als set opgeslagen en met één klik te wisselen. Wijzigingen worden vastgelegd in de huidige voorinstelling.",
+    "hint": "De instellingen van “Sessie en audio” en “Woordenlijst en achtergrond”, en de sleutel die elke dienst gebruikt, als set opgeslagen en met één klik te wisselen. Wijzigingen worden vastgelegd in de huidige voorinstelling.",
     "new": "Nieuwe voorinstelling…",
     "rename": "“{{name}}” hernoemen…",
     "delete": "“{{name}}” verwijderen…",
     "name": "Naam",
     "save": "Opslaan",
     "cancel": "Annuleren",
-    "newHint": "Kopieert de huidige instellingen; latere wijzigingen op deze twee pagina’s worden vastgelegd in de nieuwe voorinstelling.",
+    "newHint": "Kopieert de huidige instellingen; latere wijzigingen worden vastgelegd in de nieuwe voorinstelling.",
     "deleteConfirm": "“{{name}}” verwijderen? De huidige instellingen blijven zoals ze zijn.",
     "deleteAction": "Verwijderen",
     "full": "Je kunt maximaal {{count}} voorinstellingen bewaren.",

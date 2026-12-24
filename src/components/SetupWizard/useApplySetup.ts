@@ -6,6 +6,7 @@
 // readiness re-checks on the store's own reset. It does not say which
 // provider runs: applyLineUp does, through the line-up store.
 import { useCallback } from 'react';
+import { saveKey } from '../../app/apiKeys';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import useAudioStore from '../../stores/audioStore';   // default export only — there is no named useAudioStore
@@ -31,21 +32,15 @@ export function useApplySetup(): (draft: SetupDraft) => Promise<void> {
         if (!p) throw new Error(`This build does not offer "${provider}".`);
         const store = useProviderStore.getState();
         await store.load(p);
-        // The credential choice first (F4): the credentials below are the
-        // fields it shows. Only the provider's own choice is a setting the
-        // wizard writes (Stage 2 Volcengine AST2, ruling 1).
-        // What this Finish writes is what it answers for (`written`).
-        const written: string[] = [...PAIR_FIELDS];
+        // The key as the credential step showed it: what was typed over what is saved, with the choice that shows its
+        // fields (F4), the one setting of the provider's the wizard writes (Stage 2 Volcengine AST2, ruling 1).
         const choice = p.credentials.choice?.setting;
-        if (choice !== undefined && settings[choice] !== undefined) {
-          store.updateSettings(p, { [choice]: settings[choice] });
-          written.push(choice);
-        }
-        for (const [key, value] of Object.entries(credentials)) {
-          if (!p.credentials.keys.includes(key)) continue;
-          store.setCredential(p, key, value);
-          written.push(key);
-        }
+        const picked = choice !== undefined && settings[choice] !== undefined ? { [choice]: settings[choice] } : {};
+        const entry = useProviderStore.getState().entries[p.id]!;
+        const fields = p.credentials.fields({ ...(entry.settings as Record<string, unknown>), ...picked } as never);
+        const values = Object.fromEntries(fields.map((f) => [f.key, credentials[f.key] ?? entry.credentials[f.key] ?? '']));
+        const changes = fields.some((f) => credentials[f.key]) || Object.entries(picked).some(([k, v]) => v !== (entry.settings as Record<string, unknown>)[k]);
+        if (changes && Object.values(values).some((v) => v.trim() !== '') && await saveKey(p, { values, with: picked }) !== 'done') throw new SetupPersistError();
         store.setPair(p, pair);
         // What runs is the line-up's to say: `applyLineUp` stores it next, and the provider's id beside it.
         // The record comes last and says setup is done: never over what this
@@ -53,7 +48,7 @@ export function useApplySetup(): (draft: SetupDraft) => Promise<void> {
         // asynchronous, and a closed side panel would keep the record alone).
         // A value of the provider's this Finish did not write — a prompt
         // refused for its size, say — is not its to fail on.
-        if (!await store.flush(p, written)) throw new SetupPersistError();
+        if (!await store.flush(p, PAIR_FIELDS)) throw new SetupPersistError();
       },
       // The line-up of the chosen path, stored before the record, and with it the id of the provider that
       // transcribes (for an older version of the app): from here on the chosen provider runs. One that did not land

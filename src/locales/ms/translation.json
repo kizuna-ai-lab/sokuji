@@ -2026,7 +2026,20 @@
       },
       "findModels": "Cari model",
       "configure": "Tetapkan",
-      "manageModels": "Urus model"
+      "manageModels": "Urus model",
+      "keys": {
+        "unused": "Tidak digunakan",
+        "replace": "Ganti",
+        "remove": "Buang",
+        "another": "Kunci lain",
+        "usedBy": "Digunakan oleh",
+        "replaceNote": "Pratetap ini akan menggunakan kunci baharu:",
+        "removeNote": "Pratetap ini akan memerlukan kunci:",
+        "removeSynced": "Kunci ini turut dibuang daripada komputer anda yang lain.",
+        "replaceFor": "Ganti {{key}}",
+        "removeFor": "Buang {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Susunan",
@@ -2136,7 +2149,7 @@
       "empty": "Tiada apa dipaparkan di sini sekarang: kedua-dua pihak ditetapkan kepada \"Tiada\"."
     },
     "intro": {
-      "accounts": "Akaun dan kunci: setiap perkhidmatan diisi sekali sahaja. Selepas itu, tugasnya dipilih dalam “Sesi dan audio”.",
+      "accounts": "Kunci dan akaun setiap perkhidmatan. Jika ada pratetap, setiap satu menggunakan kunci yang dipilih di sini; tugas sesuatu perkhidmatan dipilih dalam “Sesi dan audio”.",
       "models": "Semua model yang dimuat turun ke komputer ini diurus di sini: yang digunakan sesi, model bantuan dan suara yang diimport.",
       "audio": "Mikrofon, pertuturan dan audio pihak lain. Semuanya boleh diubah semasa sesi kecuali “Terjemahan yang didengar pihak lain” dan “Semak sebelum bercakap”.",
       "display": "Nilai yang sama dengan butang di atas perbualan dan pada bar sari kata: diubah di mana-mana pun, ia berkuat kuasa serta-merta. Tetingkap utama dan mod sari kata ada nilai masing-masing."
@@ -2639,14 +2652,14 @@
     "label": "Pratetap",
     "none": "Tetapan semasa (tiada dalam pratetap)",
     "saveAs": "+ Simpan sebagai pratetap…",
-    "hint": "Tetapan halaman ini dan “Senarai perkataan dan latar”, disimpan sebagai satu set dan ditukar dengan satu klik. Perubahan direkodkan dalam pratetap semasa.",
+    "hint": "Tetapan “Sesi dan audio” dan “Senarai perkataan dan latar”, serta kunci yang digunakan setiap perkhidmatan, disimpan sebagai satu set dan ditukar dengan satu klik. Perubahan direkodkan dalam pratetap semasa.",
     "new": "Pratetap baharu…",
     "rename": "Namakan semula “{{name}}”…",
     "delete": "Padam “{{name}}”…",
     "name": "Nama",
     "save": "Simpan",
     "cancel": "Batal",
-    "newHint": "Menyalin tetapan semasa; perubahan seterusnya pada dua halaman ini direkodkan dalam pratetap baharu.",
+    "newHint": "Menyalin tetapan semasa; perubahan seterusnya direkodkan dalam pratetap baharu.",
     "deleteConfirm": "Padam “{{name}}”? Tetapan semasa kekal seperti sedia ada.",
     "deleteAction": "Padam",
     "full": "Anda boleh menyimpan sehingga {{count}} pratetap.",

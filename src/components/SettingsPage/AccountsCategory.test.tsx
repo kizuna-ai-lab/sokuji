@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render, screen, fireEvent, within, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react';
 import type { ComponentType } from 'react';
 import { BingIcon, KizunaAIIcon, OpenAIIcon, SonioxIcon } from '../Icons/ProviderIcons';
 
@@ -28,6 +28,9 @@ const opened = vi.hoisted(() => [] as string[]);
 vi.mock('../../utils/openExternalUrl', () => ({ openExternalUrl: (url: string) => { opened.push(url); } }));
 
 import { AccountsCategory } from './AccountsCategory';
+import { setVaultBackend } from '../../services/vault/backend';
+import { memoryBackend } from '../../services/vault/memoryBackend';
+import { entriesOf, loadVault } from '../../stores/keyStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useModelStore } from '../../stores/modelStore';
@@ -155,16 +158,17 @@ describe('accounts and keys', () => {
     expect(container.querySelector('[data-tour="provider-section"]')).toHaveClass('accounts-category');
   });
 
-  it('saves a key through the provider store and checks it', () => {
-    const setCredential = vi.spyOn(useProviderStore.getState(), 'setCredential');
+  it('saves a key when it is confirmed, not while it is typed, and checks it', async () => {
+    setVaultBackend(memoryBackend());
+    await loadVault();
     const refreshReadiness = vi.spyOn(useProviderStore.getState(), 'refreshReadiness').mockResolvedValue({ state: 'ready' } as never);
     render(<AccountsCategory locked={false} />);
     fireEvent.click(within(row('OpenAI')).getByRole('button', { name: /Add key/ }));
-    const input = within(row('OpenAI')).getByLabelText(/api ?key/i);
-    fireEvent.change(input, { target: { value: 'sk-new' } });
-    expect(setCredential).toHaveBeenCalledWith(expect.objectContaining({ id: 'openai' }), 'apiKey', 'sk-new');
+    fireEvent.change(within(row('OpenAI')).getByLabelText(/api ?key/i), { target: { value: 'sk-new' } });
+    expect(entriesOf('openai')).toEqual([]);
     fireEvent.click(within(row('OpenAI')).getByRole('button', { name: /check|validate/i }));
-    expect(refreshReadiness).toHaveBeenCalled();
+    await waitFor(() => expect(refreshReadiness).toHaveBeenCalled());
+    expect(entriesOf('openai')).toMatchObject([{ values: { apiKey: 'sk-new' } }]);
   });
 
   it('one OpenAI row with one key for the three OpenAI providers, and one Kizuna AI sign-in for both hosted ones', () => {
@@ -213,6 +217,15 @@ describe('accounts and keys', () => {
     fireEvent.click(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'View' }));
     expect(within(row('OpenAI-Compatible Service')).getByRole('button', { name: /check|validate/i })).toBeEnabled();
     expect(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Find models' })).toBeEnabled();
+  });
+
+  it('a compatible service asks Find models with the address typed, which is not stored for that', () => {
+    useProviderStore.setState((st) => ({ entries: { ...st.entries, openai_compatible: { settings: {}, credentials: { baseUrl: '', apiKey: '' }, pair: { source: 'ja', target: 'en' } } } as never }));
+    render(<AccountsCategory locked={false} />);
+    fireEvent.click(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Configure' }));
+    fireEvent.change(within(row('OpenAI-Compatible Service')).getByRole('textbox', { name: 'Address' }), { target: { value: 'http://localhost:1234/v1' } });
+    expect(within(row('OpenAI-Compatible Service')).getByRole('button', { name: 'Find models' })).toBeEnabled();
+    expect(useProviderStore.getState().entries.openai_compatible?.credentials.baseUrl).toBe('');
   });
 
   it('a compatible service never configured (nothing stored yet) needs an address, and is configured, not keyed', () => {

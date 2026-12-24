@@ -31,6 +31,7 @@ import { LiveSettingsView } from './LiveSettings';
 import { openaiLiveProvider } from './provider';
 import { LIVE_DEFAULTS, LIVE_LEGACY_KEYS, liveCredentials, liveLanguages, migrateLiveSettings, type LiveSettings } from './settings';
 import { AUTO_CTX, configFor, KEY, SHARED } from './testing';
+import { saveTestKey } from '../../stores/keyStore.testing';
 
 const [whole] = openaiLiveProvider.units;
 
@@ -141,7 +142,7 @@ describe('the OpenAI Live definition', () => {
     vi.stubGlobal('fetch', fetch);
     const store = useProviderStore.getState();
     await store.load(openaiLiveProvider);
-    store.setCredential(openaiLiveProvider, 'apiKey', 'sk-proj-readyKey0123');
+    void saveTestKey(openaiLiveProvider, { apiKey: 'sk-proj-readyKey0123' });
     await store.refreshReadiness(openaiLiveProvider, noAuth);
     expect(useProviderStore.getState().readiness.openai_live).toEqual({ state: 'ready', models: [{ id: 'gpt-live-1' }] });
     store.updateSettings(openaiLiveProvider, { voice: 'coral' });
@@ -150,7 +151,7 @@ describe('the OpenAI Live definition', () => {
     const entry = useProviderStore.getState().entries.openai_live;
     await store.refreshReadiness(openaiLiveProvider, noAuth, { settings: entry.settings, credentials: entry.credentials, pair: entry.pair, legs: ['speaker'] });
     expect(fetch).toHaveBeenCalledTimes(1);
-    store.setCredential(openaiLiveProvider, 'apiKey', 'sk-proj-otherKey0123');
+    void saveTestKey(openaiLiveProvider, { apiKey: 'sk-proj-otherKey0123' });
     expect(useProviderStore.getState().readiness.openai_live).toEqual({ state: 'unknown' });
   });
 });

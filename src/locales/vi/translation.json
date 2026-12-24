@@ -2026,7 +2026,20 @@
       },
       "findModels": "Tìm mô hình",
       "configure": "Thiết lập",
-      "manageModels": "Quản lý mô hình"
+      "manageModels": "Quản lý mô hình",
+      "keys": {
+        "unused": "Không dùng",
+        "replace": "Thay",
+        "remove": "Xóa",
+        "another": "Khóa khác",
+        "usedBy": "Được dùng bởi",
+        "replaceNote": "Các cài đặt sẵn này sẽ dùng khóa mới:",
+        "removeNote": "Các cài đặt sẵn này sẽ cần một khóa:",
+        "removeSynced": "Khóa này cũng bị xóa khỏi các máy tính khác của bạn.",
+        "replaceFor": "Thay {{key}}",
+        "removeFor": "Xóa {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Cách phối hợp",
@@ -2136,7 +2149,7 @@
       "empty": "Hiện không có gì hiển thị ở đây: cả hai phía đều đang đặt là \"Không hiển thị\"."
     },
     "intro": {
-      "accounts": "Tài khoản và khóa: mỗi dịch vụ chỉ cần điền một lần. Sau đó, việc nó làm được chọn trong “Phiên và âm thanh”.",
+      "accounts": "Khóa và tài khoản của từng dịch vụ. Khi có cài đặt sẵn, mỗi cài đặt sẵn dùng khóa được chọn ở đây; việc một dịch vụ làm được chọn trong “Phiên và âm thanh”.",
       "models": "Mọi mô hình đã tải về máy này đều được quản lý ở đây: mô hình cho phiên, mô hình phụ trợ và giọng đã nhập.",
       "audio": "Micro, giọng nói và âm thanh của phía bên kia. Mọi thứ đều đổi được trong phiên, trừ “Bản dịch phía bên kia nghe” và “Xem lại trước khi nói”.",
       "display": "Cùng giá trị với các nút phía trên cuộc hội thoại và trên thanh phụ đề: đổi ở đâu cũng vậy, có hiệu lực ngay. Cửa sổ chính và chế độ phụ đề có giá trị riêng."
@@ -2639,14 +2652,14 @@
     "label": "Cài đặt sẵn",
     "none": "Cài đặt hiện tại (không thuộc cài đặt sẵn nào)",
     "saveAs": "+ Lưu thành cài đặt sẵn…",
-    "hint": "Các cài đặt của trang này và của “Danh sách từ và bối cảnh”, được lưu thành một bộ và chuyển bằng một cú nhấp. Các thay đổi được ghi vào cài đặt sẵn hiện tại.",
+    "hint": "Các cài đặt của “Phiên và âm thanh” và “Danh sách từ và bối cảnh”, cùng khóa mà mỗi dịch vụ dùng, được lưu thành một bộ và chuyển bằng một cú nhấp. Các thay đổi được ghi vào cài đặt sẵn hiện tại.",
     "new": "Cài đặt sẵn mới…",
     "rename": "Đổi tên “{{name}}”…",
     "delete": "Xóa “{{name}}”…",
     "name": "Tên",
     "save": "Lưu",
     "cancel": "Hủy",
-    "newHint": "Sao chép các cài đặt hiện tại; các thay đổi sau đó trên hai trang này được ghi vào cài đặt sẵn mới.",
+    "newHint": "Sao chép các cài đặt hiện tại; các thay đổi sau đó được ghi vào cài đặt sẵn mới.",
     "deleteConfirm": "Xóa “{{name}}”? Các cài đặt hiện tại được giữ nguyên.",
     "deleteAction": "Xóa",
     "full": "Bạn có thể giữ tối đa {{count}} cài đặt sẵn.",

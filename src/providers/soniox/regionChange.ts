@@ -28,8 +28,11 @@ export function sonioxRegionWarning(s: SonioxSettings, from: SonioxRegion, to: S
 
 const entryOf = (p: AnyProvider) => useProviderStore.getState().entries[p.id];
 
-/** `auth` serves only the reconciliation of the new region's voice field after the write; the change itself needs no account. */
-export async function requestSonioxRegionChange(p: AnyProvider, from: SonioxRegion, to: SonioxRegion, auth?: AuthContext): Promise<boolean> {
+/**
+ * `auth` serves only the reconciliation of the new region's voice field after the write; the change itself needs no account.
+ * `apply` makes the change in place of the settings write here, when more goes with it; false when it did not.
+ */
+export async function requestSonioxRegionChange(p: AnyProvider, from: SonioxRegion, to: SonioxRegion, auth?: AuthContext, apply?: () => boolean): Promise<boolean> {
   if (from === to || currentRunPhase() !== 'idle') return false;
   const entry = entryOf(p);
   if (!entry) return false;
@@ -48,7 +51,8 @@ export async function requestSonioxRegionChange(p: AnyProvider, from: SonioxRegi
     const now = entryOf(p);
     if (!now || asSonioxRegion((now.settings as SonioxSettings).region) !== from) return false;
   }
-  await useProviderStore.getState().updateSettings(p, { region: to });
+  if (!apply) useProviderStore.getState().updateSettings(p, { region: to });
+  else if (!apply()) return false;
   void reconcileSonioxVoiceField(p, to, () => currentAuth() ?? auth);
   return true;
 }

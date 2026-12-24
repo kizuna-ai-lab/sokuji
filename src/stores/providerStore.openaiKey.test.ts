@@ -22,6 +22,7 @@ import { runsOn } from './lineUpStore.testing';
 import { openaiProvider } from '../providers/openai/provider';
 import { openaiTranslateProvider } from '../providers/openai_translate/provider';
 import { openaiLiveProvider } from '../providers/openai_live/provider';
+import { saveTestKey } from './keyStore.testing';
 
 const entry = (id: string) => useProviderStore.getState().entries[id];
 
@@ -66,8 +67,7 @@ describe('one OpenAI key', () => {
     stored.set('settings.openai.apiKey', 'sk-o'); stored.set('settings.openaiLive.apiKey', 'sk-l');
     await useProviderStore.getState().load(openaiProvider);
     await useProviderStore.getState().load(openaiLiveProvider);
-    useProviderStore.getState().setCredential(openaiLiveProvider, 'apiKey', 'sk-new');
-    expect(await useProviderStore.getState().flush(openaiLiveProvider, ['apiKey'])).toBe(true);
+    await saveTestKey(openaiLiveProvider, { apiKey: 'sk-new' });
     expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-new' }]]);
     expect(entry('openai').credentials.apiKey).toBe('sk-new');
     expect(entry('openai_live').credentials.apiKey).toBe('sk-new');
@@ -81,8 +81,8 @@ describe('one OpenAI key', () => {
   });
 });
 
-// PR review: the one key stays one key across a load in flight, and a flush answers for it.
-describe('one OpenAI key — loads and saves in flight', () => {
+// PR review: the one key stays one key across a load in flight.
+describe('one OpenAI key — a load in flight', () => {
   it('a key changed while another OpenAI provider is still loading reaches that provider', async () => {
     stored.set('settings.openai.apiKey', 'sk-old');
     await useProviderStore.getState().load(openaiProvider);
@@ -95,20 +95,10 @@ describe('one OpenAI key — loads and saves in flight', () => {
     });
     const loading = useProviderStore.getState().load(openaiLiveProvider);
     await new Promise((resolve) => { setTimeout(resolve, 0); });
-    useProviderStore.getState().setCredential(openaiProvider, 'apiKey', 'sk-new');
+    void saveTestKey(openaiProvider, { apiKey: 'sk-new' });
     release();
     await loading;
     expect(entry('openai_live').credentials.apiKey).toBe('sk-new');
   });
 
-  it('a flush of one OpenAI provider retries the one key and says when it did not land', async () => {
-    await useProviderStore.getState().load(openaiLiveProvider);
-    const write = vault.write;
-    vault.write = async () => { throw new Error('denied'); };
-    useProviderStore.getState().setCredential(openaiLiveProvider, 'apiKey', 'sk-x');
-    expect(await useProviderStore.getState().flush(openaiLiveProvider)).toBe(false);
-    vault.write = write;
-    expect(await useProviderStore.getState().flush(openaiLiveProvider)).toBe(true);
-    expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-x' }]]);
-  });
 });

@@ -2026,7 +2026,20 @@
       },
       "findModels": "Buscar modelos",
       "configure": "Configurar",
-      "manageModels": "Gestionar modelos"
+      "manageModels": "Gestionar modelos",
+      "keys": {
+        "unused": "Sin usar",
+        "replace": "Reemplazar",
+        "remove": "Quitar",
+        "another": "Otra clave",
+        "usedBy": "Usada por",
+        "replaceNote": "Estos preajustes usarán la clave nueva:",
+        "removeNote": "Estos preajustes necesitarán una clave:",
+        "removeSynced": "También se quita de tus otros ordenadores.",
+        "replaceFor": "Reemplazar {{key}}",
+        "removeFor": "Quitar {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Combinación",
@@ -2136,7 +2149,7 @@
       "empty": "Ahora no se muestra nada aquí: las dos partes están en «Nada»."
     },
     "intro": {
-      "accounts": "Cuentas y claves: cada servicio se rellena una sola vez. Después, lo que hace se elige en «Sesión y audio».",
+      "accounts": "Las claves y cuentas de cada servicio. Si hay preajustes, cada uno usa la clave elegida aquí; lo que hace un servicio se elige en «Sesión y audio».",
       "models": "Aquí se gestionan todos los modelos descargados en este ordenador: los de las sesiones, los auxiliares y las voces importadas.",
       "audio": "Micrófono, voz y el audio de la otra parte. Todo menos «Traducción que oye la otra parte» y «Revisar antes de hablar» se puede cambiar durante una sesión.",
       "display": "Los mismos valores que los botones de encima de la conversación y de la barra de subtítulos: se cambien donde se cambien, se aplican al instante. La ventana principal y el modo subtítulos tienen los suyos."
@@ -2639,14 +2652,14 @@
     "label": "Ajuste",
     "none": "Ajustes actuales (sin preajuste)",
     "saveAs": "+ Guardar como preajuste…",
-    "hint": "Los ajustes de esta página y de «Lista de palabras y contexto», guardados como un conjunto y cambiados con un clic. Los cambios se registran en el preajuste actual.",
+    "hint": "Los ajustes de «Sesión y audio» y de «Lista de palabras y contexto», y la clave que usa cada servicio, guardados como un conjunto y cambiados con un clic. Los cambios se registran en el preajuste actual.",
     "new": "Nuevo preajuste…",
     "rename": "Cambiar nombre de «{{name}}»…",
     "delete": "Eliminar «{{name}}»…",
     "name": "Nombre",
     "save": "Guardar",
     "cancel": "Cancelar",
-    "newHint": "Copia los ajustes actuales; los cambios posteriores en estas dos páginas se registran en el nuevo preajuste.",
+    "newHint": "Copia los ajustes actuales; los cambios posteriores se registran en el nuevo preajuste.",
     "deleteConfirm": "¿Eliminar «{{name}}»? Los ajustes actuales se quedan como están.",
     "deleteAction": "Eliminar",
     "full": "Puedes guardar hasta {{count}} preajustes.",

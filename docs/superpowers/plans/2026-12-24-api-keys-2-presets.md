@@ -57,15 +57,17 @@ remove) across the vault, the provider settings and the presets; every screen go
 
 ```ts
 /** Changes the stored values of the presets, after every write heard so far is recorded. The same values back change nothing. */
-export function editPresetValues(change: (values: Readonly<Record<string, unknown>>) => Record<string, unknown>): Promise<PresetResult>;
+export function editPresetValues(change: (values: Readonly<Record<string, unknown>>, presetId: string) => Record<string, unknown>): Promise<PresetResult>;
 ```
 
-`presetKeys()` gains `{ key: keyRef(place), fallback: '' }` for each place of an own-key provider; `authMode` of
+`presetKeys()` gains `keyRef(place)` for each place of an own-key provider, without a fallback (a preset made while no key
+was ever chosen names none, which is not "none on purpose"); `authMode` of
 `volcengine_ast2` and `palabraai` and `region` of `soniox` leave `OTHER_PAGE_FIELDS`. `providerStore.reload()` reads the
 references again and puts settings and credentials of a provider in one step, so no check sees one without the other.
 `usePresetStore.load()` does not wait for the vault, because the system may be asking the user about its keychain. Once
 `migrateAll(PROVIDERS)` is done, each preset with no `keyRef(place)` value is given the entry `migrated[place]` names and
-that entry's `with` (as `settings.<p.settings.key>.<field>`, only where the preset has none). A list that changes nothing
+that entry's `with` (as `settings.<p.settings.key>.<field>`, only where the preset has none; a field the entry lacks is
+the provider's default). The current preset gets the key in use. A list that changes nothing
 is not written.
 
 - [ ] **Step 1: Write the failing tests**
@@ -104,25 +106,34 @@ export function maskKey(value: string): string;               // 'AIza…x7Kp' |
 /** The entry's line: its main secret masked; the compatible service's address first. */
 export function entryLabel(p: AnyProvider, entry: KeyEntry): string;
 // src/app/apiKeys.ts
-export type KeyResult = 'done' | 'locked' | 'failed';
+export type KeyResult = 'done' | 'locked' | 'declined' | 'failed';   // 'declined': the user kept the Soniox region
 export interface KeyInput { values: Record<string, string>; with?: Record<string, unknown> }
 export function addKey(p: AnyProvider, input: KeyInput): Promise<KeyResult>;
+/** The one field: replaces the only key while there is no preset, else adds another. */
+export function saveKey(p: AnyProvider, input: KeyInput): Promise<KeyResult>;
+export function isOnlyKey(place: string, presets: readonly unknown[], keys: Pick<KeyStoreState, 'document' | 'refs'>): boolean;
 export function chooseKey(p: AnyProvider, id: string): Promise<KeyResult>;
 export function replaceKey(p: AnyProvider, id: string, input: KeyInput): Promise<KeyResult>;
 export function removeKey(p: AnyProvider, id: string): Promise<KeyResult>;
-export function presetsUsing(place: string, id: string, state: PresetStore, refs: KeyStoreState['refs']): readonly SessionPreset[];
+export function presetsUsing(place: string, id: string, state: Pick<PresetStore, 'presets' | 'current'>, refs: KeyStoreState['refs']): readonly SessionPreset[];
 ```
 
 The main secret is the first `secret` field that `fields(settings with entry.with)` shows and has a value. Values are
-trimmed. `locked` when `currentRunPhase() !== 'idle'` or the preset store is `busy`, asked again after each await that
-precedes a write.
+trimmed. `locked` when `currentRunPhase() !== 'idle'`, the preset store is `busy` or the vault is not read yet, asked again
+after each await that precedes a write.
 
-- `chooseKey`: writes the reference and the entry's `with` (through `updateSettings`), shown in one step; the recorder does the rest.
+Every action shows its result at once and stores it in one order: the vault, then the presets, then the reference (as the
+vault change's `after`). A key that could not be stored is in use until the app closes and is named nowhere that lasts;
+the action answers `failed`. The settings that go with a key are stored with the reference (`providerStore.storeSettings`).
+A change belongs to the preset it was made in: that one gets it once stored, whichever is current by then, unless a newer
+choice was made there. A key that is shown but not stored yet is stored before anything names it. Before the reference moves, presets that name no key yet get the one in use so far.
+
+- `chooseKey`: writes the reference and the entry's `with` (through `providerStore.changeWithKey`), shown in one step; the recorder does the rest.
 - `addKey`: an equal entry of the place (`sameValues`) is chosen; else a new one is made and chosen. When the place had no
   entry before, `editPresetValues` gives it to every preset whose reference is empty or absent.
 - `replaceKey`: values and `with` change in place, and `with` is written to the settings and to every preset that names
   the entry. When equal to another entry, every reference moves to that one, then this entry goes.
-- `removeKey`: the live reference and the presets' become `''`, then the entry goes.
+- `removeKey`: the entry goes, then the live reference and the presets' become `''`. A reference to an entry that is gone reads as none meanwhile.
 - A change of the Soniox region here goes through `requestRegionChange`, so the voice is asked about as today; declined,
   nothing is stored. Its `apply` step puts the region and the key in effect together, and only then is the voice checked.
 
@@ -137,7 +148,7 @@ it('gives a second key to the current preset only');
 it('gives the first key to a preset with none, and not to one that names a removed key'); // '' yes; an id, no
 it('replacing with another saved key joins the two');
 it('does nothing once a session started while it waited');
-it('a failed vault write leaves references and presets as they were');
+it('a failed vault write leaves the stored references and presets as they were');
 ```
 
 - [ ] **Step 2:** `npx vitest run src/app/apiKeys.test.ts src/lib/keys` → FAIL
@@ -157,12 +168,13 @@ its choice (`authMode`) is part of the draft. `SonioxKeyForm` takes `onSave` too
 `with: { region }`; its rule for which region accepts the key stays.
 
 After `done` the form checks readiness and reports `api_key_validated` as today. A refused key is kept and shown as
-refused. The wizard calls `addKey` with the shown fields, the draft over the saved values, and Finish fails with
+refused; a declined region question stores nothing and keeps the text. The wizard and `ProviderPicker` (the development preview's) call
+`saveKey` with the shown fields, the draft over the saved values, and Finish fails with
 `SetupPersistError` unless it answers `done`; no field filled in means no call.
 
 - [ ] **Step 1: Write the failing tests:** typing stores nothing; Enter and Validate store once; a refused key is kept; the authentication choice is stored with the key and not before; Soniox's key found in another region stores key and region together; the wizard's second run with an unchanged key adds no entry; Finish fails when the vault does.
 - [ ] **Step 2:** `npx vitest run src/components/providers src/components/SettingsPage src/components/SetupWizard` → FAIL
-- [ ] **Step 3:** Implement; replace `setCredential` in tests by `addKey` or a seeded vault.
+- [ ] **Step 3:** Implement; replace `setCredential` in tests by `saveTestKey` (`src/stores/keyStore.testing.ts`) or a seeded vault.
 - [ ] **Step 4:** Same command, `npx tsc --noEmit` → PASS
 - [ ] **Step 5:** Commit `feat(keys): store a key when it is confirmed`
 
@@ -174,13 +186,15 @@ refused. The wizard calls `addKey` with the shown fields, the draft over the sav
 
 **Interfaces**
 - Consumes: Task 2's actions, `entriesOf`, `entryLabel`, `presetsUsing`.
-- Produces: `KeyList({ provider, disabled, renderForm }: { provider: AnyProvider; disabled: boolean; renderForm(onSave: (input: KeyInput) => Promise<KeyResult>): ReactNode })`; `PresetChips({ names, max }: { names: readonly string[]; max?: number })`, `max` absent: all.
+- Produces: `KeyList({ provider, name, disabled, detail?, switchTo?, renderForm, formRemoves?, onCheck })`, where
+  `renderForm(form: KeyForm): ReactNode` and `KeyForm = { kind: 'inUse' | 'another' | 'replace'; entry?; disabled; onSave; onRemove?; onCheck }`;
+  `detail(entry)` is what else tells a key apart (a Soniox key's region); `switchTo(entry)` names the way back to it; `PresetChips({ names, max }: { names: readonly string[]; max?: number })`, `max` absent: all.
 
 - `PresetTitleControl` shows in the title row of Accounts too.
 - Row: state, mask of the key in use, setup guide link.
-- Open, with one key and no preset: the form as today. Else a radio group of the place's keys, each with its chips
+- Open, with one key and no preset: the form as today, with a Remove that asks first. Else a radio group of the place's keys, each with its chips
   (or "Not used"), Replace and Remove, then the form titled "Another key".
-- Replace opens the form in that key's row, under the names of every preset that uses it. Remove confirms with the same
+- Replace opens the form in that key's row, under the names of every preset that uses it, with what is not secret (an address, an app id) filled in and the secret empty, its mask as the placeholder; what is not typed over stays. Remove confirms with the same
   names; in the extension it adds that the key also goes from the user's other computers.
 
 Copy (en), keys under `settingsPage.accounts.keys`:
@@ -216,6 +230,8 @@ it('never renders a whole key');
 
 **Files:** Modify `src/components/SettingsPage/LineUpCategory.tsx`, its SCSS and its test.
 
+`ProviderOptionModel.usedKey` carries the label; `LineUpCategory` shows it in the select, for every service with a key in use.
+
 - [ ] **Step 1: Failing tests:** an own-key stage card, and the Notes card, show `entryLabel` of the key in use beside the
   service's name; a hosted, local or online service, and one without a key, show none; switching presets changes it.
 - [ ] **Step 2:** `npx vitest run src/components/SettingsPage/LineUpCategory` → FAIL
@@ -225,7 +241,7 @@ it('never renders a whole key');
 
 ### Task 6: Checks in the real app
 
-**Files:** Create `e2e/specs/key-presets.spec.ts`.
+**Files:** Create `e2e/specs/key-presets.spec.ts` and `e2e/support/keys.ts` (shared with `key-vault.spec.ts`, which presses Enter now).
 
 - [ ] **Step 1:** e2e with the OpenAI stand-in: two presets on two keys, switch, and the request carries the right key each
   time; relaunch keeps the choice; removing one key makes its preset ask for a key, and the other still works.
@@ -233,3 +249,47 @@ it('never renders a whole key');
 - [ ] **Step 3:** Screenshots of the page in Chinese, English, German and Arabic, light and dark, at the narrow width of the side panel; compare with the mock-ups.
 - [ ] **Step 4:** Extension: two computers' profiles share the keys and keep their own choice; removing one removes it from both.
 - [ ] **Step 5:** `npx tsc --noEmit`, four test shards at once, commit `test(e2e): a key per preset`
+
+---
+
+## As built
+
+The tasks above are kept in step with the code. What changed on the way, and why:
+
+- The preset list does not wait for the vault: the system may be asking the user about its keychain. Older presets get
+  their keys once it is read.
+- The vault is written before any reference or preset, on removal too: a change that was not stored then leaves everything
+  as it was at the next launch, the region and the authentication choice too.
+- One field, one key, no preset: a key entered there replaces the one before. Otherwise a corrected typing error would
+  have left the wrong key in the list.
+- An authentication choice changed on its own goes through the same actions with the same key, which keeps the entry's
+  `with` true (from part 1's review). The region drop-down in Session and audio changes the setting alone: a Soniox key
+  works in one region only, so the entry keeps its own and its line offers the way back. Emptying a field no longer removes a key or makes a new id (from the same).
+- While another key is typed, the row's state stays that of the key in use; before, every keystroke was stored and made it
+  "not verified".
+- The texts that spoke of "these two pages" with session presets no longer count them.
+- After the review of the whole branch: a change stays with the preset it was made in; a key that was not stored is stored
+  before anything names it or its plain copy goes; region and authentication are stored after the vault; the way back to
+  a key's region; Replace keeps a secret that is not typed over.
+- Left as they are: a long right-to-left preset name is cut at its beginning in a left-to-right window; typed text goes when
+  the row changes between the one field and the list; in the extension, a key typed on a computer that has not updated, after another one migrated, is not
+  taken over when it updates; an older Soniox entry whose key is in another region's field has to be replaced to be used
+  from the list; when the vault is first read by Try again, older presets get their keys at the next launch and use the
+  key in use until then.
+- From part 1's reviews: a key the user names, adds, chooses or replaces in use (`take`), and a preset switched to that
+  names another key (`showRefs`), count as the user's choice (`noteKeyChange`, `refVersion`), so a key that Try again
+  moves later in the launch is stored but not put in use over it. One saved while the move still reads the old values
+  lands before the move's own change, so its being stored first does not keep it in use.
+- From the review of the presets' part: when the presets cannot be written, the key in use is not stored either, so a
+  preset that names no key keeps the one it used; a step after a choice that fails, with no change of the vault too, is
+  said as not stored and done by Try again; Find models asks with the address and key typed, which are not stored for
+  that; a Soniox key put in place of another keeps that one's region when Soniox cannot be asked.
+- From its second review: a choice is done once the current preset has recorded it too; until then it is said as not
+  stored. After a save that was not stored, the form's button stores again before it checks. The region a replaced Soniox
+  key keeps is that of the field the key is in, as a moved key may have no region of its own.
+- From part 1's check on macOS: while the saved keys cannot be read, a row whose key is chosen says it can't be read now
+  and its button is View; a link to the key leaves it closed, and opened by the user it shows the one empty field, as a
+  row with no keys does, without asking for a key, until the keys are read.
+- Checked in the real app on Linux: the three e2e specs, the pages in Chinese, English, German and Arabic, light and dark,
+  1200 and 380 px wide. The built extension in Chromium, two profiles, the synced items carried over by hand: both have the
+  keys, each keeps its own choice, a key removed on one is gone on the other, which then needs a key.

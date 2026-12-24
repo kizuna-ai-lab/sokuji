@@ -34,7 +34,7 @@ export async function readValues(
   const values: Record<string, unknown> = {};
   keys.forEach((k, i) => {
     if (!k.owner) {
-      values[k.key] = fixed[i];
+      if (fixed[i] !== undefined) values[k.key] = fixed[i];
       return;
     }
     const read = byProvider.get(k.owner.provider.id)!;

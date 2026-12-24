@@ -2026,7 +2026,20 @@
       },
       "findModels": "Find models",
       "configure": "Configure",
-      "manageModels": "Manage models"
+      "manageModels": "Manage models",
+      "keys": {
+        "unused": "Not used",
+        "replace": "Replace",
+        "remove": "Remove",
+        "another": "Another key",
+        "usedBy": "Used by",
+        "replaceNote": "These presets will use the new key:",
+        "removeNote": "These presets will need a key:",
+        "removeSynced": "It is also removed from your other computers.",
+        "replaceFor": "Replace {{key}}",
+        "removeFor": "Remove {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Line-up",
@@ -2136,7 +2149,7 @@
       "empty": "Nothing shows here now: both sides are set to “Nothing”."
     },
     "intro": {
-      "accounts": "Accounts and keys: each service is filled in once. Once it is, what it can do is chosen in \"Session and audio\".",
+      "accounts": "The keys and accounts of each service. With session presets, each preset uses the key chosen here; what a service does is chosen in \"Session and audio\".",
       "models": "Every model downloaded to this computer is managed here: the ones sessions use, the helpers, and imported voices.",
       "audio": "Microphone, speech and the other side's audio. Everything except \"Translation the other side hears\" and \"Review before speaking\" can be changed during a session.",
       "display": "The same values as the buttons above the conversation and on the caption bar: change them on either side, and they apply at once. The main window and caption mode each keep their own."
@@ -2639,14 +2652,14 @@
     "label": "Preset",
     "none": "Current settings (not in a preset)",
     "saveAs": "+ Save as preset…",
-    "hint": "This page's and “Word list and background”'s settings, saved as a set and switched with one click. Changes are recorded in the current preset.",
+    "hint": "The settings of “Session and audio” and “Word list and background”, and the key each service uses, saved as a set and switched with one click. Changes are recorded in the current preset.",
     "new": "New preset…",
     "rename": "Rename “{{name}}”…",
     "delete": "Delete “{{name}}”…",
     "name": "Name",
     "save": "Save",
     "cancel": "Cancel",
-    "newHint": "Copies the current settings; later changes on these two pages are recorded in the new preset.",
+    "newHint": "Copies the current settings; later changes are recorded in the new preset.",
     "deleteConfirm": "Delete “{{name}}”? The current settings stay as they are.",
     "deleteAction": "Delete",
     "full": "You can keep up to {{count}} presets.",

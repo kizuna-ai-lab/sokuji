@@ -2026,7 +2026,20 @@
       },
       "findModels": "Trouver les modèles",
       "configure": "Configurer",
-      "manageModels": "Gérer les modèles"
+      "manageModels": "Gérer les modèles",
+      "keys": {
+        "unused": "Non utilisée",
+        "replace": "Remplacer",
+        "remove": "Supprimer",
+        "another": "Une autre clé",
+        "usedBy": "Utilisée par",
+        "replaceNote": "Ces préréglages utiliseront la nouvelle clé :",
+        "removeNote": "Ces préréglages auront besoin d’une clé :",
+        "removeSynced": "Elle est aussi supprimée de vos autres ordinateurs.",
+        "replaceFor": "Remplacer {{key}}",
+        "removeFor": "Supprimer {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Composition",
@@ -2136,7 +2149,7 @@
       "empty": "Rien ne s’affiche ici pour l’instant : les deux côtés sont réglés sur « Rien »."
     },
     "intro": {
-      "accounts": "Comptes et clés : chaque service se renseigne une seule fois. Ensuite, ce qu’il fait se choisit dans « Session et audio ».",
+      "accounts": "Les clés et les comptes de chaque service. Avec des préréglages, chacun utilise la clé choisie ici ; ce que fait un service se choisit dans « Session et audio ».",
       "models": "Tous les modèles téléchargés sur cet ordinateur se gèrent ici : ceux des sessions, les modèles d’appoint et les voix importées.",
       "audio": "Micro, voix et son de l’autre partie. Tout se modifie pendant une session, sauf « Traduction entendue par l’autre partie » et « Vérifier avant de parler ».",
       "display": "Les mêmes valeurs que les boutons au-dessus de la conversation et sur la barre de sous-titres : où qu’on les change, elles s’appliquent aussitôt. La fenêtre principale et le mode sous-titres ont chacun les leurs."
@@ -2639,14 +2652,14 @@
     "label": "Préréglage",
     "none": "Réglages actuels (hors préréglage)",
     "saveAs": "+ Enregistrer comme préréglage…",
-    "hint": "Les réglages de cette page et de « Liste de mots et contexte », enregistrés en un ensemble et changés d’un clic. Les modifications sont enregistrées dans le préréglage actuel.",
+    "hint": "Les réglages de « Session et audio » et de « Liste de mots et contexte », ainsi que la clé de chaque service, enregistrés en un ensemble et changés d’un clic. Les modifications sont enregistrées dans le préréglage actuel.",
     "new": "Nouveau préréglage…",
     "rename": "Renommer « {{name}} »…",
     "delete": "Supprimer « {{name}} »…",
     "name": "Nom",
     "save": "Enregistrer",
     "cancel": "Annuler",
-    "newHint": "Copie les réglages actuels ; les modifications faites ensuite sur ces deux pages sont enregistrées dans le nouveau préréglage.",
+    "newHint": "Copie les réglages actuels ; les modifications faites ensuite sont enregistrées dans le nouveau préréglage.",
     "deleteConfirm": "Supprimer « {{name}} » ? Les réglages actuels restent tels quels.",
     "deleteAction": "Supprimer",
     "full": "Vous pouvez conserver jusqu’à {{count}} préréglages.",

@@ -70,10 +70,11 @@ describe('ProviderPanel', () => {
     await waitFor(() => expect(setSetting).toHaveBeenCalledWith('settings.fake.buildRefused', true));
   });
 
-  it('shows a credential field when the settings ask for one, and saves what is typed', async () => {
+  it('shows a credential field when the settings ask for one, and saves what is typed on Enter', async () => {
     render(<ProviderPanel providers={[fakeProvider]} auth={noAuth} />);
     fireEvent.click(await screen.findByRole('switch', { name: 'Require an API key' }));
     fireEvent.change(await screen.findByLabelText('setup.credentials.apiKey'), { target: { value: 'k1' } });
+    fireEvent.keyDown(screen.getByLabelText('setup.credentials.apiKey'), { key: 'Enter' });
     await waitFor(() => expect((useKeyStore.getState().document.keys).map((k) => [k.place, k.values.apiKey])).toEqual([['fake', 'k1']]));
   });
 

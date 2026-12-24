@@ -34,6 +34,8 @@ export interface ProviderOptionModel {
    */
   retiring?: string;
   recommended?: boolean;
+  /** The saved key it uses, masked: on the service chosen, since there may be several. */
+  usedKey?: string;
   /** The list's last line (owner, 2026-12-08): no choice, it says where the services left out come from. */
   footer?: boolean;
 }
@@ -69,7 +71,8 @@ export function useOptionModel(): (id: string, provider?: AnyProvider) => Provid
  * "KizunaAI"; an engine no longer updated says so after its name, before what it needs or why it cannot be combined.
  */
 export function optionText(m: ProviderOptionModel, recommend: (name: string) => string = (name) => name): string {
-  const base = m.vendor && m.vendorInText ? `${m.name} (${m.vendor})` : m.name;
+  const own = m.usedKey ? `${m.name} · ${m.usedKey}` : m.name;
+  const base = m.vendor && m.vendorInText ? `${m.name} (${m.vendor})` : own;
   const named = m.recommended ? recommend(base) : base;
   const tagged = m.retiring ? `${named} (${m.retiring})` : named;
   const note = m.blocked || m.needs;
@@ -104,6 +107,7 @@ export function ProviderOption({ model: m, rich, recommendedLabel }: { model: Pr
             </span>
           ) : null}
           {m.note && <span className="powered-by">{m.note}</span>}
+          {m.usedKey && <bdi className="key-mask">{m.usedKey}</bdi>}
           {m.recommended && recommendedLabel && <em className="provider-recommended">{recommendedLabel}</em>}
           {m.retiring && <em className="provider-retiring">{m.retiring}</em>}
           {m.blocked ? <em className="provider-blocked">{m.blocked}</em> : m.needs && <em className="provider-needs">{m.needs}</em>}

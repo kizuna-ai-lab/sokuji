@@ -29,6 +29,7 @@ import { geminiTextProvider } from '../providers/gemini_text/provider';
 import { openaiProvider } from '../providers/openai/provider';
 import { openaiCompatibleProvider } from '../providers/openai_compatible/provider';
 import { openaiTextProvider } from '../providers/openai_text/provider';
+import { saveTestKey } from './keyStore.testing';
 
 const entry = (id: string) => useProviderStore.getState().entries[id];
 
@@ -49,8 +50,7 @@ describe("the text models' keys", () => {
     await useProviderStore.getState().load(openaiTextProvider);
     await useProviderStore.getState().load(openaiProvider);
     expect(entry('openai_text').credentials.apiKey).toBe('sk-test-one');
-    useProviderStore.getState().setCredential(openaiTextProvider, 'apiKey', 'sk-test-two');
-    expect(await useProviderStore.getState().flush(openaiTextProvider, ['apiKey'])).toBe(true);
+    await saveTestKey(openaiTextProvider, { apiKey: 'sk-test-two' });
     expect(savedKeys()).toEqual([['openai', { apiKey: 'sk-test-two' }]]);
     expect(entry('openai').credentials.apiKey).toBe('sk-test-two');
   });
@@ -64,8 +64,7 @@ describe("the text models' keys", () => {
     expect(entry('gemini').credentials.apiKey).toBe('gm-test-old');
     expect(entry('gemini_text').credentials.apiKey).toBe('gm-test-old');
     useProviderStore.setState({ readiness: { gemini: { state: 'ready', models: [] }, gemini_text: { state: 'ready', models: [] } } });
-    useProviderStore.getState().setCredential(geminiTextProvider, 'apiKey', 'gm-test-new');
-    expect(await useProviderStore.getState().flush(geminiTextProvider, ['apiKey'])).toBe(true);
+    await saveTestKey(geminiTextProvider, { apiKey: 'gm-test-new' });
     // One key, at one place.
     expect(savedKeys()).toEqual([['gemini', { apiKey: 'gm-test-new' }]]);
     expect(entry('gemini').credentials.apiKey).toBe('gm-test-new');
@@ -78,9 +77,8 @@ describe("the text models' keys", () => {
     stored.set('settings.openaiCompatible.apiKey', 'sk-test-retired');
     await useProviderStore.getState().load(openaiCompatibleProvider);
     expect(entry('openai_compatible').credentials).toEqual({ baseUrl: '', apiKey: '' });
-    useProviderStore.getState().setCredential(openaiCompatibleProvider, 'baseUrl', 'http://localhost:11434/v1');
-    await useProviderStore.getState().flush(openaiCompatibleProvider, ['baseUrl']);
-    expect(savedKeys()).toEqual([['compatibleText', { baseUrl: 'http://localhost:11434/v1', apiKey: '' }]]);
+    await saveTestKey(openaiCompatibleProvider, { baseUrl: 'http://localhost:11434/v1' });
+    expect(savedKeys()).toEqual([['compatibleText', { baseUrl: 'http://localhost:11434/v1' }]]);
   });
 
   it('a change of the model or the reasoning forgets the readiness answer, and is stored as chosen', async () => {

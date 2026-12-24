@@ -34,6 +34,7 @@ import { RealtimeSettingsView } from './RealtimeSettings';
 import { RealtimeTurnDetectionControls, RealtimeTurnDetectionHelp, RealtimeTurnDetectionSummary } from './RealtimeTurnDetection';
 import { migrateRealtimeSettings, REALTIME_DEFAULTS, REALTIME_LEGACY_KEYS, realtimeCredentials, realtimeLanguages, type RealtimeSettings } from './settings';
 import { AUTO_CTX, configFor, KEY, SHARED } from './testing';
+import { saveTestKey } from '../../stores/keyStore.testing';
 
 const [whole] = openaiProvider.units;
 
@@ -158,7 +159,7 @@ describe('the OpenAI Realtime definition', () => {
     vi.stubGlobal('fetch', fetch);
     const store = useProviderStore.getState();
     await store.load(openaiProvider);
-    store.setCredential(openaiProvider, 'apiKey', 'sk-proj-readyKey0123');
+    void saveTestKey(openaiProvider, { apiKey: 'sk-proj-readyKey0123' });
     await store.refreshReadiness(openaiProvider, noAuth);
     expect(useProviderStore.getState().readiness.openai).toEqual({ state: 'ready', models: [{ id: 'gpt-realtime-2.1-mini' }] });
     store.updateSettings(openaiProvider, { threshold: 0.7 });
@@ -167,7 +168,7 @@ describe('the OpenAI Realtime definition', () => {
     const entry = useProviderStore.getState().entries.openai;
     await store.refreshReadiness(openaiProvider, noAuth, { settings: entry.settings, credentials: entry.credentials, pair: entry.pair, legs: ['speaker'] });
     expect(fetch).toHaveBeenCalledTimes(1);
-    store.setCredential(openaiProvider, 'apiKey', 'sk-proj-otherKey0123');
+    void saveTestKey(openaiProvider, { apiKey: 'sk-proj-otherKey0123' });
     expect(useProviderStore.getState().readiness.openai).toEqual({ state: 'unknown' });
   });
 });

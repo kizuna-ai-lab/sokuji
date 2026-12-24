@@ -2026,7 +2026,20 @@
       },
       "findModels": "Procurar modelos",
       "configure": "Configurar",
-      "manageModels": "Gerenciar modelos"
+      "manageModels": "Gerenciar modelos",
+      "keys": {
+        "unused": "Não usada",
+        "replace": "Substituir",
+        "remove": "Remover",
+        "another": "Outra chave",
+        "usedBy": "Usada por",
+        "replaceNote": "Estas predefinições usarão a nova chave:",
+        "removeNote": "Estas predefinições precisarão de uma chave:",
+        "removeSynced": "Ela também é removida dos seus outros computadores.",
+        "replaceFor": "Substituir {{key}}",
+        "removeFor": "Remover {{key}}",
+        "more": "+{{count}}"
+      }
     },
     "lineup": {
       "title": "Composição",
@@ -2136,7 +2149,7 @@
       "empty": "Nada aparece aqui agora: os dois lados estão em “Nada”."
     },
     "intro": {
-      "accounts": "Contas e chaves: cada serviço é preenchido uma única vez. Depois, o que ele faz é escolhido em “Sessão e áudio”.",
+      "accounts": "As chaves e contas de cada serviço. Com predefinições, cada uma usa a chave escolhida aqui; o que um serviço faz é escolhido em “Sessão e áudio”.",
       "models": "Todos os modelos baixados neste computador são gerenciados aqui: os das sessões, os auxiliares e as vozes importadas.",
       "audio": "Microfone, fala e o áudio do outro lado. Tudo, exceto “Tradução que o outro lado ouve” e “Revisar antes de falar”, pode ser alterado durante uma sessão.",
       "display": "Os mesmos valores dos botões acima da conversa e da barra de legendas: onde quer que mude, vale na hora. A janela principal e o modo legenda têm os seus próprios."
@@ -2639,14 +2652,14 @@
     "label": "Predefinição",
     "none": "Configurações atuais (fora de uma predefinição)",
     "saveAs": "+ Salvar como predefinição…",
-    "hint": "As configurações desta página e de “Lista de palavras e contexto”, salvas como um conjunto e trocadas com um clique. As alterações são registradas na predefinição atual.",
+    "hint": "As configurações de “Sessão e áudio” e de “Lista de palavras e contexto”, e a chave que cada serviço usa, salvas como um conjunto e trocadas com um clique. As alterações são registradas na predefinição atual.",
     "new": "Nova predefinição…",
     "rename": "Renomear “{{name}}”…",
     "delete": "Excluir “{{name}}”…",
     "name": "Nome",
     "save": "Salvar",
     "cancel": "Cancelar",
-    "newHint": "Copia as configurações atuais; as alterações feitas depois nessas duas páginas são registradas na nova predefinição.",
+    "newHint": "Copia as configurações atuais; as alterações feitas depois são registradas na nova predefinição.",
     "deleteConfirm": "Excluir “{{name}}”? As configurações atuais permanecem como estão.",
     "deleteAction": "Excluir",
     "full": "Você pode manter até {{count}} predefinições.",

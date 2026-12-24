@@ -8,7 +8,7 @@ import { PresetMenu, type PresetAction } from './PresetMenu';
 import { PresetNamePopover, type PresetPanel } from './PresetNamePopover';
 import './SessionPresets.scss';
 
-/** The preset button in the title row of "Session and audio" and "Word list and background". */
+/** The preset button in the title row of "Session and audio", "Word list and background" and "Accounts and keys". */
 export function PresetTitleControl() {
   const { t } = useTranslation();
   const presets = usePresetStore((s) => s.presets);
@@ -111,7 +111,7 @@ export function PresetTitleControl() {
           anchor={button.current}
           placement="bottom-end"
           surface="settings"
-          hint={t('sessionPresets.hint', "This page's and “Word list and background”'s settings, saved as a set and switched with one click. Changes are recorded in the current preset.")}
+          hint={t('sessionPresets.hint', 'The settings of “Session and audio” and “Word list and background”, and the key each service uses, saved as a set and switched with one click. Changes are recorded in the current preset.')}
           actions={actions}
           onClose={() => setMenuOpen(false)}
         />

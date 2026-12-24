@@ -423,6 +423,9 @@ $lineup-rows-min: 600px;
   selectedcontent .provider-select__name { font-size: 13px; font-weight: vars.$weight-normal; }
 }
 
+// A saved key by its first and last characters: digits and letters of one width, so two keys compare at a glance.
+.key-mask { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: vars.$text-primary; overflow-wrap: anywhere; }
+
 // What an option lacks: why it cannot be combined (blocked), or what it needs before a session starts on it.
 .provider-blocked,
 .provider-needs {

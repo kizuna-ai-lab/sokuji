@@ -9,6 +9,7 @@ import {
   migrateSonioxSettings,
   sonioxCredentials,
   sonioxKeyField,
+  sonioxKeyRegion,
   SONIOX_LANGUAGES,
   sonioxLanguages,
   sonioxSpeakerVoice,
@@ -139,6 +140,14 @@ describe('India has its own key and voice fields', () => {
   it('migration keeps voiceIn and defaults a wrong-typed one', () => {
     expect(migrateSonioxSettings({ ...SONIOX_DEFAULTS, voiceIn: 'clone-in' }).voiceIn).toBe('clone-in');
     expect(migrateSonioxSettings({ ...SONIOX_DEFAULTS, voiceIn: 7 }).voiceIn).toBe('Adrian');
+  });
+});
+
+describe('sonioxKeyRegion', () => {
+  it("is the region of the field that holds a key: the given region's first, none without one", () => {
+    expect(sonioxKeyRegion({ apiKeyEu: 'k' }, 'us')).toBe('eu');
+    expect(sonioxKeyRegion({ apiKey: 'k', apiKeyJp: 'k' }, 'jp')).toBe('jp');
+    expect(sonioxKeyRegion({ apiKey: ' ' }, 'us')).toBeUndefined();
   });
 });
 

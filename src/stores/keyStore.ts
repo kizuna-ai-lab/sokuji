@@ -199,6 +199,36 @@ export function loadRef(place: string): Promise<string> {
   return load;
 }
 
+/**
+ * A session preset was applied: the reference of every place read so far is read again. Strict: a read that fails
+ * rejects. Answers what to call for the references as read, without those chosen meanwhile, which are newer; nothing is
+ * shown before `showRefs`.
+ */
+export async function readRefsAgain(): Promise<() => Record<string, string>> {
+  ownBackend();
+  const places = [...refLoads.keys()];
+  await Promise.all(refLoads.values());
+  const before = useKeyStore.getState().refs;
+  const service = ServiceFactory.getSettingsService();
+  const raw = await Promise.all(places.map((place) => service.getSetting<unknown>(keyRef(place), undefined, { strict: true })));
+  return () => {
+    const now = useKeyStore.getState().refs;
+    return Object.fromEntries(places.flatMap((place, i) =>
+      (raw[i] === undefined || raw[i] === null || now[place] !== before[place] ? [] : [[place, String(raw[i])]])));
+  };
+}
+
+/** Shows references read from storage. */
+export function showRefs(refs: Readonly<Record<string, string>>): void {
+  const shown = useKeyStore.getState().refs;
+  for (const [place, id] of Object.entries(refs)) {
+    unchosen.delete(place);
+    // Another key named by the preset switched to: the user's choice, made through it.
+    if (shown[place] !== id) noteKeyChange(place);
+  }
+  useKeyStore.setState((s) => ({ refs: { ...s.refs, ...refs } }));
+}
+
 /** Has a place use another entry ('' for none), at once; answers whether that was stored. */
 export function setRef(place: string, id: string): Promise<boolean> {
   ownBackend();
@@ -261,6 +291,12 @@ export function changeVault(change: Change, options: ChangeOptions = {}): Promis
   pending.push({ ...options, change });
   show();
   return serially(land);
+}
+
+/** Does what follows no change of the vault as what follows one: told until it is done, and tried again. */
+export function followUp(step: () => Promise<boolean>): Promise<boolean> {
+  ownBackend();
+  return serially(() => { following.push({ step, safe: false }); return follow(); });
 }
 
 /** Whether a change has not landed: then what is shown is not all stored. */
