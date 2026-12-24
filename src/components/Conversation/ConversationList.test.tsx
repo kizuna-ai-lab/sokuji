@@ -4,6 +4,7 @@ import type { Row } from '../../lib/projection/types';
 import type { DisplayItem } from '../../lib/view/filter';
 import { DRAFT_SETTLE_MS } from '../../lib/view/useDraftSettle';
 import { earsLegend, voicedEars, type FaceToFaceView } from '../MainPanel/useFaceToFace';
+import { useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { ConversationList, type ConversationListProps } from './ConversationList';
 
 vi.mock('react-i18next', () => ({
@@ -145,6 +146,63 @@ describe('ConversationList — rows', () => {
   });
 });
 
+describe('ConversationList — a joined line', () => {
+  const part = (id: string, text: string): Row => ({ key: `${id}:0`, segmentId: id, side: 'translation', start: 0, end: text.length, text, final: true });
+  const joined = (): DisplayItem => {
+    const rows = [part('t1', 'A.'), part('t2', 'B.')];
+    return rowItem({ row: { ...rows[0], text: 'A. B.', end: 5 }, rows });
+  };
+
+  it('draws the sentences as one paragraph, and lights karaoke through the sentences before the one playing', () => {
+    const { container } = render(<ConversationList {...props({ items: [joined()], lit: new Map([['t2', 1]]) })} />);
+    expect(container.querySelectorAll('.row-text')).toHaveLength(1);
+    expect(container.querySelector('.row-text')?.textContent).toBe('A. B.');
+    expect(container.querySelector('.karaoke-played')?.textContent).toBe('A. B');
+    expect(container.querySelector('.row-body.playing')).not.toBeNull();
+  });
+
+  it('lights nothing while none of its sentences plays', () => {
+    const { container } = render(<ConversationList {...props({ items: [joined()], lit: new Map([['other', 1]]) })} />);
+    expect(container.querySelector('.karaoke-played')).toBeNull();
+    expect(container.querySelector('.row-body.playing')).toBeNull();
+  });
+
+  it('replays every sentence of the line, and is playable once one of them is', () => {
+    const onReplay = vi.fn();
+    const { container } = render(<ConversationList {...props({ items: [joined()], onReplay, canReplay: (id) => id === 't2' })} />);
+    const button = container.querySelector('.row-play-btn') as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onReplay).toHaveBeenCalledWith('speaker', ['t1', 't2']);
+  });
+
+  it('shows a replay of any of its sentences as its own, and one elsewhere as another', () => {
+    const { container, rerender } = render(<ConversationList {...props({ items: [joined()], replaying: 't2' })} />);
+    const button = () => container.querySelector('.row-play-btn') as HTMLButtonElement;
+    expect(button().classList.contains('playing')).toBe(true);
+    expect(button().disabled).toBe(false);
+    rerender(<ConversationList {...props({ items: [joined()], replaying: 'x' })} />);
+    expect(button().classList.contains('playing')).toBe(false);
+    expect(button().disabled).toBe(true);
+  });
+
+  it("marks each sentence's reviewed speech under the line, with its words", () => {
+    useSpeechReviewStore.setState({ outcomes: new Map([['t1', 'played'], ['t2', 'unsent']]) });
+    try {
+      const review = { skip: vi.fn(), send: vi.fn() };
+      const { container } = render(<ConversationList {...props({ items: [joined()], review })} />);
+      expect([...container.querySelectorAll('.row-review__text')].map((e) => e.textContent)).toEqual(['A.', 'B.']);
+    } finally {
+      useSpeechReviewStore.setState({ outcomes: new Map() });
+    }
+  });
+
+  it('has nothing to replay when no sentence kept speech', () => {
+    const { container } = render(<ConversationList {...props({ items: [joined()], canReplay: () => false })} />);
+    expect((container.querySelector('.row-play-btn') as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
 describe('ConversationList — replay', () => {
   it("offers replay on a translation segment's last row, and replays that segment", () => {
     const onReplay = vi.fn();
@@ -152,7 +210,7 @@ describe('ConversationList — replay', () => {
     const button = container.querySelector('.row-play-btn') as HTMLButtonElement;
     expect(button.disabled).toBe(false);
     fireEvent.click(button);
-    expect(onReplay).toHaveBeenCalledWith('speaker', 's:speaker:2');
+    expect(onReplay).toHaveBeenCalledWith('speaker', ['s:speaker:2']);
   });
 
   it('disables the button while another segment replays, and where no pcm was kept', () => {

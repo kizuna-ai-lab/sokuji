@@ -45,8 +45,12 @@ export interface Playback extends PlaybackPort {
   /** As the port's, always present: the voice's queued seconds plus what the stretch worker will still return. */
   backlogS(voice: LegName): number;
   readonly queues: Readonly<Record<'speaker' | 'participant' | 'replay', QueueView<ClipKey>>>;
-  /** Plays a segment's kept speech on the outlet of its row — mine on me (the other person's in face-to-face), the other's on them — replacing any replay in progress. */
-  replay(leg: LegName, segment: Segment): void;
+  /**
+   * Plays a segment's kept speech on the outlet of its row — mine on me (the other person's in face-to-face), the
+   * other's on them — replacing any replay in progress. Several segments (a line that joins an exchange's sentences)
+   * play one after another, as one replay.
+   */
+  replay(leg: LegName, segments: Segment | readonly Segment[]): void;
   stopReplay(): void;
   /** Plays a clip on an outlet (me unless told otherwise), stopping the previous one; resolves when it ends or is stopped. */
   preview(clip: PreviewClip, outlet?: OutletName): Promise<void>;
@@ -249,21 +253,25 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
       unheard.clear();
     },
 
-    replay(leg, segment) {
+    replay(leg, segments) {
       replayQueue.clear();
+      const list: readonly Segment[] = Array.isArray(segments) ? segments : [segments as Segment];
       // A segment another leg's voice read replays on that voice's outlet: the voice of an entry that will play
-      // (retention may have dropped the voiced one; what is left is the row's own), else the row's own.
-      const voice = segment.speech.find((entry) => entry.voice !== undefined && entry.pcm.length > 0)?.voice ?? leg;
+      // (retention may have dropped the voiced one; what is left is the row's own), else the row's own. A line's
+      // segments share their language, so one voice reads them all: the first one stated decides.
+      const voice = list.flatMap((s) => s.speech).find((entry) => entry.voice !== undefined && entry.pcm.length > 0)?.voice ?? leg;
       const outlet: OutletName = voice === 'participant' ? 'them' : routing.get().faceToFace ? 'other' : 'me';
       if (outlet !== replayOutlet) {
         replayOutlet = outlet;
         apply();
       }
       void graph.resume();
-      segment.speech.forEach((entry, index) => {
-        // An entry whose pcm retention dropped plays nothing, but keeps its index.
-        if (entry.pcm.length > 0) replayQueue.enqueue(clipKey(leg, segment.ref, index), entry.pcm);
-      });
+      for (const segment of list) {
+        segment.speech.forEach((entry, index) => {
+          // An entry whose pcm retention dropped plays nothing, but keeps its index.
+          if (entry.pcm.length > 0) replayQueue.enqueue(clipKey(leg, segment.ref, index), entry.pcm);
+        });
+      }
     },
 
     stopReplay: () => replayQueue.clear(),

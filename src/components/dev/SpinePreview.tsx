@@ -195,9 +195,9 @@ function PreviewConversation({ view, karaoke, playback }: {
           const segment = segments.get(id);
           return !!segment?.final && segment.speech.some((s) => s.pcm.length > 0);
         }}
-        onReplay={(leg, id) => {
-          const segment = segments.get(id);
-          if (playback && segment) playback.replay(leg, segment);
+        onReplay={(leg, ids) => {
+          const line = ids.map((id) => segments.get(id)).filter((s): s is NonNullable<typeof s> => s?.final === true);
+          if (playback && line.length > 0) playback.replay(leg, line);
         }}
         compact={display.compactMode}
         fontSize={display.fontSize}

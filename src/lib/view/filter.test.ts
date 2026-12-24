@@ -96,6 +96,84 @@ describe('displayItems', () => {
   });
 });
 
+describe('displayItems — one line per run of whole segments', () => {
+  const tr = (id: string, text: string, extra: Partial<Row> = {}): Row => ({ ...row(id, 'translation', 0, text), ...extra });
+  const src = (id: string, text: string, extra: Partial<Row> = {}): Row => ({ ...row(id, 'source', 0, text), ...extra });
+  const rowItem = (items: ReturnType<typeof displayItems>, i: number) => {
+    const item = items[i];
+    if (item.kind !== 'row') throw new Error('not a row');
+    return item;
+  };
+
+  it("joins an exchange's translations into one line under its source, keyed by the first, with no space between Japanese sentences", () => {
+    const entries = [exchange('a', 'speaker', [src('s1', 'Hi. How are you? Fine.')], [tr('t1', 'こんにちは。'), tr('t2', '元気？'), tr('t3', 'はい。')])];
+    const items = displayItems(entries, both);
+    expect(shape(items)).toEqual(['s1:0+h+e', 't1:0+e']);
+    const line = rowItem(items, 1);
+    expect(line.row).toMatchObject({ key: 't1:0', segmentId: 't1', side: 'translation', start: 0, text: 'こんにちは。元気？はい。', final: true });
+    expect(line.row.end).toBe(line.row.text.length);
+    expect(line.rows?.map((r) => r.segmentId)).toEqual(['t1', 't2', 't3']);
+  });
+
+  it('puts a space between sentences of a space-delimited script, and trims each', () => {
+    const entries = [exchange('a', 'participant', [], [tr('t1', ' Are you planning to live here?'), tr('t2', 'Get it sorted quickly. ')])];
+    expect(rowItem(displayItems(entries, both), 0).row.text).toBe('Are you planning to live here? Get it sorted quickly.');
+  });
+
+  it('leaves a single row as it is, with no `rows`', () => {
+    const one = tr('t1', 'Hello.');
+    const item = rowItem(displayItems([exchange('a', 'speaker', [], [one])], both), 0);
+    expect(item.row).toBe(one);
+    expect(item.rows).toBeUndefined();
+  });
+
+  it('is open while any of its segments is', () => {
+    const entries = [exchange('a', 'speaker', [], [tr('t1', 'A.'), tr('t2', 'B', { final: false })])];
+    expect(rowItem(displayItems(entries, both), 0).row.final).toBe(false);
+  });
+
+  it('keeps the key of its first row as it grows, so the same bubble grows', () => {
+    const first = displayItems([exchange('a', 'speaker', [], [tr('t1', 'A.')])], both);
+    const second = displayItems([exchange('a', 'speaker', [], [tr('t1', 'A.'), tr('t2', 'B.')])], both, first);
+    expect(rowItem(first, 0).row.key).toBe('t1:0');
+    expect(rowItem(second, 0).row.key).toBe('t1:0');
+    expect(rowItem(second, 0).row.text).toBe('A. B.');
+  });
+
+  it('draws a translation in another language as its own line: it is read into the other ear', () => {
+    const entries = [exchange('a', 'speaker', [], [tr('t1', 'こんにちは。'), tr('t2', 'Hello.', { language: 'en' }), tr('t3', 'はい。'), tr('t4', 'いいえ。', { language: 'ja' })])];
+    const items = displayItems(entries, both);
+    expect(shape(items)).toEqual(['t1:0+h+e', 't2:0+e', 't3:0+e']);
+    // A detected language equal to the leg's target is the same language as none detected.
+    expect(rowItem(items, 2).rows?.map((r) => r.segmentId)).toEqual(['t3', 't4']);
+  });
+
+  it('keeps the rows of a segment the cut split, and joins nothing across them', () => {
+    const entries = [exchange('a', 'speaker', [], [tr('t0', 'Z.'), row('t1', 'translation', 0, 'A. '), row('t1', 'translation', 1, 'B.'), tr('t2', 'C.')])];
+    expect(shape(displayItems(entries, both))).toEqual(['t0:0+h+e', 't1:0', 't1:1+e', 't2:0+e']);
+  });
+
+  it('joins source segments too, and greys only the open tail of the last', () => {
+    const entries = [exchange('a', 'speaker', [src('s1', 'Hello.'), src('s2', 'How are you', { final: false, stableEnd: 3 })], [])];
+    const line = rowItem(displayItems(entries, both), 0).row;
+    expect(line.text).toBe('Hello. How are you');
+    expect(line.stableEnd).toBe('Hello. '.length + 3);
+    expect(line.final).toBe(false);
+  });
+
+  it("draws the rows of two people as two lines (the header stays the exchange's)", () => {
+    const entries = [exchange('a', 'participant', [said(src('p1', 'A.'), '1.1'), said(src('p2', 'B.'), '1.2')], [])];
+    expect(shape(displayItems(entries, both))).toEqual(['p1:0+h+e', 'p2:0+e']);
+  });
+
+  it('reuses a joined line while its rows are unchanged, and not once one changes', () => {
+    const build = (t2: string) => [exchange('a', 'speaker', [], [tr('t1', 'A.'), tr('t2', t2)])];
+    const first = displayItems(build('B.'), both);
+    expect(displayItems(build('B.'), both, first)[0]).toBe(first[0]);
+    expect(displayItems(build('C.'), both, first)[0]).not.toBe(first[0]);
+  });
+});
+
 describe('displayItems — reuse (`previous`)', () => {
   it('reuses the previous item object for a row whose value, header, end flag, time, leg and languages are unchanged, even when the entry object is new', () => {
     const first = displayItems([exchange('a', 'speaker', [row('s1', 'source', 0, 'hello')], [])], both);
