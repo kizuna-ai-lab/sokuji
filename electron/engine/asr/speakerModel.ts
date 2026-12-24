@@ -20,8 +20,14 @@ type DiarModel = Awaited<ReturnType<native.NativeModule['diarLoad']>>;
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** A GPU compiles its pipelines on the first call: this much quiet tone goes through once at load, before any session. */
-const WARM_UP_S = 3;
+/**
+ * A GPU compiles a pipeline the first time a step needs it, and a step's input grows with the audio until the model's
+ * speaker cache is full, 21 s in: new sizes need new pipelines (NVIDIA's Vulkan driver takes 4-5 s on one, enough to
+ * turn the labels off as too slow). This much quiet tone at load gets past all of them before any session.
+ */
+const WARM_UP_S = 30;
+/** Fed in pieces this long, so a slow compile has a call's whole deadline. */
+const WARM_UP_PIECE_S = 3;
 
 export class NativeDiarBackend {
   static readonly NAME = 'native_diar';
@@ -42,11 +48,11 @@ export class NativeDiarBackend {
   }
 
   private async warmUp(): Promise<void> {
-    const tone = new Float32Array(WARM_UP_S * 16000);
+    const tone = new Float32Array(WARM_UP_PIECE_S * 16000);
     for (let i = 0; i < tone.length; i++) tone[i] = 0.05 * Math.sin((2 * Math.PI * 220 * i) / 16000);
     const stream = await this.openStream();
     try {
-      await stream.feed(tone);
+      for (let s = 0; s < WARM_UP_S; s += WARM_UP_PIECE_S) await stream.feed(tone);
     } finally {
       stream.close();
     }

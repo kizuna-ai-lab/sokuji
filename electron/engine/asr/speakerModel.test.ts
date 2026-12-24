@@ -8,9 +8,10 @@ import { SPEAKER_MODEL_ID, speakerModel } from '../catalog';
 import { deleteModel } from '../models/remove';
 import { downloadSpecs, modelSize } from '../models/specs';
 import { modelStatus } from '../models/status';
+import { useNative, type NativeModule } from '../native';
 import { createState } from '../server';
 import { cacheArtifact, freshHfHome } from '../test/hfFixture';
-import { openSpeakers, placeSpeakers, restoreSpeakerSeams, speakerDevice, speakerSeams, type OpenedSpeakers } from './speakerModel';
+import { NativeDiarBackend, openSpeakers, placeSpeakers, restoreSpeakerSeams, speakerDevice, speakerSeams, type OpenedSpeakers } from './speakerModel';
 
 const GIB = 2 ** 30;
 const gpu = (kind: string, features: string[], known = true): DeviceProfile => ({
@@ -40,6 +41,33 @@ describe('where the speaker model runs', () => {
   });
   it('the catalog tells it for the best recognizer device', () => {
     expect([CARD, INTEGRATED, APPLE, NO_GPU].map(speakerDevice)).toEqual(['vulkan', 'cpu', 'metal', null]);
+  });
+});
+
+describe('warming up the speaker model', () => {
+  let fed: number[];
+  const load = async (device: string) => {
+    fed = [];
+    const { artifact } = speakerModel()!.deployments[0];
+    cacheArtifact(artifact);
+    const stream = { feed: async (pcm: Float32Array) => { fed.push(pcm.length / 16000); return { processedMs: 0, turns: [] }; }, close() {} };
+    useNative({ init() {}, devices: () => [{ index: 0, kind: device }], diarLoad: async () => ({ openStream: async () => stream, unload: async () => {} }) } as unknown as NativeModule, '');
+    const backend = new NativeDiarBackend();
+    await backend.load(artifact, device, 'q8_0');
+    await backend.unload();
+  };
+  let restoreHome: () => void;
+  beforeEach(() => { restoreHome = freshHfHome(); });
+  afterEach(() => restoreHome());
+
+  it('fills the 21 s speaker cache on a GPU, so no pipeline is left to compile in a session', async () => {
+    await load('vulkan');
+    expect(fed.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(30);
+    expect(Math.max(...fed)).toBeLessThanOrEqual(3);   // each call has a deadline of its own
+  });
+  it('the CPU compiles nothing', async () => {
+    await load('cpu');
+    expect(fed).toEqual([]);
   });
 });
 
