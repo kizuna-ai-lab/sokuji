@@ -2,11 +2,12 @@ add_executable(test_common test_common.cpp)
 target_link_libraries(test_common PRIVATE sokuji_native)
 # The speech families this build ships an op recording for, exactly one each (test_common). That is AUDIOCPP_MODELS,
 # plus gradium_phonon, which audio.cpp compiles into the pocket_tts target (upstreams.cmake), minus the families that
-# abort on the recording device, so have no device graph to record (test_ops_coverage skips their cases):
+# cannot run on the recording device, so have no device graph to record (test_ops_coverage skips their cases):
 #   inflect_v2: on Vulkan (NVIDIA GB10, every text tried) its duration graph trips ggml-vulkan's
 #   GGML_ASSERT(allow_misalign || misalign_bytes == 0): a matrix-vector MUL_MAT whose src1 is a strided view
 #   172 bytes into its tensor. It speaks on the CPU.
-set(SK_TEST_UNRECORDED_TTS inflect_v2)
+#   chotu_tts: its engine takes the CPU backend only (chotu_tts/session.cpp:28).
+set(SK_TEST_UNRECORDED_TTS inflect_v2 chotu_tts)
 set(_sk_recorded_tts ${AUDIOCPP_MODELS})
 if("pocket_tts" IN_LIST AUDIOCPP_MODELS)
     list(APPEND _sk_recorded_tts gradium_phonon)
@@ -118,6 +119,13 @@ target_include_directories(test_audiocpp_compat PRIVATE ../src ${SOKUJI_GGML_SOU
 target_link_libraries(test_audiocpp_compat PRIVATE ggml)
 add_test(NAME test_audiocpp_compat COMMAND test_audiocpp_compat ${CMAKE_BINARY_DIR}/lib)
 set_tests_properties(test_audiocpp_compat PROPERTIES ENVIRONMENT "GGML_BACKEND_PATH=${CMAKE_BINARY_DIR}/lib")
+
+# No global symbol may be defined by two of the engines linked into the library: the linker keeps one silently
+# (audiocpp_compat.h (H)). nm's output is ELF's here, so Linux only; the sources are the same everywhere.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_NM)
+    add_test(NAME test_symbol_clash COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/check_symbol_clash.sh ${CMAKE_NM}
+        $<TARGET_FILE:transcribe> $<TARGET_FILE:llama> $<TARGET_FILE:engine_runtime>)
+endif()
 
 # Spec A §3.2: the op-recording driver. Only the SOKUJI_RECORD_OPS configure builds it —
 # that variant rewires ggml_backend_graph_compute inside audio.cpp and never ships.

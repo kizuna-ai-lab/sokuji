@@ -1,7 +1,7 @@
 /* audiocpp_compat.h — force-included into every audio.cpp translation unit.
  *
- * audio.cpp v0.9.6 (upstream 04a37f2e; re-scanned at the 2026-11-28 pin bump) carries a ggml
- * fork (base 0.12.0) that differs from the pristine upstream ggml 1.1.1 we build on in the ways
+ * audio.cpp v0.9.9 (upstream 488cdc6f; re-scanned at the 2026-12-25 pin bump) carries a ggml
+ * fork (base 0.12.0) that differs from the pristine upstream ggml 1.3.0 we build on in the ways
  * below. This header covers all of these — (A)/(D)/(E)/(F)/(G) fail to COMPILE or LINK if you
  * get them wrong, (B) fails silently.
  *
@@ -70,9 +70,50 @@
  * ggml_im2col / ggml_im2col_3d are still byte-identical, the four conv bodies still differ only
  * in the im2col dtype.
  *
+ * RESCAN 2026-12-25 (audio.cpp v0.9.9 488cdc6f vs ggml 1.3.0 1b7fc2e9). Fork-only functions 58 -> 68 (this
+ * scan's parser counts lower than the one above). What we compile reaches five new names: the
+ * enumerator GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS, GGML_TYPE_FP8_E4M3 and three
+ * ggml_conv_*_direct_set_{cuda,metal}_implicit setters, all below. The first is a private Vulkan kernel
+ * for kitten_tts2's Q4_0 feed-forward, whose activations overflow the F16 inputs of the stock
+ * kernel; patches/audio.cpp.json keeps them in range by scaling instead, so the setter is never
+ * called with it. None of the 0.9.9 families' own sources names a fork-only op. Shared bodies that
+ * differ: 56 -> 63 with the same parser, all refactors or asserts; new contracts upstream:
+ * ggml_flash_attn_ext wants q's rows contiguous and q's strides in multiples of 16 bytes, and
+ * ggml_custom_* wants a function or userdata.
+ * That bump also found (H): a clash with llama.cpp, not with ggml.
+ *
  * If a family ever fails parity on upstream ggml, port THAT op's kernel or constructor
  * here — do not resurrect the fork. */
 #pragma once
+
+/* ===== (H) audio.cpp's own copy of llama.cpp's unicode helpers ====================
+ *
+ * external/llama_tokenizer/unicode.{h,cpp} is an older copy of llama.cpp's src/unicode.*, with the
+ * same global names. Both libraries are linked into this one, and a static link keeps one definition
+ * for both, without a word: llama.cpp's. Since llama.cpp 1.2.0 its unicode_byte_to_utf8 returns a
+ * const std::string & where this copy returns a std::string; C++ does not mangle a return type, so
+ * audio.cpp called llama.cpp's with the wrong contract and index_tts2 died loading its vocabulary
+ * ("free(): invalid pointer"). Under names of its own audio.cpp gets its own copy back.
+ * tests/check_symbol_clash.sh fails on any new clash. */
+#define unicode_byte_to_utf8         audiocpp_unicode_byte_to_utf8
+#define unicode_cpt_flags            audiocpp_unicode_cpt_flags
+#define unicode_cpt_flags_from_cpt   audiocpp_unicode_cpt_flags_from_cpt
+#define unicode_cpt_flags_from_utf8  audiocpp_unicode_cpt_flags_from_utf8
+#define unicode_cpt_from_utf8        audiocpp_unicode_cpt_from_utf8
+#define unicode_cpt_is_han           audiocpp_unicode_cpt_is_han
+#define unicode_cpt_to_utf8          audiocpp_unicode_cpt_to_utf8
+#define unicode_cpts_from_utf8       audiocpp_unicode_cpts_from_utf8
+#define unicode_cpts_normalize_nfd   audiocpp_unicode_cpts_normalize_nfd
+#define unicode_len_utf8             audiocpp_unicode_len_utf8
+#define unicode_map_lowercase        audiocpp_unicode_map_lowercase
+#define unicode_map_uppercase        audiocpp_unicode_map_uppercase
+#define unicode_ranges_flags         audiocpp_unicode_ranges_flags
+#define unicode_ranges_nfd           audiocpp_unicode_ranges_nfd
+#define unicode_regex_split          audiocpp_unicode_regex_split
+#define unicode_set_whitespace       audiocpp_unicode_set_whitespace
+#define unicode_tolower              audiocpp_unicode_tolower
+#define unicode_utf8_to_byte         audiocpp_unicode_utf8_to_byte
+
 #include <math.h>        /* INFINITY */
 #include <string.h>      /* strcmp */
 #include "ggml.h"

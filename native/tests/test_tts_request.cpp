@@ -1302,7 +1302,8 @@ struct EspeakRow { const char *name; const char *key; };
 static const EspeakRow kEspeakRows[] = {{"kitten_tts", "kitten_tts.espeak_data_path"}, {"inflect_v2", "inflect_v2.espeak_data_path"},
                                         {"piper_tts", "piper_tts.espeak_data_path"}, {"sanotts_nano", "sanotts.espeak_data_path"},
                                         {"sanotts_piperlite", "sanotts.espeak_data_path"},
-                                        {"zipvoice", "zipvoice.espeak_data_path"}};   // batch 4: lazy phonemizer, so refused at load
+                                        {"zipvoice", "zipvoice.espeak_data_path"},
+                                        {"kitten_tts_mini2", "kitten_tts.espeak_data_path"}, {"kale_tts", "kale_tts.espeak_data_path"}};   // batch 4: lazy phonemizer, so refused at load
 // What sk_tts_load hands plan_session for a library in `lib`, with a voice language every row takes (sanotts needs one).
 static SessionPlan plan_espeak(const EspeakRow &row, const fs::path &lib, const EspeakPlatform *platform = nullptr) {
     return plan_session(fam(row.name), session(lib / "m.gguf", lib, "de"), platform);
@@ -2149,6 +2150,15 @@ static void every_card_language_maps() {
                         "hu", "fi", "pl", "et", "hi", "la", "ur", "th", "vi", "jv", "bn", "yo", "sl", "cs", "sw", "nn", "he", "ms", "uk", "id", "kk",
                         "bg", "lv", "my", "fil", "sk", "ne", "fa", "af", "el", "bo", "hr", "ro", "sn", "mi", "yi", "am", "be", "km", "is", "az", "sd",
                         "br", "sq", "ps", "mn", "ht", "ml", "sr", "sa", "te", "ka", "bs", "pa", "lt", "kn", "si", "hy", "mr", "as", "gu", "fo"}, true},
+        // batch 5
+        {"qwen3_tts_custom", {"zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"}, false},
+        {"libra_tts", {"en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "ru", "ar", "hi", "pa", "bn", "ur", "id"}, false},
+        {"kitten_tts_mini2", {"en", "de", "es", "it", "pt", "ru", "hi", "fr", "da", "fi", "ko", "nl", "sv", "sw", "tr"}, false},
+        {"gradium_phonon_40m", {"en", "fr", "de", "es", "pt", "ar", "nl", "fi", "hi", "it", "ja", "ko", "no", "pl", "sv"}, false},
+        {"gradium_phonon_40m", {"fi"}, false, "fi"},
+        {"reverb", {"en", "de", "fr", "es", "it", "pl", "pt"}, false},
+        {"longcat_audiodit2", {"en", "zh"}, true},
+        {"irodori_tts_v5", {"ja"}, false}, {"gigaedge_tts", {"ru"}, false}, {"kale_tts", {"en"}, false}, {"chotu_tts", {"en"}, false},
     };
     for (const Card &c : cards)
         for (const char *l : c.langs) {
@@ -2183,7 +2193,8 @@ static void streaming_families() {
         "moss_tts_nano", "supertonic", "voxcpm1", "voxcpm2", "qwen3_tts", "pocket_tts", "irodori_tts", "index_tts2",
         "ming3_tts", "m5_tts_voiceclone", "m5_tts_customvoice", "zonos3", "audio8_tts", "lfm3_audio", "kokoro_tts",
         "dots_tts_soar", "dots_tts_mf", "vibevoice", "vibevoice_7b", "plapre", "lfm2_audio_en", "lfm2_audio_ja",
-        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts", "breeze_tts", "fish_audio", "voxtral_tts", "zipvoice"};
+        "neutts", "gradium_phonon", "pocket_tts_small", "soprano_tts", "sopro_tts", "breeze_tts", "fish_audio", "voxtral_tts", "zipvoice",
+        "qwen3_tts_custom", "irodori_tts_v5", "libra_tts", "chotu_tts", "gigaedge_tts", "gradium_phonon_40m"};
     std::set<std::string> got;
     const std::string names = valid_family_names();
     for (size_t at = 0; at < names.size();) {
@@ -2200,12 +2211,13 @@ static void streaming_families() {
 // A language the family speaks, for a request it accepts (with load_language "de", which the sanoTTS voices are loaded as
 // here): Japanese, Danish or German where it speaks only that, else English.
 static const char *own_language(const std::string &name) {
-    return name == "irodori_tts" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da" : name.rfind("sanotts_", 0) == 0 ? "de" : "en";
+    return name == "irodori_tts" || name == "irodori_tts_v5" || name == "lfm2_audio_ja" ? "ja" : name == "plapre" ? "da"
+         : name == "gigaedge_tts" ? "ru" : name == "gradium_phonon_40m" || name.rfind("sanotts_", 0) == 0 ? "de" : "en";
 }
 
 // Owner (2026-12-01): every synthesis draws its own seed; a fixed one only when the process asks for it (SOKUJI_TTS_SEED:
 // measurements and tests). A family whose audio.cpp session picks a random seed itself when a request names none gets
-// none (audio.cpp v0.9.6: random_u32_seed / random_u64_seed when the option is absent; omnivoice keeps its session RNG,
+// none (audio.cpp v0.9.9: random_u32_seed / random_u64_seed when the option is absent; omnivoice keeps its session RNG,
 // seeded from std::random_device; chatterbox and pocket_tts capture a fresh one at each prepare, which sk_tts_synth runs
 // per request). Every other family would use a fixed default (supertonic, voxcpm1, voxcpm2, vibevoice, fireredtts3 and
 // piper_tts 1234; ming3_tts 1895; m5_tts 2026; cosyvoice3 1986; dots_tts 42; magpie_tts, plapre, glm_tts, inflect_v2 and
@@ -2215,7 +2227,8 @@ static void seeds() {
     const std::set<std::string> own = {
         "moss_tts_nano", "qwen3_tts", "omnivoice", "pocket_tts", "irodori_tts", "index_tts2", "zonos3", "audio8_tts",
         "lfm3_audio", "chatterbox", "kokoro_tts", "miotts", "voxmel_tts", "lfm2_audio_en", "lfm2_audio_ja", "kitten_tts2",
-        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small", "fish_audio", "voxtral_tts"};
+        "neutts", "kitten_tts", "soprano_tts", "sopro_tts", "gradium_phonon", "pocket_tts_small", "fish_audio", "voxtral_tts",
+        "qwen3_tts_custom", "kitten_tts_mini2", "gradium_phonon_40m", "irodori_tts_v5", "reverb", "chotu_tts"};
     for (const auto &n : own) EXPECT(find_family(n) != nullptr, "seeds: a family that draws its own seed exists");
 
     // SOKUJI_TTS_SEED's value.
@@ -2251,6 +2264,7 @@ static void seeds() {
             std::printf("FAIL seeds: %s sends seed %s with no fixed seed, want %s\n", name.c_str(), opt(p, "seed").c_str(), want.c_str());
             ++failures;
         }
+        if (name == "chotu_tts") continue;   // it has no seed to fix, and throws on one (batch5)
         for (const uint32_t fixed : {0u, 1u, 7u, 4294967295u}) {
             r.fixed_seed = fixed;
             p = plan_request(f, r);
@@ -2262,7 +2276,7 @@ static void seeds() {
             }
         }
     }
-    EXPECT(seen == 49, "seeds: every family checked");
+    EXPECT(seen == 59, "seeds: every family checked");
     // Chatterbox Turbo's T3 maps seed 0 to a constant (t3_turbo_component.cpp:141): a draw is never 0, and is sent.
     EXPECT(opt(plan_request(fam("chatterbox_turbo"), in("en")), "seed") == kDrawText, "chatterbox_turbo gets the draw");
 }
@@ -2395,7 +2409,7 @@ static void qwen3_bound() {
         const size_t bar = names.find(" | ", at);
         const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
         at = bar == std::string::npos ? names.size() : bar + 3;
-        if (name == "qwen3_tts" || name == "outetts") continue;
+        if (name == "qwen3_tts" || name == "qwen3_tts_custom" || name == "outetts") continue;
         const FamilyInfo &f = fam(name.c_str());
         for (const bool clip : {false, true}) {
             if (!clip && f.voice_required) continue;   // a request the family takes: a language it speaks, a clip where it needs one
@@ -2446,7 +2460,7 @@ static void outetts_bound() {
         const size_t bar = names.find(" | ", at);
         const std::string name = names.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
         at = bar == std::string::npos ? names.size() : bar + 3;
-        if (name == "outetts" || name == "qwen3_tts") continue;
+        if (name == "outetts" || name == "qwen3_tts" || name == "qwen3_tts_custom") continue;
         const FamilyInfo &f = fam(name.c_str());
         RequestInputs o = f.voice_required ? with_clip(own_language(name), "ref") : in(own_language(name));
         o.load_language = "de";
@@ -2729,6 +2743,69 @@ static void batch4_seed_and_leaks() {
            "voxtral_tts: a clip with a preset sends the preset alone, no options");
 }
 
+// batch 5 (audio.cpp 0.9.9).
+static void batch5() {
+    struct Row { const char *name, *engine; bool stream, clones, transcript, ref_text, voice; int32_t rate; };
+    const Row rows[] = {
+        {"qwen3_tts_custom", "qwen3_tts", true, false, false, false, false, 24000},
+        {"irodori_tts_v5", "irodori_tts_v5", true, true, false, false, false, 48000},
+        {"libra_tts", "libra_tts", true, false, false, false, false, 24000},
+        {"kitten_tts_mini2", "kitten_tts", false, false, false, false, false, 24000},
+        {"kale_tts", "kale_tts", false, false, false, false, false, 24000},
+        {"chotu_tts", "chotu_tts", true, false, false, false, false, 24000},
+        {"gigaedge_tts", "gigaedge_tts", true, false, false, false, false, 24000},
+        {"gradium_phonon_40m", "gradium_phonon", true, false, false, false, false, 24000},
+        {"reverb", "reverb", false, true, true, true, false, 24000},
+        {"longcat_audiodit2", "longcat_audiodit2", false, true, true, true, true, 24000}};
+    for (const Row &r : rows) {
+        const FamilyInfo &f = fam(r.name);
+        if (std::string(f.engine_family) != r.engine || f.streaming != r.stream || f.clones != r.clones || f.transcript_required != r.transcript ||
+            f.accepts_reference_text != r.ref_text || f.voice_required != r.voice || f.default_rate != r.rate) {
+            std::printf("FAIL batch5: row %s\n", r.name); ++failures;
+        }
+    }
+    // Qwen3-TTS CustomVoice: a speaker always, the language as the Base checkpoint gets it, the same length bound.
+    RequestPlan p = plan_request(fam("qwen3_tts_custom"), in("zh-TW"));
+    EXPECT(p.error.empty() && p.text_language == "zh" && p.cached_voice_id == "vivian" && has(p, "max_tokens"), "qwen3 custom: default speaker, language, bound");
+    EXPECT(plan_request(fam("qwen3_tts_custom"), with_preset("en", "ryan")).cached_voice_id == "ryan", "qwen3 custom: the chosen speaker");
+    // Languages through the option.
+    EXPECT(opt(plan_request(fam("libra_tts"), in("ZH-tw")), "language") == "zh", "libra: base code");
+    EXPECT(!plan_request(fam("libra_tts"), in("pl")).error.empty(), "libra refuses Polish");
+    EXPECT(opt(plan_request(fam("irodori_tts_v5"), in("ja")), "language") == "ja", "irodori v5 is told ja");
+    // Voices tied to a language.
+    p = plan_request(fam("kitten_tts_mini2"), in("fr"));
+    EXPECT(p.cached_voice_id == "fr.camille" && opt(p, "language") == "fr", "kitten mini 2: the language's default voice");
+    EXPECT(plan_request(fam("kitten_tts_mini2"), with_preset("de", "en.diana")).cached_voice_id == "de.diana", "kitten mini 2: the same person in German");
+    EXPECT(plan_request(fam("kitten_tts_mini2"), with_preset("fr", "en.diana")).cached_voice_id == "fr.camille", "kitten mini 2: no French Diana");
+    EXPECT(plan_request(fam("kitten_tts_mini2"), with_preset("de", "de.felix")).cached_voice_id == "de.felix", "kitten mini 2: a German voice stays");
+    EXPECT(!plan_request(fam("kitten_tts_mini2"), in("ja")).error.empty(), "kitten mini 2: Japanese takes phonemes only");
+    EXPECT(plan_request(fam("reverb"), in("pl")).cached_voice_id == "pl_male_standard", "reverb: the language's default voice");
+    EXPECT(plan_request(fam("reverb"), with_preset("pt", "en_male_angry")).cached_voice_id == "pt_female_standard", "reverb: a voice of another language gives way");
+    EXPECT(plan_request(fam("reverb"), with_preset("en", "en_male_angry")).cached_voice_id == "en_male_angry", "reverb: an English voice stays");
+    p = plan_request(fam("reverb"), with_clip("de", "hallo"));
+    EXPECT(p.send_clip && p.cached_voice_id.empty() && opt(p, "reference_text") == "hallo", "reverb: a clip and its transcript, no preset");
+    EXPECT(!plan_request(fam("reverb"), with_clip("de", "")).error.empty(), "reverb needs the clip's transcript");
+    EXPECT(!plan_request(fam("longcat_audiodit2"), in("en")).error.empty(), "longcat needs a clip");
+    EXPECT(!has(plan_request(fam("longcat_audiodit2"), with_clip("en", "x")), "text_normalization_language"), "longcat reads each text's own language");
+    // A one-language Phonon checkpoint refuses the others; no preset name reaches it.
+    RequestInputs r = in("de");
+    r.load_language = "fi";
+    EXPECT(!plan_request(fam("gradium_phonon_40m"), r).error.empty(), "phonon 40M fi refuses German");
+    EXPECT(plan_request(fam("gradium_phonon_40m"), with_preset("de", "x")).cached_voice_id.empty(), "phonon 40M: no preset");
+    // chotu_tts declares neither seed nor speed and is strict, a fixed seed included.
+    r = in("en-US");
+    r.fixed_seed = 7u; r.speed = 1.5f;
+    p = plan_request(fam("chotu_tts"), r);
+    EXPECT(p.error.empty() && p.options.empty() && p.text_language == "en", "chotu gets no option at all");
+    EXPECT(needs_espeak(fam("chotu_tts")) && !needs_espeak(fam("kale_tts")), "chotu reads eSpeak's data as Kokoro does");
+    r = in("en"); r.speed = 9.0f;
+    EXPECT(opt(plan_request(fam("kale_tts"), r), "speed") == "4.000000", "kale: speed clamped");
+    r.language = "ru";
+    EXPECT(opt(plan_request(fam("gigaedge_tts"), r), "speed") == "4.000000", "gigaedge: speed clamped");
+    for (const char *name : {"libra_tts", "irodori_tts_v5"})
+        EXPECT(!has(plan_request(fam(name), [&] { RequestInputs q = in("ja"); q.speed = 1.3f; return q; }()), "speed"), "strict families without speed get none");
+}
+
 int main() {
     existing_families();
     ming3();
@@ -2793,6 +2870,7 @@ int main() {
     batch4_zipvoice();
     batch4_languages();
     batch4_seed_and_leaks();
+    batch5();
     if (failures) { std::printf("test_tts_request: %d failure(s)\n", failures); return 1; }
     std::printf("test_tts_request: ok\n");
     return 0;

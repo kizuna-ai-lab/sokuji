@@ -56,4 +56,16 @@ export SK_TEST_TTS_VOXTRAL_DIR=$C/tts/voxtral-4b-tts-2603
 export SK_TEST_TTS_ZIPVOICE_DIR=$C/tts/zipvoice-distill
 export SK_TEST_TTS_BREEZE_DIR=$C/tts/breeze-tts-2
 export SK_TEST_TTS_FISH_DIR=$C/tts/fish-audio-s2-pro
+# batch 5 (audio.cpp 0.9.9).
+export SK_TEST_TTS_QWEN3_CUSTOM_DIR=$C/tts/qwen3-tts-0.6b-customvoice
+export SK_TEST_TTS_KITTEN_MINI2_DIR=$C/tts/kitten-tts-2-mini
+export SK_TEST_TTS_GRADIUM40_DIR=$C/tts/gradium-phonon-40m-multilingual   # the GGUF with default-voice.safetensors
+export SK_TEST_TTS_IRODORI5_DIR=$C/tts/irodori-tts-v5-small
+export SK_TEST_TTS_IRODORI5_MF_DIR=$C/tts/irodori-tts-v5-small-mf
+export SK_TEST_TTS_LIBRA_DIR=$C/tts/libra-tts
+export SK_TEST_TTS_KALE_NANO_DIR=$C/tts/kale-tts-1-nano
+export SK_TEST_TTS_KALE_TINY_DIR=$C/tts/kale-tts-1-tiny
+export SK_TEST_TTS_GIGAEDGE_DIR=$C/tts/gigaedge-tts
+export SK_TEST_TTS_REVERB_DIR=$C/tts/reverb-tts
+export SK_TEST_TTS_LONGCAT_DIR=$C/tts/longcat-audiodit2
 exec "$@"

@@ -1,31 +1,31 @@
 # stage: tts ; family: fireredtts3
-# engine: ggml=1.1.1;transcribe=0.5.1;llama=1.1.0;audiocpp=0.9.6;lane=cpu-vulkan
+# engine: ggml=1.3.0;transcribe=0.6.0;llama=1.2.0;audiocpp=0.9.9;lane=cpu-vulkan
 # source: fireredtts3-base-q8_0.gguf + fireredtts3-instruct-q8_0.gguf
 # recorded-on: vulkan
 # dtypes-in-file: f16 f32 i64:vector q8_0
 op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[480,480,896] max0=[480,896,1,1] max1=[480,160,1,1] maxd=[896,160,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=573440
-op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,312,80,1] max1=[896,312,80,1] maxd=[896,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
+op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,328,80,1] max1=[896,328,80,1] maxd=[896,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
 op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,896] max0=[896,896,1,1] max1=[896,160,1,1] maxd=[896,160,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=852992
-op=RMS_NORM params=358637bd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[896,1,896] max0=[896,312,80,1] max1=[1,1,1,1] maxd=[896,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
-op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,312,80,1] max1=[896,1,1,1] maxd=[896,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,256] max0=[896,256,1,1] max1=[896,312,1,1] maxd=[256,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
-op=RMS_NORM params=358637bd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[128,1,128] max0=[128,16,312,80] max1=[1,1,1,1] maxd=[128,16,312,80] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
-op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,128] max0=[128,16,312,80] max1=[128,1,1,1] maxd=[128,16,312,80] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
+op=RMS_NORM params=358637bd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[896,1,896] max0=[896,328,80,1] max1=[1,1,1,1] maxd=[896,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
+op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,328,80,1] max1=[896,1,1,1] maxd=[896,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,256] max0=[896,256,1,1] max1=[896,328,1,1] maxd=[256,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
+op=RMS_NORM params=358637bd000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[128,1,128] max0=[128,16,328,80] max1=[1,1,1,1] maxd=[128,16,328,80] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
+op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,128] max0=[128,16,328,80] max1=[128,1,1,1] maxd=[128,16,328,80] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
 op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,160,128] max0=[128,14,160,1] max1=[160,1,1,1] maxd=[128,14,160,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1146880
-op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,128] max0=[128,8,312,80] max1=[128,8,312,80] maxd=[128,8,312,80] layout=[0123d,0123d,0123d] host=0 maxbytes=319488
-op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[128,1,128] max0=[128,312,312,80] max1=[1,1,1,1] maxd=[128,312,312,80] layout=[0213d,0123d,0123d] host=0 maxbytes=2236416
+op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,128] max0=[128,8,328,80] max1=[128,8,328,80] maxd=[128,8,328,80] layout=[0123d,0123d,0123d] host=0 maxbytes=335872
+op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[128,1,128] max0=[128,328,328,80] max1=[1,1,1,1] maxd=[128,328,328,80] layout=[0213d,0123d,0123d] host=0 maxbytes=2351104
 op=REPEAT params=- dst=f32 src=[f32,-,-,-,-] ne0=[20480,1,20480] max0=[20480,1,2,1] max1=[1,1,1,1] maxd=[20480,7,2,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1146880
 op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[160,1,160] max0=[160,159,14,1] max1=[1,1,1,1] maxd=[160,159,14,1] layout=[1023d,0123d,0123d] host=0 maxbytes=1146880
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,1792] max0=[896,1792,1,1] max1=[896,312,1,1] maxd=[1792,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,1792] max0=[896,1792,1,1] max1=[896,328,1,1] maxd=[1792,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
 op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,160] max0=[128,160,14,1] max1=[128,160,14,1] maxd=[160,160,14,1] layout=[0123d,0213d,0123d] host=0 maxbytes=1433600
 op=SOFT_MAX params=3db504f3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f16,-,-,-] ne0=[160,160,160] max0=[160,160,14,1] max1=[160,160,1,1] maxd=[160,160,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1433600
 op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[160,160,128] max0=[160,128,14,1] max1=[160,160,14,1] maxd=[128,160,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1433600
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[1792,1792,896] max0=[1792,896,1,1] max1=[1792,312,1,1] maxd=[896,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,3584] max0=[896,3584,1,1] max1=[896,312,1,1] maxd=[3584,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4472832
-op=UNARY params=0000000a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[3584,1,3584] max0=[3584,312,80,1] max1=[1,1,1,1] maxd=[3584,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4472832
-op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[3584,3584,3584] max0=[3584,312,80,1] max1=[3584,312,80,1] maxd=[3584,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4472832
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[3584,3584,896] max0=[3584,896,1,1] max1=[3584,312,1,1] maxd=[896,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4472832
-op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,312,80,1] max1=[896,312,80,1] maxd=[896,312,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[1792,1792,896] max0=[1792,896,1,1] max1=[1792,328,1,1] maxd=[896,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,3584] max0=[896,3584,1,1] max1=[896,328,1,1] maxd=[3584,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4702208
+op=UNARY params=0000000a000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[3584,1,3584] max0=[3584,328,80,1] max1=[1,1,1,1] maxd=[3584,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4702208
+op=MUL params=- dst=f32 src=[f32,f32,-,-,-] ne0=[3584,3584,3584] max0=[3584,328,80,1] max1=[3584,328,80,1] maxd=[3584,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4702208
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[3584,3584,896] max0=[3584,896,1,1] max1=[3584,328,1,1] maxd=[896,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4702208
+op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[896,896,896] max0=[896,328,80,1] max1=[896,328,80,1] maxd=[896,328,80,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
 op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,3,128] max0=[128,14,3,80] max1=[3,1,1,1] maxd=[128,14,3,80] layout=[0123d,0123d,0123d] host=0 maxbytes=1720320
 op=REPEAT params=- dst=f32 src=[f32,-,-,-,-] ne0=[384,1,384] max0=[384,1,2,80] max1=[1,1,1,1] maxd=[384,7,2,80] layout=[0123d,0123d,0123d] host=0 maxbytes=1720320
 op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[3,1,3] max0=[3,128,14,80] max1=[1,1,1,1] maxd=[3,128,14,80] layout=[1023d,0123d,0123d] host=0 maxbytes=1720320
@@ -192,16 +192,16 @@ op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[1024,1024,64] max0=[1024
 op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[64,1,64] max0=[64,4,2,1] max1=[1,1,1,1] maxd=[64,4,2,1] layout=[0123s,0123d,0123d] nb0=[4,256,3072,6144] host=0 maxbytes=4096
 op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,1,128] max0=[128,16,1,1] max1=[1,1,1,1] maxd=[128,16,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=8192
 op=SET_ROWS params=- dst=f32 src=[f32,i32,f32,-,-] ne0=[1024,1,1024] max0=[1024,1,1,1] max1=[1,1,1,1] maxd=[1024,473,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1937408
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[64,64,1792] max0=[64,1792,1,1] max1=[64,156,1,1] maxd=[1792,156,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
-op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[1792,1792,1792] max0=[1792,156,1,1] max1=[1792,1,1,1] maxd=[1792,156,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1118208
-op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,312,128] max0=[128,14,312,1] max1=[312,1,1,1] maxd=[128,14,312,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
-op=REPEAT params=- dst=f32 src=[f32,-,-,-,-] ne0=[39936,1,39936] max0=[39936,1,2,1] max1=[1,1,1,1] maxd=[39936,7,2,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2236416
-op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[312,1,312] max0=[312,128,14,1] max1=[1,1,1,1] maxd=[312,128,14,1] layout=[1023d,0123d,0123d] host=0 maxbytes=2236416
-op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,312] max0=[128,312,14,1] max1=[128,312,14,1] maxd=[312,312,14,1] layout=[0123d,0213d,0123d] host=0 maxbytes=5451264
-op=SOFT_MAX params=3db504f3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f16,-,-,-] ne0=[312,312,312] max0=[312,312,14,1] max1=[312,312,1,1] maxd=[312,312,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=5451264
-op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[312,312,128] max0=[312,128,14,1] max1=[312,312,14,1] maxd=[128,312,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=5451264
-op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,1922] max0=[896,1922,1,1] max1=[896,312,1,1] maxd=[1922,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2398656
-op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[1922,1922,1922] max0=[1922,312,1,1] max1=[1922,1,1,1] maxd=[1922,312,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2398656
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[64,64,1792] max0=[64,1792,1,1] max1=[64,164,1,1] maxd=[1792,164,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
+op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[1792,1792,1792] max0=[1792,164,1,1] max1=[1792,1,1,1] maxd=[1792,164,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1175552
+op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,328,128] max0=[128,14,328,1] max1=[328,1,1,1] maxd=[128,14,328,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
+op=REPEAT params=- dst=f32 src=[f32,-,-,-,-] ne0=[41984,1,41984] max0=[41984,1,2,1] max1=[1,1,1,1] maxd=[41984,7,2,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2351104
+op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[328,1,328] max0=[328,128,14,1] max1=[1,1,1,1] maxd=[328,128,14,1] layout=[1023d,0123d,0123d] host=0 maxbytes=2351104
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[128,128,328] max0=[128,328,14,1] max1=[128,328,14,1] maxd=[328,328,14,1] layout=[0123d,0213d,0123d] host=0 maxbytes=6024704
+op=SOFT_MAX params=3db504f3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f16,-,-,-] ne0=[328,328,328] max0=[328,328,14,1] max1=[328,328,1,1] maxd=[328,328,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=6024704
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[328,328,128] max0=[328,128,14,1] max1=[328,328,14,1] maxd=[128,328,14,1] layout=[0123d,0123d,0123d] host=0 maxbytes=6024704
+op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[896,896,1922] max0=[896,1922,1,1] max1=[896,328,1,1] maxd=[1922,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2521664
+op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[1922,1922,1922] max0=[1922,328,1,1] max1=[1922,1,1,1] maxd=[1922,328,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2521664
 op=GET_ROWS params=- dst=f32 src=[WEIGHT,i32,-,-,-] ne0=[2048,72,2048] max0=[2048,151936,1,1] max1=[72,1,1,1] maxd=[2048,72,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=622329856
 op=ROPE params=0000000000000080000000020000000000000000497424003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[128,72,128] max0=[128,16,72,1] max1=[72,1,1,1] maxd=[128,16,72,1] layout=[0123d,0123d,0123d] host=0 maxbytes=589824
 op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[1088,1088,1024] max0=[1088,1024,1,1] max1=[1088,24,1,1] maxd=[1024,24,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1183744
