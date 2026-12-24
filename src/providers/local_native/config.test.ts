@@ -7,7 +7,7 @@ import type { SharedSettings } from '../../lib/run/types';
 import { fakeNativeModels } from '../../lib/local-inference/native/nativeModels.testing';
 import type { NativeModels } from '../../lib/local-inference/native/nativeModels';
 import { useNativeModelStore } from '../../stores/nativeModelStore';
-import { admitLocalNative, asrLoadsFirst, buildLocalNative, describeLocalNative, nativeModelsOf, type LocalNativeConfig } from './config';
+import { admitLocalNative, asrLoadsFirst, buildLocalNative, describeLocalNative, nativeModelsOf, speakersBlocked, type LocalNativeConfig } from './config';
 import { LOCAL_NATIVE_DEFAULTS, type LocalNativeSettings } from './settings';
 
 const cpu = [{ tier: 'cpu', backend: 'ct2', available: true }];
@@ -225,5 +225,58 @@ describe('describeLocalNative and admitLocalNative', () => {
     expect(admitLocalNative({ speaker: one })).toBe(true);
     expect(admitLocalNative({ participant: one })).toBe(true);
     expect(admitLocalNative({ speaker: one, participant: one })).toBe(true);
+  });
+});
+
+describe('speaker labels', () => {
+  const card = (over: Partial<NativeModelInfo> = {}) => ({
+    id: 'diar', name: 'Diar', kind: 'speakers', languages: [], recommended: true, tiers: [], order: 0, repo: 'r-diar', device: 'gpu', ...over,
+  }) as unknown as NativeModelInfo;
+  const factsWith = (catalog: Record<string, NativeModelInfo>, downloaded = true) => fakeNativeModels({
+    resolve: (source, target, selections) => useNativeModelStore.getState().resolve(source, target, selections),
+    catalog: () => catalog,
+    sizes: () => SIZES,
+    downloaded: (id) => downloaded && id === 'diar',
+  });
+  const speakers = (context: SessionContext, over: Partial<LocalNativeSettings> = {}, nativeModels = factsWith({ ...CATALOG, diar: card() })) =>
+    built(buildLocalNative(context, s(over), shared({ nativeModels }))).asr.speakers;
+
+  it("each side's switch decides its own leg: the other side's is on by default, the user's own is not", () => {
+    expect([speakers(forward), speakers(reverse)]).toEqual([undefined, true]);
+    expect([speakers(forward, { speakerLabelsMine: true }), speakers(reverse, { speakerLabelsMine: true })]).toEqual([true, true]);
+    expect([speakers(forward, { speakerLabelsOther: false }), speakers(reverse, { speakerLabelsOther: false })]).toEqual([undefined, undefined]);
+  });
+
+  it('asks for none without the model: not in the catalog, or not downloaded', () => {
+    expect(speakers(reverse, {}, factsWith(CATALOG))).toBeUndefined();
+    expect(speakers(reverse, {}, factsWith({ ...CATALOG, diar: card() }, false))).toBeUndefined();
+  });
+
+  it('asks for none where they cannot run, whatever the switch says', () => {
+    expect(speakers(reverse, {}, factsWith({ ...CATALOG, diar: card({ device: undefined }) }))).toBeUndefined();
+    const onCpu = factsWith({ ...CATALOG, diar: card({ device: 'cpu' }) });
+    expect([speakers(reverse, {}, onCpu), speakers(reverse, { asrDevice: 'cpu' }, onCpu)]).toEqual([true, undefined]);
+    expect(speakers(reverse, {}, factsWith({ ...CATALOG, 'asr-a': { ...CATALOG['asr-a'], streaming: true }, diar: card() }))).toBeUndefined();
+  });
+
+  it("on the CPU, numbers one side of a session of both: the other side's, unless it cannot be", () => {
+    const at = (device: string, over: Partial<LocalNativeSettings> = {}, run: Partial<SharedSettings> = {}) => [forward, reverse].map((context) =>
+      built(buildLocalNative(context, s({ speakerLabelsMine: true, ...over }), shared({ nativeModels: factsWith({ ...CATALOG, diar: card({ device }) }), bothLegs: true, ...run }))).asr.speakers);
+    expect(at('cpu')).toEqual([undefined, true]);
+    expect(at('gpu')).toEqual([true, true]);
+    expect(at('cpu', {}, { bothLegs: false })[0]).toBe(true);
+    expect(at('cpu', { speakerLabelsOther: false })).toEqual([true, undefined]);
+    // The other side is recognised by a streaming model, which cannot be numbered.
+    const catalog = { ...CATALOG, 'asr-s': { ...CATALOG['asr-a'], id: 'asr-s', streaming: true }, diar: card({ device: 'cpu' }) };
+    const nativeModels = { ...factsWith(catalog), resolve: (source: string) => ({ asr: { modelId: source === 'en' ? 'asr-s' : 'asr-a' }, translation: null, tts: null }) } as unknown as NativeModels;
+    expect(at('cpu', {}, { nativeModels })).toEqual([true, undefined]);
+  });
+
+  it('says why a leg cannot have them, the machine first', () => {
+    const streaming = { streaming: true };
+    expect(speakersBlocked(card({ device: undefined }), 'cpu', streaming)).toBe('gpu');
+    expect(speakersBlocked(card({ device: 'cpu' }), 'cpu', streaming)).toBe('asr_device');
+    expect(speakersBlocked(card({ device: 'gpu' }), 'cpu', streaming)).toBe('streaming');
+    expect(speakersBlocked(card({ device: 'gpu' }), 'cpu', undefined)).toBeNull();
   });
 });

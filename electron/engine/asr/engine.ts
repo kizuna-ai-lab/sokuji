@@ -29,6 +29,8 @@ import './backend';
 import { asrModel } from '../catalog';
 import { Commit } from './commit';
 import { SRC_RATE, downsampleInt16ToF32_16k } from './dsp';
+import { SpeakerTracker, type SpeakerStream } from './speakers';
+import { createSourceCutter, type SourceCutter } from '../../../src/lib/translation/cutter';
 
 export const TARGET_RATE = 16000;
 /** Gated-streaming pre-roll: the client's VAD confirms speech 0.3–0.6 s after the onset; replay this much. */
@@ -84,7 +86,7 @@ type Mode = 'always_stream' | 'per_utterance';
 type QueueItem = Uint8Array | { mark: string } | null;
 
 /** A live-text partial: settled + tentative text, the settled part's length, its run's timing, the segment number. */
-type PartialEvent = { type: 'partial'; text: string; stableLen: number; durationMs: number; recognitionTimeMs: number; seg: number };
+type PartialEvent = { type: 'partial'; text: string; stableLen: number; durationMs: number; recognitionTimeMs: number; seg: number; piece?: number };
 
 /** The open segment's live text (offline, partials on), from its start mark to its end, cancel or backstop. */
 interface Utterance {
@@ -121,6 +123,12 @@ interface Utterance {
   pendingAt: number;
   /** The last partial sent: an unchanged one is not sent again. */
   lastSent: PartialEvent | null;
+  /**
+   * Speaker labels on: the client translates the settled text a sentence at a time by this same rule, so what it has
+   * sent, up to `sentTo` in the settled text, is known here and is not moved to another person's segment.
+   */
+  sentences: SourceCutter | null;
+  sentTo: number;
 }
 
 /** What the engine needs of a backend: the batch half, and the stream half for a streaming one. */
@@ -261,6 +269,22 @@ export class AsrEngine {
   /** This session's reference on its model in the pool; null before init and after close. */
   private entry: PoolEntry<AsrBackendLike> | null = null;
 
+  // Speaker labels (offline).
+  private speakers: SpeakerTracker | null = null;
+  /** Its text carries `seg` and `piece`: labels were on at init, whether or not they still run. */
+  private labelled = false;
+  /** Nothing translates or speaks this session's text: no sentence has to stay where it was first shown. */
+  private textOnly = false;
+  /** Which piece of the segment is open: a change of speaker starts a new one. */
+  private piece = 0;
+  /** The turn detector said the open segment counts. */
+  private confirmed = false;
+  /** Settled words that moved to the next person's segment. */
+  private movedWords = 0;
+  private releaseSpeakers: (() => Promise<void> | void) | null = null;
+  /** Where events go that no frame or mark asked for: labels, and the text a change of speaker cuts. */
+  onEvents: ((events: Promise<AsrEvent[]> | AsrEvent[]) => void) | null = null;
+
   constructor(private readonly pool: ModelPool<AsrBackendLike> = new ModelPool<AsrBackendLike>('asr')) {}
 
   /** The model this session runs on, shared with every session that took the same one. */
@@ -372,7 +396,40 @@ export class AsrEngine {
     return entry.lane(async () => fn());
   }
 
+  /**
+   * Labels this offline session's speakers with `stream`, from its first frame on; `release` runs once they stop.
+   * Text events carry `seg` and `piece` from here; `speaker` says who a piece belongs to, as often as that changes.
+   * `textOnly`: nothing translates or speaks the text, so any settled word may move to the person who said it.
+   */
+  labelSpeakers(stream: SpeakerStream, release: () => Promise<void> | void, textOnly = false): void {
+    this.labelled = true;
+    this.textOnly = textOnly;
+    this.releaseSpeakers = release;
+    this.speakers = new SpeakerTracker(stream, {
+      split: (sample) => this.splitAtSpeaker(sample),
+      person: (seg, piece, person) => this.onEvents?.([{ type: 'speaker', seg, piece, person }]),
+      off: (reason, message) => {
+        engineSeams.log('warn', `[engine] speaker labels stopped (${reason}): ${message}`);
+        void this.stopSpeakers();
+        this.onEvents?.([{ type: 'speakers_off', reason, message }]);
+      },
+    });
+  }
+
+  private stopSpeakers(): Promise<void> | void {
+    const { speakers, releaseSpeakers } = this;
+    this.speakers = null;
+    this.releaseSpeakers = null;
+    if (speakers === null) return;
+    speakers.close();
+    const { splits, late } = speakers.stats;
+    engineSeams.log('info', `[engine] speaker labels: ${splits} changes cut, ${late} found too late, ${this.movedWords} settled words moved`);
+    return releaseSpeakers?.();
+  }
+
   private resetOffline(): void {
+    this.piece = 0;
+    this.confirmed = false;
     this.inSpeech = false;
     this.seg = [];
     this.segLen = 0;
@@ -393,6 +450,9 @@ export class AsrEngine {
    */
   async close(opts: { waitUnload?: boolean } = {}): Promise<void> {
     this.dropUtterance();
+    const speakersReleased = this.stopSpeakers();
+    this.labelled = false;
+    this.movedWords = 0;
     this.stop = true;
     this.closing = true;
     this.audioQ?.put(null);
@@ -419,7 +479,7 @@ export class AsrEngine {
     const released = this.pool.release(entry).catch((e: unknown) => {
       engineSeams.log('warn', `[engine] ASR unload failed: ${e instanceof Error ? e.message : String(e)}`);
     });
-    if (opts.waitUnload !== false) await released;
+    if (opts.waitUnload !== false) await Promise.all([released, speakersReleased]);
   }
 
   /**
@@ -429,6 +489,7 @@ export class AsrEngine {
   feed(bytes: Uint8Array): Promise<AsrEvent[]> {
     const x = downsampleInt16ToF32_16k(bytes, this.srcRate);
     this.fedTotal += x.length;
+    this.speakers?.audio(x);
     if (!this.inSpeech) {
       this.ring.push(x);
       this.ringLen += x.length;
@@ -442,6 +503,8 @@ export class AsrEngine {
       const utt = this.dropUtterance();
       const out = this.cut(utt);
       this.segStart = this.fedTotal;
+      this.piece += 1;
+      this.speakers?.cut(this.segStart);
       if (utt !== null) this.utt = this.openUtterance(utt.seg, utt.confirmed);
       return out;
     }
@@ -463,6 +526,9 @@ export class AsrEngine {
     }
     if (event === 'start') {
       this.dropUtterance();                // a start without an end: the old segment is gone, so is its live text
+      if (this.inSpeech) this.speakers?.cancel();
+      this.piece = 0;
+      this.confirmed = false;
       this.seg = [...this.ring];
       this.segLen = this.ringLen;
       this.segStart = Math.max(0, this.fedTotal - this.ringLen);
@@ -472,8 +538,10 @@ export class AsrEngine {
       this.ringTail = false;
       this.inSpeech = true;
       this.segNo += 1;
+      this.speakers?.open(this.segNo, this.segStart);
       if (this.partials) this.utt = this.openUtterance(this.segNo, false, !tail);
     } else if (event === 'confirm') {
+      this.confirmed = true;
       return Promise.resolve(this.confirm());
     } else if (event === 'end') {
       if (!this.inSpeech) return Promise.resolve([]);
@@ -484,6 +552,7 @@ export class AsrEngine {
         this.ring = [];                    // never re-seed with this utterance's tail
         this.ringLen = 0;
         this.ringTail = false;
+        this.speakers?.end(this.segStart + this.segLen);
         return this.cut(utt);
       }
       // The audio after the cut becomes the pre-roll, so the next start opens the segment with it (startSample at the
@@ -494,9 +563,11 @@ export class AsrEngine {
       this.ring = [tail];
       this.ringLen = tail.length;
       this.ringTail = true;
+      this.speakers?.end(this.segStart + head);
       return this.cut(utt, Math.round((tail.length * 1000) / TARGET_RATE));
     } else if (event === 'cancel') {
       this.dropUtterance();
+      if (this.inSpeech) this.speakers?.cancel();
       this.inSpeech = false;
       this.seg = [];
       this.segLen = 0;
@@ -527,8 +598,10 @@ export class AsrEngine {
    * session's call. `queuedMs`, stated when not 0, is how long the segment waited from its cut to its run: the
    * client adds it to recognitionTimeMs to place when the segment was heard. One still waiting when its session
    * closes is dropped unrun.
+   * `next`: another person's segment, opened by this cut with the audio after it. Settled words that were heard after
+   * the cut go to it, except the sentences already sent to be translated.
    */
-  private cut(utt: Utterance | null, extraMs = 0): Promise<AsrEvent[]> {
+  private cut(utt: Utterance | null, extraMs = 0, next: Utterance | null = null): Promise<AsrEvent[]> {
     if (this.seg.length === 0) return Promise.resolve([]);
     const cutAt = engineSeams.now();
     const samples = concat(this.seg, this.segLen);
@@ -539,6 +612,7 @@ export class AsrEngine {
     const language = this.language;
     const style = this.styleOpts();
     const commit = utt?.commit ?? null;
+    const place = this.labelled ? { seg: this.segNo, piece: this.piece } : {};
     return this.onChain(async (): Promise<AsrEvent[]> => {
       if (entry === null) return [];
       let queued = 0;
@@ -552,16 +626,49 @@ export class AsrEngine {
       });
       if (ran === null) return [];
       const [hypothesis, ms] = ran;
-      const text = commit === null ? hypothesis : commit.final(hypothesis);
+      const text = commit === null ? hypothesis
+        : next !== null && (commit.seedOnly || Math.round(commit.settledAt * TARGET_RATE) > samples.length) ? this.handOver(utt!, hypothesis, next)
+          : commit.final(hypothesis);
       // Nothing heard: nothing to say — unless live text went out for it, which the client must take back.
       if (!text && !utt?.lastSent) return [];
       return [{
         type: 'result', ...(utt !== null ? { rerun: this.rerunStats(utt) } : {}), text, startSample: Math.trunc(start),
         durationMs: Math.trunc((samples.length / TARGET_RATE) * 1000),
         recognitionTimeMs: Math.trunc(ms) + extraMs,
-        ...(queued > 0 ? { queuedMs: queued } : {}),
+        ...(queued > 0 ? { queuedMs: queued } : {}), ...place,
       }];
     });
+  }
+
+  /** The final text of a segment cut at a change of speaker after more had settled; `next` is told what stays here. */
+  private handOver(utt: Utterance, hypothesis: string, next: Utterance): string {
+    const { text, carried, moved } = utt.commit.finalBefore(hypothesis, utt.sentTo);
+    next.commit.seed(carried);
+    this.movedWords += moved;
+    return text;
+  }
+
+  /**
+   * Another person took over at `sample` in the open segment: it ends there, and the audio after it goes on as the
+   * segment's next piece, whose first re-run is due at once. False when nothing is open there to cut.
+   */
+  private splitAtSpeaker(sample: number): boolean {
+    const at = sample - this.segStart;
+    if (!this.inSpeech || !this.confirmed || at <= 0 || at >= this.segLen) return false;
+    const utt = this.dropUtterance();
+    const [head, tail] = splitAt(this.seg, at);
+    const next = utt === null ? null : this.openUtterance(utt.seg, true, false);
+    this.seg = head;
+    this.segLen = at;
+    const cut = this.cut(utt, Math.round((tail.length * 1000) / TARGET_RATE), next);
+    this.seg = [tail];
+    this.segLen = tail.length;
+    this.segStart = sample;
+    this.piece += 1;
+    if (next !== null) next.nextLen = this.segLen;
+    this.utt = next;
+    this.onEvents?.(cut);
+    return true;
   }
 
   /** The utterance's re-run stats; read once its last re-run is done (a final queues behind it on the chain). */
@@ -592,7 +699,7 @@ export class AsrEngine {
       seg, commit: new Commit(), confirmed, nextLen: this.segLen + Math.round(RERUN_FIRST_S * TARGET_RATE),
       delta: RERUN_FIRST_S, runs: 0, stopped: false, strikes,
       finished: 0, aborted: 0, failed: 0, times: [], minDelta: RERUN_FIRST_S, maxDelta: RERUN_FIRST_S, controller: null,
-      pending: null, pendingAt: 0, lastSent: null,
+      pending: null, pendingAt: 0, lastSent: null, sentences: this.labelled && !this.textOnly ? createSourceCutter() : null, sentTo: 0,
     };
   }
 
@@ -614,8 +721,7 @@ export class AsrEngine {
     if (withheld === null) return [];
     // recognitionTimeMs is how long before sending its audio ended, so the time it waited here counts too.
     const pending = { ...withheld, recognitionTimeMs: withheld.recognitionTimeMs + Math.trunc(engineSeams.now() - utt.pendingAt) };
-    utt.lastSent = pending;
-    return [pending];
+    return [this.sent(utt, pending)];
   }
 
   /**
@@ -705,14 +811,21 @@ export class AsrEngine {
     const partial: PartialEvent = {
       type: 'partial', text, stableLen: settled.length,
       durationMs: Math.trunc((windowLen / TARGET_RATE) * 1000), recognitionTimeMs: Math.trunc(ms), seg: utt.seg,
+      ...(this.labelled ? { piece: this.piece } : {}),
     };
     if (!utt.confirmed) {
       utt.pending = partial;
       utt.pendingAt = engineSeams.now();
       return [];
     }
+    return [this.sent(utt, partial)];
+  }
+
+  /** A partial on its way out. */
+  private sent(utt: Utterance, partial: PartialEvent): PartialEvent {
     utt.lastSent = partial;
-    return [partial];
+    for (const { span } of utt.sentences?.feed({ text: partial.text, stableLen: partial.stableLen, closed: false }) ?? []) utt.sentTo = span[1];
+    return partial;
   }
 
   /** Ends an open segment; resolves once every queued transcription is done, with the last cut's result. */

@@ -1,8 +1,8 @@
 import { SAMPLE_RATE } from '../../lib/contract/adapter';
-import { NativeAsrClient, type LivePartial } from '../../lib/local-inference/native/NativeAsrClient';
+import { NativeAsrClient, type LivePartial, type SpeakerPiece } from '../../lib/local-inference/native/NativeAsrClient';
 import { NativeTranslateClient } from '../../lib/local-inference/native/NativeTranslateClient';
 import { NativeTtsClient } from '../../lib/local-inference/native/NativeTtsClient';
-import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
+import type { AsrRerunStats, SpeakersOff, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
 import { SidecarConnection, type ISidecarConnection } from '../../lib/local-inference/native/SidecarConnection';
 import type { Clock } from '../../lib/contract/clock';
 import { TurnDetector } from '../../lib/local-inference/engine/TurnDetector';
@@ -34,8 +34,11 @@ export interface NativeTtsReady extends NativeInitReport {
   family?: string;
 }
 
+/** What the recognizer's load answers: with labels asked for, where they run or why there are none. */
+export interface NativeAsrReady extends NativeInitReport { speakersDevice?: string; speakersOff?: SpeakersOff }
+
 export interface NativeAsrLike {
-  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean; transcriptStyle?: 'clean' }): Promise<NativeInitReport>;
+  init(o: { language: string; modelId: string; device: NativeDevice; variant?: string; partials?: boolean; transcriptStyle?: 'clean'; speakers?: boolean; textOnly?: boolean }): Promise<NativeAsrReady>;
   /** Contract-rate pcm, sent as is: the socket copies it. */
   feedAudio(pcm: Int16Array): void;
   /**
@@ -47,7 +50,11 @@ export interface NativeAsrLike {
   dispose(): void;
   /** The cumulative hypothesis for the utterance, never a delta. `live` only when the engine sent a stable length (an offline model's re-run). */
   onPartialResult: ((text: string, live?: LivePartial) => void) | null;
-  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats }) => void) | null;
+  onResult: ((r: { text: string; durationMs: number; recognitionTimeMs: number; queuedMs?: number; rerun?: AsrRerunStats; seg?: number; piece?: number }) => void) | null;
+  /** Who spoke most of a segment's piece, counted from 1; it may come after the piece's result, and again. */
+  onSpeaker: ((at: SpeakerPiece, person: number) => void) | null;
+  /** No more speaker labels this session; recognition goes on. */
+  onSpeakersOff: ((reason: 'slow' | 'failed', message: string) => void) | null;
   /** An id-less error push: one chunk failed, the engine goes on. */
   onError: ((message: string) => void) | null;
   onClosed: ((message: string) => void) | null;
@@ -114,17 +121,21 @@ export function nativeAsr(clock: Clock, conn: ISidecarConnection = new SidecarCo
   const asr: NativeAsrLike = {
     onPartialResult: null,
     onResult: null,
+    onSpeaker: null,
+    onSpeakersOff: null,
     onError: null,
     onClosed: null,
-    init: ({ language, modelId, device, variant, partials, transcriptStyle }) =>
-      client.init(language, modelId, SAMPLE_RATE, device, variant, partials, transcriptStyle),
+    init: ({ language, modelId, device, variant, partials, transcriptStyle, speakers, textOnly }) =>
+      client.init(language, modelId, SAMPLE_RATE, device, variant, partials, transcriptStyle, speakers, textOnly),
     feedAudio: (pcm) => client.feedAudio(pcm, SAMPLE_RATE),
     sendVadMark: (event, back) => client.sendVadMark(event, back),
     flush: () => client.flush(),
     dispose: () => client.dispose(),
   };
   client.onPartialResult = (text, live) => (live ? asr.onPartialResult?.(text, live) : asr.onPartialResult?.(text));
-  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs, ...(r.queuedMs ? { queuedMs: r.queuedMs } : {}), ...(r.rerun ? { rerun: r.rerun } : {}) });
+  client.onResult = (r) => asr.onResult?.({ text: r.text, durationMs: r.durationMs, recognitionTimeMs: r.recognitionTimeMs, ...(r.queuedMs ? { queuedMs: r.queuedMs } : {}), ...(r.rerun ? { rerun: r.rerun } : {}), ...(r.piece === undefined ? {} : { seg: r.seg, piece: r.piece }) });
+  client.onSpeaker = (at, person) => asr.onSpeaker?.(at, person);
+  client.onSpeakersOff = (reason, message) => asr.onSpeakersOff?.(reason, message);
   client.onError = (message) => asr.onError?.(message);
   conn.onClose((error) => asr.onClosed?.(error.message));
   return asr;

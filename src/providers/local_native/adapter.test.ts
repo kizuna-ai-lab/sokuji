@@ -1182,3 +1182,108 @@ describe('live text from an offline recognizer (pseudo-streaming)', () => {
     expect(without).not.toHaveProperty('rerun');
   });
 });
+
+describe('speaker labels', () => {
+  const en: SessionContext = { ...silent, direction: { source: 'en', target: 'ja' } };
+  const labelled = (over: Partial<LocalNativeConfig> = {}) => config({ asr: { modelId: 'asr-a', device: 'auto', partials: true, speakers: true }, ...over });
+  const live = (stableLen: number, seg: number, piece: number) => ({ stableLen, durationMs: 1000, recognitionTimeMs: 100, seg, piece });
+  /** Each row as it last read, with who the log says spoke it. */
+  function rowsOf(log: ConformanceLog, side: 'source' | 'translation') {
+    const rows = new Map<number, { origin?: string; text: string; person?: string }>();
+    for (const e of events(log)) {
+      if (e.kind === 'segmentOpened' && e.payload.side === side) rows.set(e.payload.ref, { origin: e.payload.origin, text: '', person: e.payload.person });
+      const row = e.kind === 'segmentText' ? rows.get(e.payload.ref) : undefined;
+      if (row && e.kind === 'segmentText') { row.text = e.payload.text; row.person = e.payload.person ?? row.person; }
+    }
+    return [...rows.values()];
+  }
+  function say(t: Awaited<ReturnType<typeof open>>, text: string, seg: number, piece = 0) {
+    if (piece === 0) { t.turns.mark('start'); t.turns.mark('confirm'); t.turns.mark('end'); }
+    t.asr.final(text, { seg, piece });
+  }
+
+  it('asks the recognizer for them only when the config does', async () => {
+    expect((await open(labelled())).asr.inits[0]).toMatchObject({ speakers: true });
+    expect((await open(config())).asr.inits[0]).not.toHaveProperty('speakers');
+    expect((await open(labelled())).asr.inits[0]).not.toHaveProperty('textOnly');
+    expect((await open(labelled({ translation: null }))).asr.inits[0]).toMatchObject({ speakers: true, textOnly: true });
+    expect((await open(labelled({ translation: null, transcribesAlone: true }))).asr.inits[0]).not.toHaveProperty('textOnly');
+  });
+
+  it('a speaker known after the row closed and its translation went out reaches both', async () => {
+    const t = await open(labelled(), en);
+    say(t, 'Hello there.', 1);
+    t.translation.answer('T');
+    await settle();
+    expect(rowsOf(t.log, 'source')).toEqual([{ origin: 'u1', text: 'Hello there.', person: undefined }]);
+    t.asr.speaker(1, 0, 2);
+    expect(rowsOf(t.log, 'source')).toEqual([{ origin: 'u1', text: 'Hello there.', person: '2' }]);
+    expect(rowsOf(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'T', person: '2' }]);
+    // The same again says nothing; another corrects it.
+    const said = ofKind(t.log, 'segmentText').length;
+    t.asr.speaker(1, 0, 2);
+    expect(ofKind(t.log, 'segmentText')).toHaveLength(said);
+    t.asr.speaker(1, 0, 1);
+    expect(rowsOf(t.log, 'translation')[0].person).toBe('1');
+    conformant(t.log, en);
+  });
+
+  it('a speaker known first is on the rows as they open', async () => {
+    const t = await open(labelled(), en);
+    say(t, 'Hello there.', 1);
+    t.asr.speaker(1, 0, 1);
+    t.translation.answer('T');
+    await settle();
+    expect(ofKind(t.log, 'segmentOpened').find((o) => o.side === 'translation')).toMatchObject({ person: '1' });
+    conformant(t.log, en);
+  });
+
+  it("a change of speaker makes another utterance, with its own row, translation and speaker", async () => {
+    const t = await open(labelled(), en);
+    say(t, 'Is it ready?', 1);
+    say(t, 'Yes, it is.', 1, 1);
+    t.asr.speaker(1, 1, 2);
+    t.asr.speaker(1, 0, 1);
+    t.translation.answer('T0');
+    await settle();
+    t.translation.answer('T1');
+    await settle();
+    expect(rowsOf(t.log, 'source')).toEqual([{ origin: 'u1', text: 'Is it ready?', person: '1' }, { origin: 'u2', text: 'Yes, it is.', person: '2' }]);
+    expect(rowsOf(t.log, 'translation')).toEqual([{ origin: 'u1', text: 'T0', person: '1' }, { origin: 'u2', text: 'T1', person: '2' }]);
+    conformant(t.log, en);
+  });
+
+  it("a later piece's live text never joins an earlier piece's open row", async () => {
+    const t = await open(labelled({ translation: null }), en);
+    t.turns.mark('start');
+    t.turns.mark('confirm');
+    t.asr.partial('One', live(3, 1, 0));
+    t.asr.partial('Two', live(3, 1, 1));
+    t.asr.speaker(1, 1, 2);
+    const rows = rowsOf(t.log, 'source');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toMatchObject({ text: 'Two', person: '2' });
+    expect(rows[0].person).toBeUndefined();
+    conformant(t.log, en);
+  });
+
+  it('labels that cannot start are said once, and the session goes on', async () => {
+    const t = begin(labelled(), en);
+    t.asr.ready({ loadTimeMs: 3, device: 'cpu', backend: 'x', computeType: 'q8_0', speakersOff: { reason: 'failed', message: 'no memory' } } as never);
+    t.translation.ready();
+    t.turns.ready();
+    await t.starting;
+    await settle();
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'speaker_labels_off', message: expect.stringContaining('no memory') })]);
+    conformant(t.log, en);
+  });
+
+  it('labels that stop mid-session are said once; recognition goes on without', async () => {
+    const t = await open(labelled(), en);
+    t.asr.speakersOff('slow', '6 s behind');
+    expect(ofKind(t.log, 'degraded')).toEqual([expect.objectContaining({ code: 'speaker_labels_off' })]);
+    say(t, 'Still here.', 1);
+    expect(rowsOf(t.log, 'source')).toEqual([{ origin: 'u1', text: 'Still here.', person: undefined }]);
+    conformant(t.log, en);
+  });
+});

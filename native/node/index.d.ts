@@ -28,7 +28,7 @@ export class Resampler {
   flush(): Float32Array;
 }
 
-// Lifetimes, the same for AsrModel, Translator and Tts:
+// Lifetimes, the same for AsrModel, DiarModel, Translator and Tts:
 //  - unload() resolves once the model is freed, on the handle's own thread. Calls still queued
 //    reject with status -5 ("cancelled before it started"); the call running stops at its next
 //    native callback and rejects with -5 as well. One that cannot be interrupted (an ASR encoder
@@ -55,6 +55,22 @@ export interface AsrModel {
   unload(): Promise<void>;                        // idempotent
 }
 export function asrLoad(path: string, deviceIndex: number | null): Promise<AsrModel>;
+
+// Who spoke when (ABI 5). Times are ms since the stream opened; speakers are numbered from 1 in
+// order of first appearance, per stream. Everything before processedMs is final (it trails the
+// audio by about 1 s); a turn with t1Ms === processedMs may still be going on.
+export interface DiarTurn { t0Ms: number; t1Ms: number; speaker: number }
+export interface DiarUpdate { processedMs: number; turns: DiarTurn[] }
+export interface DiarStream {
+  feed(pcm: Float32Array, sinceMs?: number): Promise<DiarUpdate>;   // 16 kHz mono; the turns ending after sinceMs
+  close(): void;                                                    // idempotent
+}
+export interface DiarModel {
+  readonly maxSpeakers: number;
+  openStream(): Promise<DiarStream>;   // any number at once; the model computes one feed at a time
+  unload(): Promise<void>;             // idempotent
+}
+export function diarLoad(path: string, deviceIndex: number | null): Promise<DiarModel>;
 
 export interface ChatMessage { role: string; content: string }
 export interface GenOptions { maxTokens?: number; assistantPrefill?: string }

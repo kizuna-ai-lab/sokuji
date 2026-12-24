@@ -62,6 +62,30 @@ describe('nativeAsr live partials', () => {
   });
 });
 
+describe('nativeAsr speaker labels', () => {
+  it('asks for them, says whose each piece is, and why they stopped', () => {
+    const conn = new FakeSidecarConnection();
+    const asr = nativeAsr(clock, conn);
+    asr.onResult = vi.fn();
+    asr.onSpeaker = vi.fn();
+    asr.onSpeakersOff = vi.fn();
+    void asr.init({ language: 'en', modelId: 'a', device: 'gpu', speakers: true });
+    expect(conn.sent[0]).toMatchObject({ type: 'asr_init', speakers: true });
+    conn.emit(msg({ type: 'result', text: 'ab', durationMs: 900, recognitionTimeMs: 90, seg: 3, piece: 1 }));
+    expect(asr.onResult).toHaveBeenCalledWith({ text: 'ab', durationMs: 900, recognitionTimeMs: 90, seg: 3, piece: 1 });
+    conn.emit(msg({ type: 'speaker', seg: 3, piece: 1, person: 2 }));
+    expect(asr.onSpeaker).toHaveBeenCalledWith({ seg: 3, piece: 1 }, 2);
+    conn.emit(msg({ type: 'speakers_off', reason: 'slow', message: '6 s behind' }));
+    expect(asr.onSpeakersOff).toHaveBeenCalledWith('slow', '6 s behind');
+  });
+
+  it('says nothing of them when not asked', () => {
+    const conn = new FakeSidecarConnection();
+    void nativeAsr(clock, conn).init({ language: 'en', modelId: 'a', device: 'gpu' });
+    expect('speakers' in conn.sent[0]).toBe(false);
+  });
+});
+
 describe('nativeTranslation', () => {
   it('inits with the co-loaded ids, streams partials, and reports a closed socket', async () => {
     const conn = new FakeSidecarConnection();

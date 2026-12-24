@@ -7,6 +7,7 @@
 import '../test/env';
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { machine } from '../accel/machine';
 import { AsrResult, makeBackend } from '../backends';
 import { Conn } from '../conn';
 import { setNativeForTests } from '../native';
@@ -17,6 +18,8 @@ import { cacheArtifact, freshHfHome } from '../test/hfFixture';
 import type { AsrStreamLike, NativeAsrBackend } from './backend';
 import { engineSeams, restoreEngineSeams, type AsrBackendLike, type AsrEvent } from './engine';
 import { register } from './handlers';
+import { restoreSpeakerSeams, speakerSeams } from './speakerModel';
+import type { SpeakerStream } from './speakers';
 
 class FakeSocket extends EventEmitter {
   readyState = 1;
@@ -91,6 +94,33 @@ describe('asr_init', () => {
     const [reply] = await setup(eng).call({ type: 'asr_init', id: 1 });
     expect(reply).toEqual({ type: 'ready', id: 1, loadTimeMs: 33, backend: 'ctranslate2', device: 'vulkan', computeType: 'float16' });
     expect((await setup().call({ type: 'asr_init', id: 2 }))[0]).toEqual({ type: 'ready', id: 2, loadTimeMs: 33 });
+  });
+
+  it('asks for speaker labels only when told to, and runs without them, saying why, when it cannot have them', async () => {
+    const eng = new FakeAsr() as FakeAsr & Record<string, any>;
+    const streams: SpeakerStream[] = [];
+    eng.labelSpeakers = (s: SpeakerStream) => { streams.push(s); };
+    const { socket, call } = setup(eng);
+    speakerSeams.probe = () => machine({ os: 'Linux', arch: 'x86_64', cpuCores: 8, appleSilicon: false, installed: new Set(), fingerprint: 't' });
+    try {
+      expect((await call({ type: 'asr_init', id: 1 }))[0]).toEqual({ type: 'ready', id: 1, loadTimeMs: 33 });
+      expect((await call({ type: 'asr_init', id: 2, speakers: true }))[0]).toEqual({
+        type: 'ready', id: 2, loadTimeMs: 33, speakersOff: { reason: 'unavailable', message: 'speaker labels need a GPU' },
+      });
+      expect(streams).toEqual([]);
+
+      const stream = { feed: async () => ({ processedMs: 0, turns: [] }), close() {} };
+      speakerSeams.probe = () => machine({ os: 'Darwin', arch: 'arm64', cpuCores: 8, appleSilicon: true, installed: new Set(['native_diar']), fingerprint: 't', tcKinds: ['cpu', 'metal'] });
+      speakerSeams.cached = () => true;
+      speakerSeams.loadMeasured = (async (plans: unknown[]) => [{ openStream: async () => stream, unload() {} }, plans[0], null, null]) as unknown as typeof speakerSeams.loadMeasured;
+      expect((await call({ type: 'asr_init', id: 3, speakers: true }))[0]).toEqual({ type: 'ready', id: 3, loadTimeMs: 33, speakersDevice: 'metal' });
+      expect(streams).toEqual([stream]);
+      // What the labels say on their own goes out on the same connection.
+      eng.onEvents([{ type: 'speaker', seg: 1, piece: 0, person: 2 }]);
+      await vi.waitFor(() => expect(socket.json()).toContainEqual({ type: 'speaker', seg: 1, piece: 0, person: 2 }));
+    } finally {
+      restoreSpeakerSeams();
+    }
   });
 
   it('a streaming model takes the streaming path: one load, the loop started, the pin handed to the pre-check', async () => {

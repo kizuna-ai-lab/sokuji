@@ -10,7 +10,7 @@ import { isPresetKey, OTHER_PAGE_FIELDS, PRESET_EXCLUDED_KEYS, PRESET_EXCLUDED_P
 const INCLUDED: Record<string, readonly string[]> = {
   kizunaai_soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
   kizunaai_qwen: ['voice', 'participantVoice', 'pauseMs', 'region', 'screenContext', 'speakerLabels'],
-  local_native: ['selections', 'useTemplateMode', 'systemPrompt', 'participantSystemPrompt'],
+  local_native: ['selections', 'speakerLabelsOther', 'speakerLabelsMine', 'useTemplateMode', 'systemPrompt', 'participantSystemPrompt'],
   local_inference: ['selections', 'voices', 'useTemplateMode', 'systemPrompt', 'participantSystemPrompt'],
   bing: [],
   edge: ['voices'],

@@ -29,6 +29,10 @@ export interface LocalNativeSettings {
   liveText: boolean;
   /** Leave fillers, repetitions and false starts out of the transcript (default off; only a model whose catalog entry says `cleanTranscript` acts on it). */
   removeFillers: boolean;
+  /** Number the people of the other side, once two are heard (default on; it does nothing until its model is downloaded). */
+  speakerLabelsOther: boolean;
+  /** Number the people of the user's own side, for several at one microphone (default off). */
+  speakerLabelsMine: boolean;
 }
 
 export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
@@ -42,6 +46,8 @@ export const LOCAL_NATIVE_DEFAULTS: LocalNativeSettings = {
   participantSystemPrompt: '',
   liveText: true,
   removeFillers: false,
+  speakerLabelsOther: true,
+  speakerLabelsMine: false,
 };
 
 const DEVICES: readonly NativeDevice[] = ['auto', 'cpu', 'gpu'];
@@ -55,7 +61,11 @@ const deviceOf = (v: unknown): NativeDevice =>
  */
 export function migrateLocalNativeSettings(stored: Readonly<Record<string, unknown>>): LocalNativeSettings {
   const s = stored as unknown as LocalNativeSettings;
-  return { ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice), liveText: s.liveText !== false, removeFillers: s.removeFillers === true };
+  return {
+    ...s, asrDevice: deviceOf(s.asrDevice), translationDevice: deviceOf(s.translationDevice), ttsDevice: deviceOf(s.ttsDevice),
+    liveText: s.liveText !== false, removeFillers: s.removeFillers === true,
+    speakerLabelsOther: s.speakerLabelsOther !== false, speakerLabelsMine: s.speakerLabelsMine === true,
+  };
 }
 
 /**

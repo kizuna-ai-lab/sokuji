@@ -52,10 +52,10 @@ export class NativeModelClient {
   }
 
   /** Query the per-machine model catalog (languages, recommended, tier availability).
-   *  `kind` selects the ASR catalog (default) or the translation catalog — they are
+   *  `kind` selects the ASR catalog (default), the translation, the speech or the speaker-label one — they are
    *  separate model lists sidecar-side, so callers fetch each independently. */
-  async modelsCatalog(models?: string[], kind?: 'asr' | 'translate' | 'tts'): Promise<NativeModelInfo[]> {
-    const payload: { type: 'models_catalog'; models?: string[]; kind?: 'asr' | 'translate' | 'tts' } = { type: 'models_catalog' };
+  async modelsCatalog(models?: string[], kind?: NativeModelInfo['kind']): Promise<NativeModelInfo[]> {
+    const payload: { type: 'models_catalog'; models?: string[]; kind?: NativeModelInfo['kind'] } = { type: 'models_catalog' };
     if (models) payload.models = models;
     if (kind) payload.kind = kind;
     const msg = await this.conn.request(payload);

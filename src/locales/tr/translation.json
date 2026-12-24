@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Bu cihaz (Native)",
-      "description": "Ücretsiz konuşma tanıma (ASR) + Çeviri + konuşma sentezi (TTS)"
+      "description": "Ücretsiz konuşma tanıma (ASR) + Çeviri + konuşma sentezi (TTS)",
+      "speakerLabels": {
+        "other": "Karşı taraftaki kişiler",
+        "mine": "Benim tarafımdaki kişiler",
+        "mineHelp": "Birkaç kişi aynı mikrofonu paylaşıyorsa bunu açın.\n\nKarşı taraf hoparlörden duyuluyorsa yankısı başka bir kişi olarak numaralandırılabilir.\n\nBir sonraki oturumdan itibaren geçerli olur.",
+        "needsGpu": "Bu bilgisayar konuşmacıları numaralandıramıyor: GPU gerekiyor.",
+        "asrOnCpu": "Bu bilgisayarda konuşmacılar yalnızca konuşma tanıma CPU'da çalışacak şekilde ayarlanmadığında numaralandırılabilir.",
+        "oneSide": "Bu bilgisayar aynı anda yalnızca bir tarafı numaralandırabilir. Bir oturumda iki taraf da varsa karşı taraftaki kişileri numaralandırır.",
+        "streaming": "Bu tarafın tanıma modeli dinlerken yazar ve konuşmacıları numaralandıramaz. Bunu kullanmak için başka bir model seçin.",
+        "model": "Ayrı bir model gerekir ({{size}})"
+      }
     },
     "unknown": {
       "name": "Bilinmeyen",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Konuşma oynatma düşük kalitede; çevrilen metin gelmeye devam ediyor.",
     "tts_degraded_voice": "Bu ses bu konuşma modeliyle kullanılamıyor ({{reason}}), bu yüzden konuşması kapalı. Ayarlar'dan başka bir ses seçin.",
     "resume_attempt_failed": "Yeniden bağlanma başarısız oldu; tekrar deneniyor.",
+    "speaker_labels_off": "Bu oturumda bazı konuşmacılar numaralandırılmıyor; tanıma ve çeviri sürüyor.",
     "voice_fallback": "Seçilen ses kullanılamadı, bu yüzden başka bir ses kullanılıyor.",
     "auth": "Sağlayıcı kimlik bilgilerini kabul etmedi: {{detail}}",
     "rate_limit": "Sağlayıcı istekleri sınırlıyor; kısa süre sonra tekrar deneyin: {{detail}}",

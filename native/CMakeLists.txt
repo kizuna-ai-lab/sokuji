@@ -5,13 +5,13 @@ cmake_minimum_required(VERSION 3.28)   # FetchContent_Declare(EXCLUDE_FROM_ALL)
 if(CMAKE_HOST_APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version" FORCE)
 endif()
-project(sokuji_native VERSION 1.9.0 LANGUAGES C CXX)
+project(sokuji_native VERSION 1.10.0 LANGUAGES C CXX)
 
 # The ABI number lives in three places nothing used to cross-check: SK_ABI_VERSION_NUM (stamped
 # into contract.json, set below), the header (what the library reports), and the binding's
 # _ffi.py (what the binding demands). The binding refuses a mismatch at import — after a full
 # five-SKU build. Catch the header/CMake drift here, before any upstream is fetched.
-set(SK_ABI_VERSION_NUM 4)
+set(SK_ABI_VERSION_NUM 5)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/include/sokuji_native.h _sk_abi_line
      REGEX "^#define SK_ABI_VERSION [0-9]+")
 string(REGEX REPLACE "^#define SK_ABI_VERSION ([0-9]+).*$" "\\1" _sk_abi_header "${_sk_abi_line}")
@@ -106,7 +106,7 @@ add_custom_command(
     DEPENDS ${_sk_ops_files} ${CMAKE_CURRENT_SOURCE_DIR}/cmake/gen_ops_data.py
     COMMENT "sokuji-native: baking op recordings")
 target_sources(sokuji_native PRIVATE src/sk_ops.cpp ${CMAKE_BINARY_DIR}/generated/sk_ops_data.cpp)
-target_sources(sokuji_native PRIVATE src/sk_selftest.cpp src/sk_asr.cpp src/sk_translate.cpp src/sk_tts.cpp
+target_sources(sokuji_native PRIVATE src/sk_selftest.cpp src/sk_asr.cpp src/sk_diar.cpp src/sk_translate.cpp src/sk_tts.cpp
                                      src/sk_profile.cpp src/sk_vk_enum.cpp src/sk_ops_format.cpp src/sk_locale.cpp
                                      src/sk_tts_request.cpp src/sk_tts_synth.cpp)
 target_link_libraries(sokuji_native PRIVATE engine_runtime)

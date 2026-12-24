@@ -3,7 +3,7 @@
  * file ("org/repo/dir/file.gguf"), plus pocket-tts-en's preset next to it; an id that is not a card is a bare repo id,
  * fetched whole.
  */
-import { asrModel, rungDownloadBytes, splitArtifact, translateModel, ttsModel, ttsModels, type AsrModel, type TtsModel } from '../catalog';
+import { asrModel, rungDownloadBytes, speakerModel, splitArtifact, translateModel, ttsModel, ttsModels, type AsrModel, type TtsModel } from '../catalog';
 import { fileMetadata, listRepoTree, type HubOptions } from './hub';
 
 /** (repo, repo-relative path[, pinned commit]): one file to fetch; no commit = `main`. */
@@ -84,7 +84,7 @@ function baseSpecs(modelId: string): DownloadSpecs {
     const [repo, fname] = splitArtifact(tr.deployments[0].artifact);
     return { repos: [], urls: [], files: [[repo, fname ?? '']] };
   }
-  const asr = asrModel(modelId);
+  const asr = asrModel(modelId) ?? speakerModel(modelId);
   if (asr !== null) {
     const [repo, fname] = splitArtifact(asr.deployments[0].artifact);
     if (fname) return { repos: [], urls: [], files: [asrFileSpec(asr, asr.deployments[0].artifact)] };
@@ -102,7 +102,7 @@ export function downloadSpecs(modelId: string, repo?: string | null): DownloadSp
     const [repo2, fname] = splitArtifact(repo);
     if (fname) {
       const tts = modelId ? ttsModel(modelId) : null;
-      const asr = tts === null && modelId ? asrModel(modelId) : null;
+      const asr = tts === null && modelId ? asrModel(modelId) ?? speakerModel(modelId) : null;
       return { repos: [], urls: [], files: tts !== null ? ttsFileSpecs(tts, repo) : asr !== null ? [asrFileSpec(asr, repo)] : [[repo2, fname]] };
     }
     return { repos: [repo], urls: [] };
@@ -122,7 +122,7 @@ export function resetSizeCacheForTests(): void {
 }
 
 function catalogSize(modelId: string): number | null {
-  const card = asrModel(modelId) ?? translateModel(modelId) ?? ttsModel(modelId);
+  const card = asrModel(modelId) ?? translateModel(modelId) ?? ttsModel(modelId) ?? speakerModel(modelId);
   return card && card.sizeBytes ? card.sizeBytes : null;
 }
 

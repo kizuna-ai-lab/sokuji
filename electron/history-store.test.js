@@ -240,6 +240,16 @@ describe('transcripts and sentences', () => {
     expect(() => s.reviseSentences({ transcriptId: t, revisions: [{ n: 1, text: 'x' }] })).toThrow(expect.objectContaining({ code: 'RECORD_CLOSED' }));
   });
 
+  it('who spoke a sentence can be revised, alone or with its text; a hand-made reassignment stays', () => {
+    s.appendSentences({ transcriptId: t, sentences: [sent(1), sent(2)] });
+    s.reviseSentences({ transcriptId: t, revisions: [{ n: 1, speaker: '2' }, { n: 2, text: 'Bye.', speaker: '3' }] });
+    const [a, b] = s.getSentences({ transcriptId: t });
+    expect([a.speaker, a.text, b.speaker, b.text]).toEqual(['2', sent(1).text, '3', 'Bye.']);
+    for (const bad of [{ n: 1 }, { n: 1, speaker: '' }, { n: 1, speaker: 2 }, { n: 1, text: 5, speaker: '1' }]) {
+      expect(() => s.reviseSentences({ transcriptId: t, revisions: [bad] })).toThrow(expect.objectContaining({ code: 'BAD_INPUT' }));
+    }
+  });
+
   it('dropSentences deletes the numbers of an open transcript', () => {
     s.appendSentences({ transcriptId: t, sentences: [sent(1), sent(2), sent(3)] });
     expect(s.dropSentences({ transcriptId: t, ns: [1, 3, 99] })).toBeUndefined();

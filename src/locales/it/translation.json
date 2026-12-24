@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Questo dispositivo (Native)",
-      "description": "Riconoscimento vocale gratuito (ASR) + Traduzione + Sintesi vocale (TTS)"
+      "description": "Riconoscimento vocale gratuito (ASR) + Traduzione + Sintesi vocale (TTS)",
+      "speakerLabels": {
+        "other": "Le persone dell'altra parte",
+        "mine": "Le persone dalla mia parte",
+        "mineHelp": "Attivalo quando più persone condividono un microfono.\n\nSe l'altra parte si sente da un altoparlante, la sua eco può essere numerata come un'altra persona.\n\nSi applica dalla prossima sessione.",
+        "needsGpu": "Questo computer non può numerare i parlanti: serve una GPU.",
+        "asrOnCpu": "Su questo computer i parlanti possono essere numerati solo se il riconoscimento vocale non è impostato sulla CPU.",
+        "oneSide": "Questo computer può numerare una sola parte alla volta. Quando in una sessione ci sono entrambe le parti, numera le persone dell'altra parte.",
+        "streaming": "Il modello di riconoscimento di questo lato scrive mentre ascolta e non può numerare i parlanti. Scegline un altro per usare questa opzione.",
+        "model": "Richiede un modello dedicato ({{size}})"
+      }
     },
     "unknown": {
       "name": "Sconosciuto",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "La riproduzione vocale è degradata; il testo tradotto continua ad arrivare.",
     "tts_degraded_voice": "Questa voce non può essere usata con questo modello vocale ({{reason}}), quindi la sua voce è disattivata. Scegli un'altra voce nelle Impostazioni.",
     "resume_attempt_failed": "La riconnessione non è riuscita; nuovo tentativo in corso.",
+    "speaker_labels_off": "In questa sessione alcuni parlanti non vengono numerati; riconoscimento e traduzione continuano.",
     "voice_fallback": "La voce scelta non era disponibile, quindi viene usata un'altra voce.",
     "auth": "Il fornitore non ha accettato le credenziali: {{detail}}",
     "rate_limit": "Il fornitore sta limitando le richieste; riprova a breve: {{detail}}",

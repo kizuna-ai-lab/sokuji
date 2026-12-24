@@ -9,6 +9,7 @@ add_library(sokuji_native_node MODULE
     src/common.cpp
     src/worker.cpp
     src/asr.cpp
+    src/diar.cpp
     src/translate.cpp
     src/tts.cpp
     src/resample.cpp

@@ -111,6 +111,18 @@ describe('the config it builds', () => {
     expect(asrOf(shared(), false)).toEqual({ modelId: 'asr-a', device: 'auto' });
   });
 
+  it("labels the speakers of the side its switch is on for", () => {
+    const facts = (reversed: boolean) => shared('asr-a', {
+      reversed: () => reversed,
+      nativeModels: fakeNativeModels({
+        resolve: () => ({ asr: resolved('asr-a'), translation: null, tts: null, notes: [], prunes: [] }),
+        catalog: () => ({ diar: { id: 'diar', kind: 'speakers', device: 'gpu' } }) as never,
+        downloaded: () => true,
+      }),
+    });
+    expect([asrOf(facts(true), true).speakers, asrOf(facts(false), true).speakers]).toEqual([true, undefined]);
+  });
+
   it('refuses a direction with no recognition model (no_asr)', () => {
     expect(buildNativeTranscription(context, LOCAL_NATIVE_DEFAULTS, shared(null))).toEqual({ refused: 'No speech recognition model for ja.', code: 'no_asr', params: { source: 'ja', provider: 'local_native' } });
   });

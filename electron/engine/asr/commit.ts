@@ -126,6 +126,89 @@ export function anchorEnd(settled: readonly string[], hyp: readonly string[], m 
   return whole || best <= Math.floor(n / 3) ? bj : -1;
 }
 
+const WORD_VALUE = new Map<string, number>([
+  ...['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+    'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'].map((w, i): [string, number] => [w, i]),
+  ...['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'].map((w, i): [string, number] => [w, 20 + 10 * i]),
+  ...[...'〇一二三四五六七八九'].map((c, i): [string, number] => [c, i]), ['零', 0], ['两', 2],
+]);
+/** Words that multiply what stands before them, and the ones among them that close a group (`two thousand`, 二万). */
+const WORD_TIMES = new Map<string, number>([
+  ['hundred', 100], ['thousand', 1e3], ['million', 1e6], ['十', 10], ['百', 100], ['千', 1e3], ['万', 1e4], ['億', 1e8], ['亿', 1e8],
+]);
+const GROUPS = new Set(['thousand', 'million', '万', '億', '亿']);
+const isNumberWord = (w: string): boolean => WORD_VALUE.has(w) || WORD_TIMES.has(w) || w === 'and';
+
+/** The number that English or Chinese/Japanese number words count to; null when they are not one number. */
+function numberOf(words: readonly string[]): number | null {
+  if (!words.length || words[0] === 'and' || words[words.length - 1] === 'and') return null;
+  let total = 0;
+  let group = 0;
+  let unit: number | null = null;
+  for (const w of words) {
+    const times = WORD_TIMES.get(w);
+    const value = WORD_VALUE.get(w);
+    if (times !== undefined) {
+      if (GROUPS.has(w)) {
+        total += (group + (unit ?? 0) || 1) * times;
+        group = 0;
+      } else {
+        group += (unit ?? 1) * times;
+      }
+      unit = null;
+    } else if (value !== undefined) {
+      if (unit === null || (unit === 0 && CJK.test(w))) unit = value;                      // also 一百零五
+      else if (unit >= 20 && unit % 10 === 0 && value > 0 && value < 10) unit += value;   // twenty five
+      else return null;                                                                    // two numbers
+    } else if (w !== 'and') {
+      return null;
+    }
+  }
+  return total + group + (unit ?? 0);
+}
+
+/** Whether number words can be written as the digits `digits`: counted, digit by digit (`one two three`, 二〇二五), or as a year (`nineteen ninety`). */
+function saysDigits(words: readonly string[], digits: string): boolean {
+  if (numberOf(words) === Number(digits)) return true;
+  const values = words.map((w) => WORD_VALUE.get(w));
+  if (words.length > 1 && values.every((v) => v !== undefined && v < 10)) return values.join('') === digits;
+  if (!/^[1-9][0-9][1-9][0-9]$/.test(digits)) return false;
+  return words.some((_, i) => i > 0 && numberOf(words.slice(0, i)) === Number(digits.slice(0, 2)) && numberOf(words.slice(i)) === Number(digits.slice(2)));
+}
+
+const POINT = new Set(['point', '点', '點']);
+/** The number a text ends in, with its thousands marks and decimal part. */
+const LAST_NUMBER = /(?<![0-9.,])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.([0-9]+))?[^\p{L}\p{N}]*$/u;
+
+/** Whether number words say the digits after a point: one by one, every zero too, or counted (`point twenty five`). */
+function saysFraction(words: readonly string[], digits: string): boolean {
+  const values = words.map((w) => WORD_VALUE.get(w));
+  if (values.every((v) => v !== undefined && v < 10)) return values.join('') === digits;
+  return !digits.startsWith('0') && numberOf(words) === Number(digits);
+}
+
+/** Whether number words can be written as `whole`, or as `whole.fraction` (`twenty five point five`, `point five` for 0.5). */
+function saysNumber(words: readonly string[], whole: string, fraction: string | undefined): boolean {
+  if (fraction === undefined) return saysDigits(words, whole);
+  const p = words.findIndex((w) => POINT.has(w));
+  return p >= 0 && (p === 0 ? Number(whole) === 0 : saysDigits(words.slice(0, p), whole)) && saysFraction(words.slice(p + 1), fraction);
+}
+
+/**
+ * How many of `words` are heard once `hypothesis` has reached `upTo` of them: when it ends in digits that stand for
+ * number words going on past `upTo` (`twenty five` heard as `25`), all of that number.
+ */
+function pastNumber(words: readonly string[], upTo: number, hypothesis: string): number {
+  const text = hypothesis.normalize('NFKC');
+  const [, whole, fraction] = LAST_NUMBER.exec(text) ?? /(?<![\p{L}\p{N}])([0-9]+)[^\p{L}\p{N}]*$/u.exec(text) ?? [];
+  if (whole === undefined) return upTo;
+  const inNumber = (w: string): boolean => isNumberWord(w) || (fraction !== undefined && POINT.has(w));
+  for (let k = Math.max(1, upTo); k <= words.length && inNumber(words[k - 1]); k++) {
+    for (let s = k - 1; s >= 0 && inNumber(words[s]); s--) if (saysNumber(words.slice(s, k), whole.replace(/,/g, ''), fraction)) return k;
+  }
+  return upTo;
+}
+
 /** A re-run's hypothesis and `at`, the end of the audio window it was run on. */
 interface Hyp { text: string; toks: Token[]; at: number }
 
@@ -139,6 +222,17 @@ const isNonCjkAlnum = (ch: string | undefined): boolean => {
   return !CJK.test(form) && !SPACELESS.test(form);
 };
 
+/**
+ * At the start of a text cut right after a word: the marks that belong to that word (also `“` closing a German quote,
+ * and French marks after a space), and a dash standing between the two.
+ */
+const MARKS_BEFORE = /^(?:(?![¿¡#@&§])[\p{Pe}\p{Pf}\p{Po}]|[“‘](?=\s|$)|\s+(?:[!?;:]|»(?=\s|$)))*\s*(?:\p{Pd}+\s+)?/u;
+/** The marks right after a word that stay with it, French ones after a space too: not a quote or bracket that opens what follows. */
+const MARKS_AFTER = /^(?:(?![\p{Ps}\p{Pi}¿¡])[^\p{L}\p{N}\p{M}\s'’]|[“‘](?=\s|$)|\s+(?:[!?;:]|»(?=\s|$)))*/u;
+
+/** A mark that belongs to the words after it, though it can be a token of its own (「). */
+const OPENS = /^[\p{Ps}\p{Pi}¿¡]/u;
+
 export class Commit {
   private readonly opts: CommitOptions;
   private settledText = '';
@@ -149,6 +243,8 @@ export class Commit {
   /** Text taken after the last settled token (a trailing mark at a pause); later text must not repeat it. */
   private takenTail = '';
   private settledAtSec = 0;
+  /** Words at the start of its audio that another segment's text already has (see {@link seed}). */
+  private seedNorms: readonly string[] = [];
 
   constructor(opts: Partial<CommitOptions> = {}) {
     this.opts = { ...COMMIT_DEFAULTS, ...opts };
@@ -164,6 +260,26 @@ export class Commit {
    */
   get settledAt(): number {
     return this.settledAtSec;
+  }
+
+  /**
+   * This segment was cut from another whose text keeps `norms`, words heard at the start of this one's audio: they
+   * count as settled here but are never part of its text. Before the first push.
+   */
+  seed(norms: readonly string[]): void {
+    if (!norms.length) return;
+    this.settledNorms = [...norms];
+    this.seedNorms = [...norms];
+  }
+
+  /** It was seeded and nothing of its own has settled: its audio so far may not reach past the seed. */
+  get seedOnly(): boolean {
+    return this.seedNorms.length > 0 && !this.settledText;
+  }
+
+  /** The start of a seeded segment's text, without the mark that ended the words before it. */
+  private lead(text: string): string {
+    return this.seedOnly ? text.replace(MARKS_BEFORE, '') : text;
   }
 
   /**
@@ -212,7 +328,7 @@ export class Commit {
       const trail = still && c === rest.length ? newest.text.slice(rest[c - 1].end) : '';
       const lift = trail !== '' && !SENTENCE_MARK.test(trail); // a pause is not yet a sentence end
       const to = lift ? newest.text.length : rest[c - 1].end;
-      const head = r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end, rest[0].end)) : newest.text.slice(0, rest[0].end);
+      const head = r0 > 0 ? this.lead(this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end, rest[0].end))) : newest.text.slice(0, rest[0].end);
       this.settledText += head + newest.text.slice(rest[0].end, to);
       this.takenTail = lift ? trail : '';
       this.settledNorms.push(...norms(rest.slice(0, c)));
@@ -223,7 +339,7 @@ export class Commit {
   }
 
   private view(newest: Hyp, r0: number): { settled: string; tentative: string } {
-    const tail = this.settledNorms.length && r0 > 0 ? this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end)) : newest.text;
+    const tail = this.settledNorms.length && r0 > 0 ? this.lead(this.afterSettled(newest.text.slice(newest.toks[r0 - 1].end))) : newest.text;
     return { settled: this.settledText, tentative: tail };
   }
 
@@ -232,8 +348,35 @@ export class Commit {
     if (!this.settledNorms.length) return hypothesis;
     const toks = tokenize(hypothesis);
     const r = this.restStart(toks);
-    const rest = r > 0 ? this.afterSettled(hypothesis.slice(toks[r - 1].end)) : '';
+    const rest = r > 0 ? this.lead(this.afterSettled(hypothesis.slice(toks[r - 1].end))) : '';
     const glue = isNonCjkAlnum([...this.settledText].pop()) && isNonCjkAlnum([...rest][0]) ? ' ' : '';
     return this.settledText + glue + rest;
+  }
+
+  /**
+   * The final's text when the segment was cut short after more had settled: `hypothesis` is of the audio before the cut,
+   * and the settled words it does not reach were heard after it, so they are left out (the next segment hears them).
+   * But the first `keep` characters stay whatever it says: whole sentences already sent to be translated. `carried` are
+   * the kept words heard after the cut, for the next segment's {@link seed}: this one's own seed too, as far as the
+   * hypothesis does not reach it. `moved` counts the words left out.
+   */
+  finalBefore(hypothesis: string, keep: number): { text: string; carried: string[]; moved: number } {
+    const toks = tokenize(this.settledText);
+    const heard = norms(tokenize(hypothesis));
+    const seed = this.seedNorms;
+    const all = [...seed, ...norms(toks)];
+    let upTo = heard.length ? anchorEnd(heard, all, this.opts.anchor, true) : 0;
+    upTo = pastNumber(all, upTo, hypothesis);
+    while (upTo > 0 && upTo < all.length && !LETTER.test(all[upTo]) && !OPENS.test(all[upTo])) upTo++;   // a mark is heard with the words before it
+    const reached = Math.max(0, upTo - seed.length);
+    if (upTo >= all.length) return { text: this.final(hypothesis), carried: [], moved: 0 };
+    const kept = toks.filter((t) => t.start < keep).length;
+    let n = Math.max(reached, kept);
+    while (n > 0 && n < toks.length && !LETTER.test(toks[n].norm) && !OPENS.test(toks[n].norm)) n++;   // a mark stays with the words before it
+    const end = n === 0 ? 0 : toks[n - 1].end;
+    const marks = n === 0 ? '' : MARKS_AFTER.exec(this.settledText.slice(end))![0];
+    const carried = [...seed.slice(upTo), ...norms(toks.slice(reached, Math.max(kept, reached)))];
+    while (carried.length && !LETTER.test(carried[0])) carried.shift();   // an opening mark by itself is not a word to match
+    return { text: this.settledText.slice(0, end) + marks, carried, moved: toks.length - n };
   }
 }

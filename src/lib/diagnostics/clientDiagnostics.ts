@@ -32,6 +32,8 @@ export const CLIENT_DIAGNOSTICS = {
   resume_attempt_failed: { severity: 'warning' },
   /** The requested voice was unavailable and a substitute was used. */
   voice_fallback: { severity: 'warning' },
+  /** Local Native: who speaks is not labelled this session, or no longer; recognition and translation go on. */
+  speaker_labels_off: { severity: 'warning' },
   /** One utterance could not be transcribed; the session continues. */
   transcription_failed: { severity: 'warning' },
   /** One translation failed; the session continues. */

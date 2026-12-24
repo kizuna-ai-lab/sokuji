@@ -12,6 +12,7 @@ export const nativeModels: NativeModels = {
   resolve: (source, target, selections) => useNativeModelStore.getState().resolve(source, target, selections),
   catalog: () => useNativeModelStore.getState().catalog,
   sizes: () => useNativeModelStore.getState().sizes,
+  downloaded: (modelId) => useNativeModelStore.getState().statuses[modelId] === 'ready',
   ensureSelectionReady: (read, signal) => raceSignal(useNativeModelStore.getState().ensureSelectionReady(read), signal),
   watch: (onChange) => {
     // A download, a delete, the bundle or the sidecar's lifecycle moving: the store's own events, once each.

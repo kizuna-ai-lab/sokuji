@@ -3,3 +3,4 @@ export * from './types';
 export * from './asr';
 export * from './translate';
 export * from './tts';
+export * from './speakers';

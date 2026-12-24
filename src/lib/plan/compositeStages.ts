@@ -48,6 +48,9 @@ type Said = Map<Ref, { text: string; stableLen: number; language?: string }>;
  * states can then be one the leg stated, whatever either is. Every other origin stays as its unit stated it.
  */
 const STATED = 'composite-';
+
+/** How many closed sources may still have who spoke them corrected: a unit that labels speakers may say it seconds after the close. */
+const LATE_SPEAKERS = 64;
 const unitOrigin = (origin: string): string => (origin.startsWith(STATED) ? `${STATED}=${origin}` : origin);
 
 /** A controller that aborts when `signal` does, with its reason, and may be aborted apart from it. */
@@ -104,8 +107,10 @@ class StagedLeg {
   private readonly open = new Map<Ref, Source>();
   /** Who spoke a source, by its origin, where the unit says: its translations say the same. */
   private readonly persons = new Map<string, string>();
-  /** The translations of each source that is still open, by its origin: while it is open its speaker may be corrected. */
+  /** The translations of each source that is open or closed not long ago, by its origin: its speaker may be corrected. */
   private readonly said = new Map<string, Said>();
+  /** The last closed sources ({@link LATE_SPEAKERS}), by the ref their unit gave them, oldest first. */
+  private readonly closed = new Map<Ref, string>();
   /** Segments the unit that transcribes opened as translations, against the contract: dropped with all that follows. */
   private readonly dropped = new Set<Ref>();
   private saidUnexpected = false;
@@ -237,7 +242,7 @@ class StagedLeg {
   /**
    * Who spoke a source, as its unit now says. A correction reaches the translations the source already has: each
    * is said again as it last was, with who spoke it (a defined `person` replaces a segment's), and those that
-   * open later state it. Only while the source is open: once it has closed, the leg hears nothing more of it.
+   * open later state it. For a while after the source has closed too: who spoke may be known only then.
    */
   private speaker(origin: string, person: string): void {
     if (this.persons.get(origin) === person) return;
@@ -294,9 +299,13 @@ class StagedLeg {
       segmentText: (e) => {
         if (!live() || this.dropped.has(e.ref)) return;
         out.segmentText({ ...e, ref: this.refFor(this.heardRefs, e.ref) });
-        // A text for a segment that is not open (a closed row revised) is the row's alone.
+        // A text for a segment that is not open (a closed row revised) is the row's alone, but for who spoke it.
         const source = this.open.get(e.ref);
-        if (!source) return;
+        if (!source) {
+          const origin = this.closed.get(e.ref);
+          if (origin !== undefined && e.person !== undefined) this.speaker(origin, e.person);
+          return;
+        }
         source.text = e.text;
         if (e.language !== undefined) source.language = e.language;
         if (e.person !== undefined) this.speaker(source.origin, e.person);
@@ -311,8 +320,13 @@ class StagedLeg {
         if (!live() || this.dropped.has(e.ref)) return;
         const source = this.open.get(e.ref);
         this.open.delete(e.ref);
-        // A closed source's speaker is corrected no more: what its translations said need not be kept.
-        if (source) this.said.delete(source.origin);
+        // An older closed source's speaker is corrected no more: what its translations said need not be kept.
+        if (source) this.closed.set(e.ref, source.origin);
+        if (this.closed.size > LATE_SPEAKERS) {
+          const [oldest, gone] = this.closed.entries().next().value!;
+          this.closed.delete(oldest);
+          this.said.delete(gone);
+        }
         const origin = source?.origin ?? (e.origin === undefined ? undefined : unitOrigin(e.origin));
         // The row first: a translation that answers at once finds its source closed on the leg.
         out.segmentClosed({ ...e, ref: this.refFor(this.heardRefs, e.ref), ...(origin === undefined ? {} : { origin }) });

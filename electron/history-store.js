@@ -497,12 +497,16 @@ function openHistory({ dir, now = () => Date.now() }) {
     reviseSentences({ transcriptId, revisions } = {}) {
       const t = transcriptOrFail(transcriptId);
       if (t.state !== 'open') fail('RECORD_CLOSED', `Record ${t.record_id} is closed`);
-      if (!Array.isArray(revisions) || revisions.some((v) => !isPlainObject(v) || !isInt(v.n) || !isString(v.text))) {
-        fail('BAD_INPUT', 'revisions must be { n, text }');
+      if (!Array.isArray(revisions) || revisions.some((v) => !isPlainObject(v) || !isInt(v.n)
+        || !(isString(v.text) || (v.text === undefined && v.speaker !== undefined)) || !(v.speaker === undefined || (isString(v.speaker) && v.speaker !== '')))) {
+        fail('BAD_INPUT', 'revisions must be { n, text and/or speaker }');
       }
       transaction(db, () => {
         for (const v of revisions) {
-          const { changes } = run('update sentences set text = ? where transcript_id = ? and n = ?', v.text, transcriptId, v.n);
+          const { changes } = run(
+            'update sentences set text = coalesce(?, text), speaker = coalesce(?, speaker) where transcript_id = ? and n = ?',
+            v.text ?? null, v.speaker ?? null, transcriptId, v.n,
+          );
           if (Number(changes) === 0) fail('NO_SENTENCE', `No sentence ${v.n}`);
         }
       });

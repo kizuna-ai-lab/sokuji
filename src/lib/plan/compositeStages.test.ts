@@ -392,6 +392,24 @@ describe('a leg of three units: one numbering of the leg\'s rows (spec §4.4)', 
     expect(only(h.calls, 'voice.speak').map((c) => c.slice(2, 4))).toEqual([[2, 'いち。'], [3, 'に。']]);
   });
 
+  it('a speaker told after the source closed reaches its row, its translations and those still to come', async () => {
+    const h = leg();
+    await h.starting;
+    h.heard().segmentOpened({ ref: 1, side: 'source', origin: 'u1' });
+    h.heard().segmentText({ ref: 1, text: 'One. Two.' });
+    h.heard().segmentClosed({ ref: 1, origin: 'u1' });
+    translate(h.translated(), 1, 'u1', 'いち。');
+    const said = h.of('segmentText').length;
+    h.heard().segmentText({ ref: 1, text: 'One. Two.', person: '2' });
+    expect(h.of('segmentText').slice(said)).toEqual([
+      { ref: 1, text: 'One. Two.', person: '2' },
+      { ref: 2, text: 'いち。', stableLen: 3, person: '2' },
+    ]);
+    translate(h.translated(), 2, 'u1', 'に。');
+    expect(h.of('segmentOpened')[2]).toEqual({ ref: 3, side: 'translation', origin: 'u1', person: '2' });
+    expect(only(h.calls, 'voice.speak').map((c) => c.slice(2, 4))).toEqual([[2, 'いち。'], [3, 'に。']]);
+  });
+
   it('a translation says who spoke its source, when the unit that transcribes tells people apart', async () => {
     const h = leg();
     await h.starting;

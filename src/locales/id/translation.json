@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Perangkat ini (Native)",
-      "description": "Pengenalan ucapan gratis (ASR) + Terjemahan + Sintesis ucapan (TTS)"
+      "description": "Pengenalan ucapan gratis (ASR) + Terjemahan + Sintesis ucapan (TTS)",
+      "speakerLabels": {
+        "other": "Orang-orang di pihak lain",
+        "mine": "Orang-orang di pihak saya",
+        "mineHelp": "Aktifkan jika beberapa orang berbagi satu mikrofon.\n\nJika pihak lain terdengar dari pengeras suara, gemanya dapat diberi nomor sebagai orang lain.\n\nBerlaku mulai sesi berikutnya.",
+        "needsGpu": "Komputer ini tidak dapat menomori pembicara: diperlukan GPU.",
+        "asrOnCpu": "Di komputer ini, pembicara hanya dapat dinomori jika pengenalan ucapan tidak diatur untuk berjalan di CPU.",
+        "oneSide": "Komputer ini hanya dapat menomori satu pihak pada satu waktu. Jika kedua pihak ada dalam sesi, orang-orang di pihak lain yang dinomori.",
+        "streaming": "Model pengenalan di pihak ini menulis sambil mendengarkan dan tidak dapat menomori pembicara. Pilih model lain untuk memakainya.",
+        "model": "Memerlukan model tersendiri ({{size}})"
+      }
     },
     "unknown": {
       "name": "Tidak Diketahui",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Pemutaran suara menurun kualitasnya; teks terjemahan tetap masuk.",
     "tts_degraded_voice": "Suara ini tidak dapat digunakan dengan model suara ini ({{reason}}), sehingga suaranya dimatikan. Pilih suara lain di Pengaturan.",
     "resume_attempt_failed": "Penyambungan ulang gagal; mencoba lagi.",
+    "speaker_labels_off": "Sebagian pembicara tidak dinomori dalam sesi ini; pengenalan dan terjemahan tetap berjalan.",
     "voice_fallback": "Suara yang dipilih tidak tersedia, jadi suara lain digunakan.",
     "auth": "Penyedia tidak menerima kredensial: {{detail}}",
     "rate_limit": "Penyedia sedang membatasi permintaan; coba lagi sebentar lagi: {{detail}}",

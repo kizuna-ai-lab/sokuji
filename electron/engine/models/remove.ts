@@ -7,7 +7,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { TTS_STAGING_DIRNAME, asrModels, splitArtifact, translateModels, ttsModels } from '../catalog';
+import { TTS_STAGING_DIRNAME, asrModels, speakerModel, splitArtifact, translateModels, ttsModels } from '../catalog';
 import { checkRepoPath, hubCacheDir, scanRepo, type CachedRepo } from './hfCache';
 import { downloadSpecs, ttsRungFiles } from './specs';
 
@@ -21,7 +21,7 @@ export function restoreRemoveSeams(): void {
 /** The catalog cards (ASR, translation, TTS) whose deployments download from `repo`. */
 export function repoOwnerCards(repo: string): Set<string> {
   const owners = new Set<string>();
-  for (const m of [...asrModels(), ...translateModels(), ...ttsModels()]) {
+  for (const m of [...asrModels(), ...translateModels(), ...ttsModels(), speakerModel()!]) {
     if (m.deployments.some((d) => splitArtifact(d.artifact)[0] === repo)) owners.add(m.id);
   }
   return owners;

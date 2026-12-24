@@ -26,6 +26,11 @@ export function supportsLanguage(opt: { languages?: readonly string[] }, lang: s
 }
 
 
+/** The model that tells speakers apart, beside a recognition model: the catalog lists one, of a kind of its own. */
+export function speakerCard(catalog: Readonly<Record<string, NativeModelInfo>>): NativeModelInfo | undefined {
+  return Object.values(catalog).find((m) => m.kind === 'speakers');
+}
+
 /** Catalog entries of a kind, recommended-first then `order`. */
 function catalogModels(catalog: Record<string, NativeModelInfo>, kind: NativeModelInfo['kind']): NativeModelInfo[] {
   return Object.values(catalog).filter((m) => m.kind === kind)

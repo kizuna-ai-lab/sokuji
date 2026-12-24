@@ -3,7 +3,7 @@ the header; SK_ABI_VERSION here is compared against contract.json and sk_abi_ver
 from ctypes import (CDLL, CFUNCTYPE, POINTER, Structure, c_bool, c_char, c_char_p, c_float, c_int32,
                      c_size_t, c_uint32, c_uint64, c_void_p)
 
-SK_ABI_VERSION = 4
+SK_ABI_VERSION = 5
 
 SK_OK = 0
 SK_ERR_INVALID_ARGUMENT = -1

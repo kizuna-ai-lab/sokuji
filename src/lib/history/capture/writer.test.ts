@@ -243,6 +243,24 @@ describe('the history writer', () => {
     expect(lastArg('reviseSentences')).toEqual({ transcriptId: 1, revisions: [{ n: 1, text: 'Hello there.' }] });
   });
 
+  it('tells the store who spoke a sentence when that is known, or corrected, after it was written', async () => {
+    start();
+    say('participant', 1, 'One. Two.');
+    await writer.settled();
+    text('participant', 1, 'One. Two.', { person: '2' });
+    await writer.settled();
+    expect(lastArg('reviseSentences')).toEqual({ transcriptId: 1, revisions: [{ n: 1, speaker: '2' }, { n: 2, speaker: '2' }] });
+    // Text and speaker at once are one correction; a write that failed goes again with what is still true.
+    port.fail('reviseSentences', 1);
+    text('participant', 1, 'One. Too.', { person: '3' });
+    await writer.settled();
+    text('participant', 1, 'One. Too.', { person: '1' });
+    clock.advance(60_000);
+    await writer.settled();
+    expect(allSentences()).toHaveLength(2);
+    expect(lastArg('reviseSentences').revisions).toEqual([{ n: 1, speaker: '1' }, { n: 2, text: 'Too.', speaker: '1' }]);
+  });
+
   it('cuts the stable part of a long open segment while it is still open, and does not repeat it at the close', async () => {
     start();
     open('speaker', 1, 'source');

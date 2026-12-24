@@ -631,7 +631,17 @@
     },
     "local_native": {
       "name": "Dit apparaat (Native)",
-      "description": "Gratis spraakherkenning (ASR) + Vertaling + spraaksynthese (TTS)"
+      "description": "Gratis spraakherkenning (ASR) + Vertaling + spraaksynthese (TTS)",
+      "speakerLabels": {
+        "other": "De mensen aan de andere kant",
+        "mine": "De mensen aan mijn kant",
+        "mineHelp": "Zet dit aan als meerdere mensen één microfoon delen.\n\nAls de andere kant uit een luidspreker komt, kan de echo als een extra persoon worden genummerd.\n\nWordt toegepast vanaf de volgende sessie.",
+        "needsGpu": "Deze computer kan sprekers niet nummeren: daarvoor is een GPU nodig.",
+        "asrOnCpu": "Op deze computer kunnen sprekers alleen worden genummerd als spraakherkenning niet op de CPU is ingesteld.",
+        "oneSide": "Deze computer kan maar één kant tegelijk nummeren. Als beide kanten in een sessie zitten, worden de mensen aan de andere kant genummerd.",
+        "streaming": "Het herkenningsmodel van deze kant schrijft mee tijdens het luisteren en kan sprekers niet nummeren. Kies een ander model om dit te gebruiken.",
+        "model": "Heeft een eigen model nodig ({{size}})"
+      }
     },
     "unknown": {
       "name": "Onbekend",
@@ -1723,6 +1733,7 @@
     "tts_degraded": "Spraakweergave is verslechterd; de vertaalde tekst blijft aankomen.",
     "tts_degraded_voice": "Deze stem kan niet met dit spraakmodel worden gebruikt ({{reason}}), dus de spraak ervan staat uit. Kies een andere stem in Instellingen.",
     "resume_attempt_failed": "Opnieuw verbinden is mislukt; nieuwe poging.",
+    "speaker_labels_off": "Sommige sprekers worden in deze sessie niet genummerd; herkenning en vertaling gaan door.",
     "voice_fallback": "De gekozen stem was niet beschikbaar, dus wordt een andere stem gebruikt.",
     "auth": "De provider heeft de inloggegevens niet geaccepteerd: {{detail}}",
     "rate_limit": "De provider beperkt momenteel verzoeken; probeer het straks opnieuw: {{detail}}",
