@@ -73,7 +73,8 @@ unknown version, or a damaged one, is never written over.
   could not be read at all is `cause: 'file'`), and offers Try again, which also moves the plain keys that waited for the
   vault. When the system refused, it offers to restart the app instead: Chromium asks the keychain once a run, so a
   second ask in the same run gets the first answer. A key row whose place has a key chosen says the saved key cannot be
-  read now, not that it needs a key. Nothing is written over. When the user enters a key anyway, the new file is written first, the unreadable one is
+  read now, not that it needs a key; a link to the key leaves it closed, and opened it does not ask for one. Nothing is
+  written over. When the user enters a key anyway, the new file is written first, the unreadable one is
   copied to `secrets.unreadable.bin` (`-2`, `-3`, … when there is one) while it stays in its place, and one rename
   replaces it. One that may not even be copied is moved there instead; if the app stops before the new file takes its
   place, the next read puts the new one there. A write that fails leaves the key shown and in use for this launch; the

@@ -70,6 +70,8 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   const entries = useProviderStore((s) => s.entries);
   const readiness = useProviderStore((s) => s.readiness);
   const [open, setOpen] = useState<string | null>(null);
+  // The row a link or the tour opened, not the user: while its saved key cannot be read it stays closed.
+  const [shownByLink, setShownByLink] = useState<string | null>(null);
   const navigateToSettings = useNavigateToSettings();
   // The balance the title bar shows: a member's wallet the next Start spends, else the account's own.
   const quota = useOptionalUserProfile()?.quota;
@@ -93,17 +95,18 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
 
   // Opened by a notice or the tour about a key or a sign-in: the account of the provider that transcribes is shown open.
   useEffect(() => {
-    if (openedBy === 'user-account') { setOpen('kizuna'); return; }
+    const show = (key: string) => { setOpen(key); setShownByLink(key); };
+    if (openedBy === 'user-account') { show('kizuna'); return; }
     // One provider's key, named by the link that opened the page (owner, 2026-11-17): that provider's row, whatever the session runs on.
     const named = providerOfTarget(openedBy);
-    if (named) { setOpen(accountKeyOf(named)); return; }
+    if (named) { show(accountKeyOf(named)); return; }
     if (openedBy !== 'provider') return;
     // The plan's transcription provider; while the plan loads or is refused, the provider the line-up names for it.
     const found = planFromStores();
     const id = found.state === 'ready' ? transcriptionProvider(found.plan).id : stageProviderId('transcription');
     const p = providers.find((x) => x.id === id);
-    if (p?.kind === 'managed') setOpen('kizuna');
-    else if (p?.kind === 'own-key') setOpen(accountKeyOf(p.id));
+    if (p?.kind === 'managed') show('kizuna');
+    else if (p?.kind === 'own-key') show(accountKeyOf(p.id));
   }, [openedBy, providers]);
 
   // Every provider with a key is loaded, so its row can say whether the key is there.
@@ -222,7 +225,8 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
       {accounts.map((a) => {
         const p = a.provider;
         const entry = p ? entries[p.id] : undefined;
-        const isOpen = open === a.key;
+        // A row a link opened stays closed while its saved key cannot be read: open, it would ask for a key.
+        const isOpen = open === a.key && !(shownByLink === a.key && keyUnreadable(p));
         const Icon = a.icon;
         return (
           <div className="accounts-row" role="group" aria-label={a.name} key={a.key} id={`${accountAnchor(a.key)}-section`}>
@@ -259,7 +263,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
                   {t('settingsPage.accounts.manageModels', 'Manage models')}
                 </button>
               ) : a.kind !== 'online' && (
-                <button type="button" className="accounts-row__toggle" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : a.key)}>
+                <button type="button" className="accounts-row__toggle" aria-expanded={isOpen} onClick={() => { setShownByLink(null); setOpen(isOpen ? null : a.key); }}>
                   {isOpen ? t('settingsPage.accounts.hide', 'Hide')
                     // The compatible service is set up by its address first, and its key may be none: it is configured, not keyed.
                     : a.kind === 'key' && !keySaved(p) && !keyUnreadable(p) ? (p?.id === 'openai_compatible' ? t('settingsPage.accounts.configure', 'Configure') : t('settingsPage.accounts.addKey', 'Add key'))
@@ -288,7 +292,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
               <CredentialForm
                 fields={p.credentials.fields(entry.settings as never)}
                 values={entry.credentials}
-                readiness={readiness[p.id] ?? { state: 'unknown' }}
+                readiness={(!keyUnreadable(p) && readiness[p.id]) || { state: 'unknown' }}
                 onChange={(key, value) => useProviderStore.getState().setCredential(p, key, value)}
                 caution={p.credentials.caution?.(entry.credentials) ?? null}
                 choice={p.credentials.choice && {
