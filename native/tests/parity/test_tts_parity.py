@@ -84,8 +84,8 @@ Every case is gated on two independent things, so each one skips on its own:
   - the family's model directory env var (SK_TEST_TTS_<FAMILY>_DIR) being set, mirroring
     native/python/tests/test_sokuji_native.py's needs_tts_* pattern.
 
-Determinism: both sides fix seed=0 — the CLI explicitly (`--seed 0`), our binding always
-internally (R7, native/README.md's TTS section). The binding never forces greedy decoding
+Determinism: both sides fix seed=0 — the CLI explicitly (`--seed 0`), our binding through
+SOKUJI_TTS_SEED (unset, it draws a random seed per synthesis since native 1.5.0). The binding never forces greedy decoding
 (R7 revised 2026-11-29: greedy made Qwen3-TTS run on past its text), so the CLI passes
 do_sample=true for moss_tts_nano (Ruling R23, Round 4 above) and qwen3_tts, and do_sample=false
 only for families that do not read it — the CLI's `--request-option do_sample=...` is set per-case below to match
@@ -360,7 +360,9 @@ s.init(n_threads=cfg["threads"])
 # backend actually runs the comparison.
 cpu_device = next((d for d in s.devices() if d.kind == "cpu"), None)
 assert cpu_device is not None, f"no CPU device in this build: {s.devices()}"
-t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device)
+# Offline, like the reference CLI. A family's default mode is streaming since native 1.5.0, and a
+# streamed decode is rounded differently from a whole one.
+t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device, mode=s.TTS_MODE_OFFLINE)
 chunks = []
 try:
     if cfg.get("preset"):
@@ -405,6 +407,7 @@ def _run_candidate(*, native_dir: pathlib.Path, model_dir, family: str, text: st
     env = dict(os.environ)
     env["SOKUJI_NATIVE_DIR"] = str(native_dir)
     env["SOKUJI_PARITY_CONFIG"] = json.dumps(cfg)
+    env["SOKUJI_TTS_SEED"] = "0"   # the CLI's --seed 0; unset, every synthesis draws its own (native 1.5.0)
     proc = subprocess.run(
         [sys.executable, "-c", _CANDIDATE_RUNNER],
         capture_output=True, text=True, timeout=600, env=env,
