@@ -1,11 +1,15 @@
 import { floodScript, framedScript, longScript, reflessStreamScript } from './generate';
-import { exchange, type FakeScript } from './script';
+import { exchange, type FakeScript, type ScriptStep } from './script';
 import { msForText } from './synth';
 
-export type FakeScriptName = 'exchange' | 'cjk' | 'rewrite' | 'long' | 'notices' | 'refless-stream' | 'framed' | 'rangeless' | 'reconnect' | 'late-ranges' | 'proximity' | 'flood';
+export type FakeScriptName = 'exchange' | 'cjk' | 'rewrite' | 'long' | 'notices' | 'refless-stream' | 'framed' | 'rangeless' | 'reconnect' | 'late-ranges' | 'proximity' | 'flood' | 'sentences';
 
 /** In the order the fake's settings list them. */
-export const FAKE_SCRIPT_NAMES: readonly FakeScriptName[] = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood'];
+export const FAKE_SCRIPT_NAMES: readonly FakeScriptName[] = ['exchange', 'cjk', 'rewrite', 'long', 'notices', 'refless-stream', 'framed', 'rangeless', 'reconnect', 'late-ranges', 'proximity', 'flood', 'sentences'];
+
+/** The `sentences` script's one source, said in one go, and its translations, one per sentence. */
+export const SENTENCES_SOURCE = ['Are you planning to live in this room?', 'Tidy it up quickly.', 'When I heard the club would be disbanded, my chest tightened.'] as const;
+export const SENTENCES_TRANSLATIONS = ['この部屋で暮らすつもりなの？', '早く片付けなさい。', '部活が廃部になると聞いた時、胸が締め付けられた。'] as const;
 
 /** The scripts the fake can play (spec: "Testing" — script playback and the shape knobs). */
 export function fakeScript(name: FakeScriptName): FakeScript {
@@ -126,5 +130,31 @@ export function fakeScript(name: FakeScriptName): FakeScript {
     case 'flood':
       // Speech that arrives at 1.3 times real time for two minutes (auto speed's check): see `FLOOD`.
       return floodScript();
+    case 'sentences': {
+      // Local Native's live text (pseudo-streaming): one source said in one go, each of its sentences translated as
+      // soon as it settles, so the source carries a translation per sentence; then an exchange of one sentence.
+      const steps: ScriptStep[] = [
+        { at: 0, open: { ref: 1, side: 'source', origin: 'p1' } },
+        { at: 0, text: { ref: 1, text: SENTENCES_SOURCE[0] } },
+      ];
+      SENTENCES_TRANSLATIONS.forEach((text, i) => {
+        const at = 600 * (i + 1);
+        const ref = i + 2;
+        if (i + 1 < SENTENCES_SOURCE.length) steps.push({ at, text: { ref: 1, text: SENTENCES_SOURCE.slice(0, i + 2).join(' ') } });
+        else steps.push({ at, close: { ref: 1, origin: 'p1' } });
+        steps.push(
+          { at, open: { ref, side: 'translation', origin: 'p1' } },
+          { at, text: { ref, text } },
+          { at: at + 200, close: { ref, origin: 'p1' } },
+          { at: at + 200, audio: { ref, range: [0, text.length], ms: msForText(text) } },
+        );
+      });
+      return {
+        blocks: [
+          { startAt: 500, steps },
+          exchange({ startAt: 8000, ref: 10, source: ['Thank you.'], translation: 'ありがとう。', origin: 'p2', audioChunks: 1 }),
+        ],
+      };
+    }
   }
 }
