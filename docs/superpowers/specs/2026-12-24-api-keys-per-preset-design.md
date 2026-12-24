@@ -176,7 +176,14 @@ of the two pull requests a development build ran first.
 
 Each step can run again: a launch cut short repeats what is missing. A failed step keeps the old values, reports once,
 and this launch uses the old values. An older version of the app does not see migrated keys: a downgrade needs them
-entered again. Removed `localStorage` values can stay in LevelDB's files until it compacts them.
+entered again.
+
+Left as it is (the owner, 2026-12-24): on the desktop the app no longer reads or keeps the old plain values, but their
+bytes can stay in the files under `Local Storage/leveldb` in the profile folder until LevelDB drops them on its own. They
+were still there after several restarts on Linux and macOS. Removing the entries, or `localStorage.clear()`, does not
+erase them; only having Chromium clear the whole store and writing the settings back does, and that is not worth its
+risk: whoever can read those files could read the keys there before. A user who wants to be sure replaces the key at the
+service.
 
 ## 7. Text to correct
 
