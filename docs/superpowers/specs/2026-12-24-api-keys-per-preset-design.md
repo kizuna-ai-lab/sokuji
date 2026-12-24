@@ -80,7 +80,9 @@ unknown version, or a damaged one, is never written over.
   place, the next read puts the new one there. A write that fails leaves the key shown and in use until the app closes or
   another preset is switched to; the page says it is not stored and offers Try again, which stores it, gives it to the
   preset it was entered for, and then moves the plain keys that waited; a write the system would not encrypt
-  (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart.
+  (`secrets-write` answers `cause: 'system'`) is said as the keychain's, with the restart. A step after a stored change
+  that fails (the preset or the reference to the key) is said the same way until Try again does it; the plain keys are
+  moved all the same.
 
 ### Extension
 

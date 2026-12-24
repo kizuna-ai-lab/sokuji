@@ -10,7 +10,7 @@ import { describeCause, reportWarning } from '../diagnostics/report';
 import type { AnyProvider } from '../provider/types';
 import { ServiceFactory } from '../../services/ServiceFactory';
 import { vaultBackend, type VaultBackend } from '../../services/vault/backend';
-import { changeVault, entriesOf, entryOf, landVault, loadRef, loadVault, refVersion, retryVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
+import { changeVault, entriesOf, entryOf, hasUnlanded, landVault, loadRef, loadVault, refVersion, retryVault, setRef, showRef, useKeyStore } from '../../stores/keyStore';
 import { placeOf, sameValues, type KeyEntry } from './types';
 
 const report = (what: string, error?: unknown) =>
@@ -162,10 +162,11 @@ export async function migrateAll(providers: readonly AnyProvider[]): Promise<voi
  */
 export async function retryKeys(providers: readonly AnyProvider[]): Promise<void> {
   if (useKeyStore.getState().unsaved) {
-    // Stored, it is read again (`landVault`), the unreadable file replaced included. A step after it that failed (a
-    // reference, plain copies) is tried again with the next change and holds nothing up here.
+    // Stored, it is read again (`landVault`), the unreadable file replaced included. A step after it that fails (a
+    // reference) keeps the change told as not stored and is tried again, but holds nothing up here.
     await landVault();
-    if (useKeyStore.getState().unsaved) return;
+    if (hasUnlanded()) return;
+    if (useKeyStore.getState().state !== 'ok') await retryVault();
   } else {
     await retryVault();
   }

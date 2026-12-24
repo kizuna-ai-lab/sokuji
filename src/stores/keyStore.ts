@@ -22,7 +22,7 @@ export interface KeyStoreState {
   refusedBySystem: boolean;
   protection: VaultProtection | null;
   document: VaultDocument;
-  /** A change of the user's could not be stored: it is lost when the app closes, unless a later try stores it. */
+  /** A change of the user's, or what follows it, could not be stored: it is lost when the app closes, unless a later try stores it. */
   unsaved: boolean;
   /** By place, the id of the entry in use, '' for none; absent until read. One that names no entry is no key, never another. */
   refs: Readonly<Record<string, string>>;
@@ -53,8 +53,8 @@ let loading: Promise<void> | null = null;
 let stored = EMPTY_VAULT;
 /** Changes that have not landed, in order: shown, and written together. */
 let pending: Array<ChangeOptions & { change: Change }> = [];
-/** What still has to follow changes that were stored. */
-let following: Array<() => Promise<boolean>> = [];
+/** What still has to follow changes that were stored; of a safe one, nothing is lost when it does not. */
+let following: Array<{ step: () => Promise<boolean>; safe: boolean }> = [];
 let queue: Promise<unknown> = Promise.resolve();
 const refLoads = new Map<string, Promise<string>>();
 /** The places whose key was never chosen on this computer: the only entry there is, when there is one, is taken. */
@@ -258,26 +258,30 @@ async function land(): Promise<boolean> {
   } catch (error) {
     report('Could not store the keys', error);
     if (own === backend) {
-      useKeyStore.setState((s) => ({ unsaved: pending.some((p) => !p.safe), refusedBySystem: s.refusedBySystem || error instanceof RefusedBySystem }));
+      useKeyStore.setState((s) => ({ unsaved: [...pending, ...following].some((p) => !p.safe), refusedBySystem: s.refusedBySystem || error instanceof RefusedBySystem }));
     }
     return false;
   }
   if (own !== backend) return true;
   pending = pending.slice(batch.length);
-  following.push(...batch.flatMap((p) => (p.after ? [p.after] : [])));
+  following.push(...batch.flatMap((p) => (p.after ? [{ step: p.after, safe: p.safe === true }] : [])));
   useKeyStore.setState({ unsaved: false, refusedBySystem: false });
   if (useKeyStore.getState().state !== 'ok') await readVault();
   else show();
   return follow();
 }
 
-/** Does what has to follow the changes stored so far; what fails is tried again with the next change. */
+/**
+ * Does what has to follow the changes stored so far. What fails is tried again with the next change or Try again, and
+ * until then the change is told as not stored: its reference may be what is lost.
+ */
 async function follow(): Promise<boolean> {
   const steps = following;
   following = [];
   const failed: typeof steps = [];
-  for (const step of steps) if (!await step()) failed.push(step);
+  for (const step of steps) if (!await step.step()) failed.push(step);
   following = [...failed, ...following];
+  useKeyStore.setState({ unsaved: [...pending, ...following].some((p) => !p.safe) });
   return failed.length === 0;
 }
 
