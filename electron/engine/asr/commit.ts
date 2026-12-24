@@ -160,6 +160,8 @@ function numberOf(words: readonly string[]): number | null {
       if (unit === null || (unit === 0 && CJK.test(w))) unit = value;                      // also 一百零五
       else if (unit >= 20 && unit % 10 === 0 && value > 0 && value < 10) unit += value;   // twenty five
       else return null;                                                                    // two numbers
+    } else if (w !== 'and') {
+      return null;
     }
   }
   return total + group + (unit ?? 0);
@@ -174,14 +176,28 @@ function saysDigits(words: readonly string[], digits: string): boolean {
   return words.some((_, i) => i > 0 && numberOf(words.slice(0, i)) === Number(digits.slice(0, 2)) && numberOf(words.slice(i)) === Number(digits.slice(2)));
 }
 
+const POINT = new Set(['point', '点', '點']);
+/** The number a text ends in, with its thousands marks and decimal part. */
+const LAST_NUMBER = /(?<![0-9.,])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.([0-9]+))?[^\p{L}\p{N}]*$/u;
+
+/** Whether number words can be written as `whole`, or as `whole.fraction` (`twenty five point five`, `point five` for 0.5). */
+function saysNumber(words: readonly string[], whole: string, fraction: string | undefined): boolean {
+  if (fraction === undefined) return saysDigits(words, whole);
+  const p = words.findIndex((w) => POINT.has(w));
+  return p >= 0 && (p === 0 ? Number(whole) === 0 : saysDigits(words.slice(0, p), whole)) && saysDigits(words.slice(p + 1), fraction);
+}
+
 /**
- * How many of `words` are heard once a hypothesis ending in the digits `last` has reached `upTo` of them: when those
- * digits stand for number words that go on past `upTo` (`twenty five` heard as `25`), all of that number.
+ * How many of `words` are heard once `hypothesis` has reached `upTo` of them: when it ends in digits that stand for
+ * number words going on past `upTo` (`twenty five` heard as `25`), all of that number.
  */
-function pastNumber(words: readonly string[], upTo: number, last: string | undefined): number {
-  if (last === undefined || !/^[0-9]+$/.test(last)) return upTo;
-  for (let k = Math.max(1, upTo); k <= words.length && isNumberWord(words[k - 1]); k++) {
-    for (let s = k - 1; s >= 0 && isNumberWord(words[s]); s--) if (saysDigits(words.slice(s, k), last)) return k;
+function pastNumber(words: readonly string[], upTo: number, hypothesis: string): number {
+  const text = hypothesis.normalize('NFKC');
+  const [, whole, fraction] = LAST_NUMBER.exec(text) ?? /(?<![\p{L}\p{N}])([0-9]+)[^\p{L}\p{N}]*$/u.exec(text) ?? [];
+  if (whole === undefined) return upTo;
+  const inNumber = (w: string): boolean => isNumberWord(w) || (fraction !== undefined && POINT.has(w));
+  for (let k = Math.max(1, upTo); k <= words.length && inNumber(words[k - 1]); k++) {
+    for (let s = k - 1; s >= 0 && inNumber(words[s]); s--) if (saysNumber(words.slice(s, k), whole.replace(/,/g, ''), fraction)) return k;
   }
   return upTo;
 }
@@ -199,8 +215,16 @@ const isNonCjkAlnum = (ch: string | undefined): boolean => {
   return !CJK.test(form) && !SPACELESS.test(form);
 };
 
-/** At the start of a text cut right after a word: the marks that belong to that word, and a dash standing between the two. */
-const MARKS_BEFORE = /^(?:(?![¿¡#@&§])[\p{Pe}\p{Pf}\p{Po}])*\s*(?:\p{Pd}+\s+)?/u;
+/**
+ * At the start of a text cut right after a word: the marks that belong to that word (also `“` closing a German quote,
+ * and French marks after a space), and a dash standing between the two.
+ */
+const MARKS_BEFORE = /^(?:(?![¿¡#@&§])[\p{Pe}\p{Pf}\p{Po}]|[“‘](?=\s|$)|\s+(?:[!?;:]|»(?=\s|$)))*\s*(?:\p{Pd}+\s+)?/u;
+/** The marks right after a word that stay with it: not a quote or bracket that opens what follows. */
+const MARKS_AFTER = /^(?:(?![\p{Ps}\p{Pi}¿¡])[^\p{L}\p{N}\p{M}\s'’]|[“‘](?=\s|$))*/u;
+
+/** A mark that belongs to the words after it, though it can be a token of its own (「). */
+const OPENS = /^[\p{Ps}\p{Pi}¿¡]/u;
 
 export class Commit {
   private readonly opts: CommitOptions;
@@ -335,15 +359,17 @@ export class Commit {
     const seed = this.seedNorms;
     const all = [...seed, ...norms(toks)];
     let upTo = heard.length ? anchorEnd(heard, all, this.opts.anchor, true) : 0;
-    upTo = pastNumber(all, upTo, heard.filter((w) => LETTER.test(w)).pop());
-    while (upTo > 0 && upTo < all.length && !LETTER.test(all[upTo])) upTo++;   // a mark is heard with the words before it
+    upTo = pastNumber(all, upTo, hypothesis);
+    while (upTo > 0 && upTo < all.length && !LETTER.test(all[upTo]) && !OPENS.test(all[upTo])) upTo++;   // a mark is heard with the words before it
     const reached = Math.max(0, upTo - seed.length);
     if (upTo >= all.length) return { text: this.final(hypothesis), carried: [], moved: 0 };
     const kept = toks.filter((t) => t.start < keep).length;
     let n = Math.max(reached, kept);
-    while (n > 0 && n < toks.length && !LETTER.test(toks[n].norm)) n++;   // a mark stays with the words before it
+    while (n > 0 && n < toks.length && !LETTER.test(toks[n].norm) && !OPENS.test(toks[n].norm)) n++;   // a mark stays with the words before it
     const end = n === 0 ? 0 : toks[n - 1].end;
-    const marks = n === 0 ? '' : /^[^\p{L}\p{N}\p{M}\s'’]*/u.exec(this.settledText.slice(end, toks[n]?.start))![0];
-    return { text: this.settledText.slice(0, end) + marks, carried: [...seed.slice(upTo), ...norms(toks.slice(reached, Math.max(kept, reached)))], moved: toks.length - n };
+    const marks = n === 0 ? '' : MARKS_AFTER.exec(this.settledText.slice(end))![0];
+    const carried = [...seed.slice(upTo), ...norms(toks.slice(reached, Math.max(kept, reached)))];
+    while (carried.length && !LETTER.test(carried[0])) carried.shift();   // an opening mark by itself is not a word to match
+    return { text: this.settledText.slice(0, end) + marks, carried, moved: toks.length - n };
   }
 }

@@ -202,11 +202,31 @@ describe('Commit.finalBefore', () => {
     expect(seeded('zero', 'five', 'okay').finalBefore('05', 0).carried).toEqual(['okay']);
     expect(seeded('twenty', 'thirty').finalBefore('20', 0).carried).toEqual(['thirty']);
   });
+  it('a decimal and a number with thousands marks are one number too', () => {
+    const seeded = (...norms: string[]) => { const c = new Commit(); c.seed(norms); return c; };
+    expect(settled('it is twenty five point five. okay then').finalBefore('It is 25.5.', 0)).toEqual({ text: 'it is twenty five point five.', carried: [], moved: 2 });
+    expect(seeded('three', 'point', 'one', 'four', 'okay').finalBefore('3.14', 0).carried).toEqual(['okay']);
+    expect(seeded('point', 'five', 'okay').finalBefore('0.5', 0).carried).toEqual(['okay']);
+    expect(settled('二十五点五。そうですね').finalBefore('25.5。', 0).text).toBe('二十五点五。');
+    expect(seeded('two', 'thousand', 'five', 'hundred', 'okay').finalBefore('2,500', 0).carried).toEqual(['okay']);
+    // The part after the point was heard after the cut.
+    expect(seeded('twenty', 'five', 'point', 'five').finalBefore('25', 0).carried).toEqual(['point', 'five']);
+  });
+  it('an opening quote or bracket goes with the word it opens', () => {
+    expect(settled('はい。「次です').finalBefore('はい。', 0).text).toBe('はい。');
+    expect(settled('okay. “Next one').finalBefore('Okay.', 0).text).toBe('okay.');
+    expect(settled('okay.“Next one').finalBefore('Okay.', 0).text).toBe('okay.');
+    expect(settled('„okay.“ Weiter so').finalBefore('Okay.', 0).text).toBe('„okay.“');
+    expect(settled('はい。「次です。').finalBefore('はい。', 'はい。「次です。'.length).carried[0]).toBe('次');
+    expect(settled('はい」そうです').finalBefore('はい', 0).text).toBe('はい」');
+  });
   it('a seeded segment loses the mark that ended the words before it, not one its own text starts with', () => {
-    const heard = (text: string) => { const c = new Commit(); c.seed(['okay']); return [c.push(text, 1).tentative, c.final(text)]; };
+    const heard = (text: string) => { const c = new Commit(); c.seed(['okay']); const first = c.push(text, 1).tentative; for (let i = 2; i < 5; i++) c.push(text, i); return [first, c.settled, c.final(text)]; };
     for (const [text, own] of [['Okay. -5 degrees', '-5 degrees'], ['Okay. $20', '$20'], ['Okay. “Next” one', '“Next” one'],
-      ['Okay." Next', 'Next'], ['Okay, next', 'next'], ['Okay… next', 'next'], ['Okay — next', 'next'], ['Okay。「次', '「次']]) {
-      expect(heard(text), text).toEqual([own, own]);
+      ['Okay." Next', 'Next'], ['Okay, next', 'next'], ['Okay… next', 'next'], ['Okay — next', 'next'], ['Okay。「次', '「次'],
+      ['„Okay.“ Weiter', 'Weiter'], ['Okay ! Continuez', 'Continuez'], ['« Okay ! » Continuez', 'Continuez'], ['Okay. »Weiter« so', '»Weiter« so'],
+      ['Okay. "Next" one', '"Next" one'], ['Okay. ¿Qué', '¿Qué']]) {
+      expect(heard(text), text).toEqual([own, own, own]);
     }
   });
   it('hands on no mark by itself: the next segment would take its first character for it', () => {
