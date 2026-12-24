@@ -209,6 +209,11 @@ describe('Commit.finalBefore', () => {
     expect(seeded('point', 'five', 'okay').finalBefore('0.5', 0).carried).toEqual(['okay']);
     expect(settled('二十五点五。そうですね').finalBefore('25.5。', 0).text).toBe('二十五点五。');
     expect(seeded('two', 'thousand', 'five', 'hundred', 'okay').finalBefore('2,500', 0).carried).toEqual(['okay']);
+    // Every digit of the decimal part counts, zeros too.
+    expect(seeded('one', 'point', 'zero', 'zero', 'okay').finalBefore('1.00', 0).carried).toEqual(['okay']);
+    expect(seeded('one', 'point', 'zero', 'zero').finalBefore('1.0', 0).carried).toEqual(['zero']);
+    expect(seeded('one', 'point', 'zero', 'five', 'okay').finalBefore('1.05', 0).carried).toEqual(['okay']);
+    expect(seeded('two', 'point', 'twenty', 'five', 'okay').finalBefore('2.25', 0).carried).toEqual(['okay']);
     // The part after the point was heard after the cut.
     expect(seeded('twenty', 'five', 'point', 'five').finalBefore('25', 0).carried).toEqual(['point', 'five']);
   });
@@ -218,6 +223,9 @@ describe('Commit.finalBefore', () => {
     expect(settled('okay.“Next one').finalBefore('Okay.', 0).text).toBe('okay.');
     expect(settled('„okay.“ Weiter so').finalBefore('Okay.', 0).text).toBe('„okay.“');
     expect(settled('はい。「次です。').finalBefore('はい。', 'はい。「次です。'.length).carried[0]).toBe('次');
+    expect(settled('merci ! Continuez ici').finalBefore('Merci', 0).text).toBe('merci !');
+    expect(settled('« merci ! » Continuez ici').finalBefore('Merci', 0).text).toBe('« merci ! »');
+    expect(settled('merci « oui » dit-il').finalBefore('Merci', 0).text).toBe('merci');
     expect(settled('はい」そうです').finalBefore('はい', 0).text).toBe('はい」');
   });
   it('a seeded segment loses the mark that ended the words before it, not one its own text starts with', () => {

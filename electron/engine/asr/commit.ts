@@ -180,11 +180,18 @@ const POINT = new Set(['point', '点', '點']);
 /** The number a text ends in, with its thousands marks and decimal part. */
 const LAST_NUMBER = /(?<![0-9.,])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.([0-9]+))?[^\p{L}\p{N}]*$/u;
 
+/** Whether number words say the digits after a point: one by one, every zero too, or counted (`point twenty five`). */
+function saysFraction(words: readonly string[], digits: string): boolean {
+  const values = words.map((w) => WORD_VALUE.get(w));
+  if (values.every((v) => v !== undefined && v < 10)) return values.join('') === digits;
+  return !digits.startsWith('0') && numberOf(words) === Number(digits);
+}
+
 /** Whether number words can be written as `whole`, or as `whole.fraction` (`twenty five point five`, `point five` for 0.5). */
 function saysNumber(words: readonly string[], whole: string, fraction: string | undefined): boolean {
   if (fraction === undefined) return saysDigits(words, whole);
   const p = words.findIndex((w) => POINT.has(w));
-  return p >= 0 && (p === 0 ? Number(whole) === 0 : saysDigits(words.slice(0, p), whole)) && saysDigits(words.slice(p + 1), fraction);
+  return p >= 0 && (p === 0 ? Number(whole) === 0 : saysDigits(words.slice(0, p), whole)) && saysFraction(words.slice(p + 1), fraction);
 }
 
 /**
@@ -220,8 +227,8 @@ const isNonCjkAlnum = (ch: string | undefined): boolean => {
  * and French marks after a space), and a dash standing between the two.
  */
 const MARKS_BEFORE = /^(?:(?![¿¡#@&§])[\p{Pe}\p{Pf}\p{Po}]|[“‘](?=\s|$)|\s+(?:[!?;:]|»(?=\s|$)))*\s*(?:\p{Pd}+\s+)?/u;
-/** The marks right after a word that stay with it: not a quote or bracket that opens what follows. */
-const MARKS_AFTER = /^(?:(?![\p{Ps}\p{Pi}¿¡])[^\p{L}\p{N}\p{M}\s'’]|[“‘](?=\s|$))*/u;
+/** The marks right after a word that stay with it, French ones after a space too: not a quote or bracket that opens what follows. */
+const MARKS_AFTER = /^(?:(?![\p{Ps}\p{Pi}¿¡])[^\p{L}\p{N}\p{M}\s'’]|[“‘](?=\s|$)|\s+(?:[!?;:]|»(?=\s|$)))*/u;
 
 /** A mark that belongs to the words after it, though it can be a token of its own (「). */
 const OPENS = /^[\p{Ps}\p{Pi}¿¡]/u;
