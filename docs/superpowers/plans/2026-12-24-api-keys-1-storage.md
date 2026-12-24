@@ -32,7 +32,7 @@ from the entry the reference names, so every reader of credentials is unchanged.
 ## Review Focus
 
 - A launch cut short, or a failed write, at any step of the migration: the key still works and nothing is duplicated (Task 5).
-- The keychain is locked or refused at launch: keys read as missing with a reason and Try again; the file is untouched (Tasks 2, 6).
+- The keychain is locked or refused at launch: keys read as missing with a reason and a restart, which asks it again; the file is untouched (Tasks 2, 6).
 - A second computer migrates after the first already replaced the key: the newer key stays (Task 5).
 - A key that parses as JSON (`123456`, `true`): comes back as the same text (Task 5).
 - Typing or pasting quickly, then quitting at once: the last value is the stored one (Task 4).
@@ -344,7 +344,10 @@ Copy (en):
 - `settingsPage.accounts.vaultUnreadable`: "Your saved keys could not be read: the system's keychain is locked or refused. They are still there." (the system refused)
 - `settingsPage.accounts.vaultUnreadableOther`: "Your saved keys could not be read. They are still there." (anything else)
 - `settingsPage.accounts.vaultUnsaved`: "Your last change to the keys could not be saved. If you close Sokuji now, it is lost."
+- `settingsPage.accounts.vaultUnsavedRefused`: "Your last change to the keys could not be saved: the system's keychain is locked or refused. If you close Sokuji now, it is lost." (the system would not encrypt it)
 - `settingsPage.accounts.vaultRetry`: "Try again"
+- `settingsPage.accounts.vaultRestart`: "Restart Sokuji" and `vaultAskedAtRestart`: "The system is asked again when Sokuji restarts." (in place of Try again when the system refused)
+- `settingsPage.accounts.keyUnreadable`: "Saved key can't be read now" (a key row whose place has a key chosen, while the keys cannot be read)
 - `settingsPage.accounts.vaultUnprotected`: "This computer has no keyring, so the keys saved here are not protected by the system."
 - `setup.credentials.ownKeyDescExtension`: "This key is stored in your browser and, when Chrome sync is on, in your Google account. The app calls the provider straight from here; the key never reaches Kizuna AI. You pay the provider for what you use."
 
@@ -415,5 +418,13 @@ The tasks above are kept in step with the code. What changed on the way, and why
   waits loses the change; the plain keys of services removed long ago (OpenAI Compatible, Volcengine ST) stay; when a plain
   key could not be removed at the move nor again when it is replaced, the next launch uses it again, with the new one
   still saved beside it; a choice of key that could not be stored is said like any other setting's failure.
-- The Windows update check and the macOS checks of the move, Deny and Try again are done on the pull request's builds.
-  Whether the Keychain asks on an update needs the signed macOS build, which only `main` makes: checked before a release.
+- Checked by hand, CI making no installers for a pull request. Windows: the branch's code in the 0.59.1 package, its two
+  integrity fuses off, on a scratch `--user-data-dir` with keys saved by 0.59.1: moved, the file encrypted, kept over a
+  restart. macOS: a build of the branch made on the Mac under a test-only name (`name` and `app.setName`, so that it makes
+  a keychain item of its own): the move and a restart; Deny on a re-signed copy (the notice, the file untouched, the keys
+  there again in the first copy); two presets with keys of their own. Not checked: Try again or a restart, then Allow,
+  which needs the account's password. Found there: Chromium asks the keychain once a run, so after a refusal the page
+  offers a restart instead of Try again, a write the system would not encrypt included (`cause: 'system'`); and while the
+  keys cannot be read, a row whose key was chosen says so instead of "Needs a key". The keychain item is
+  `sokuji Safe Storage`, the one Chromium makes for the cookies of every install: a signed update uses it without
+  asking. That is checked with the signed macOS build, which only `main` makes, before a release.

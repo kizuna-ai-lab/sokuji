@@ -6,7 +6,8 @@
 //
 // A file that cannot be read (the keychain locked or refused, another system account's file) is never written over: a
 // write is refused until the page asks to replace it, and then the file is kept aside as `secrets.unreadable.bin`. The
-// page is told which of the two failed: the file, or the system's decryption.
+// page is told which of the two failed: the file, or the system's decryption. A write the system would not encrypt is
+// told apart too: the system keeps its answer until the app starts again (Chromium asks the keychain once a run).
 //
 // The async safeStorage calls only: the sync ones are deprecated and leave in Electron 46.
 'use strict';
@@ -19,6 +20,7 @@ const MAX_TEXT_LENGTH = 1024 * 1024;
 
 const REFUSED = Object.freeze({ ok: false, error: 'This window may not read or store keys.' });
 const NOT_STORED = Object.freeze({ ok: false, error: 'The keys could not be stored.' });
+const NOT_ENCRYPTED = Object.freeze({ ...NOT_STORED, cause: 'system' });
 const UNREADABLE = Object.freeze({ ok: false, error: 'The keys stored before could not be read, so they were not written over.' });
 
 /** Registers `secrets-read` and `secrets-write`. Only the main page may ask (`isTrustedSender`). */
@@ -31,7 +33,9 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
 
   /** `before` runs once the new file is written, right before it takes the place of the old one. */
   const store = async (text, before = async () => {}) => {
-    const bytes = await safeStorage.encryptStringAsync(text);
+    const bytes = await safeStorage.encryptStringAsync(text).catch((error) => {
+      throw Object.assign(new Error('The system did not encrypt the keys.'), { bySystem: true, code: error && error.code });
+    });
     try {
       // On disk before it takes the place of the old one: the plain copies are removed right after.
       await fs.writeFile(temporary, bytes, { mode: 0o600, flush: true });
@@ -133,8 +137,8 @@ function setupSecretHandlers({ ipcMain, isTrustedSender, safeStorage, dir, platf
         return { ok: true };
       } catch (error) {
         // The system's code at most: its message may hold anything.
-        console.error('[Sokuji] [Vault] Could not store the keys:', (error && error.code) || 'unknown');
-        return NOT_STORED;
+        console.error('[Sokuji] [Vault] Could not store the keys:', (error && error.code) || (error && error.bySystem ? 'not encrypted' : 'unknown'));
+        return error && error.bySystem ? NOT_ENCRYPTED : NOT_STORED;
       }
     });
   });

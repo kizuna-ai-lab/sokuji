@@ -17,6 +17,9 @@ export type VaultRead =
   /** `bySystem`: what encrypts it refused (a locked keychain). */
   | { state: 'unreadable'; bySystem?: true };
 
+/** A write that what encrypts refused (a locked keychain): the system is asked again only when the app starts again. */
+export class RefusedBySystem extends Error {}
+
 export interface VaultBackend {
   read(): Promise<VaultRead>;
   /**
