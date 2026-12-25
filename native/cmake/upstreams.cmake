@@ -27,11 +27,11 @@ if(SOKUJI_GGML_PATCH_SPEC)
 endif()
 FetchContent_Declare(ggml
     GIT_REPOSITORY https://github.com/ggml-org/ggml.git
-    GIT_TAG        bb877c0c51f38c52ee2d5e41d58e3d0c20f3fed4   # v1.1.1
+    GIT_TAG        1b7fc2e968acd728a254926a97e673ce375e0942   # v1.3.0
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
     ${_ggml_patch})
-set(SOKUJI_GGML_VERSION "1.1.1")
+set(SOKUJI_GGML_VERSION "1.3.0")
 
 FetchContent_MakeAvailable(ggml)
 set(SOKUJI_GGML_SOURCE_DIR "${ggml_SOURCE_DIR}")
@@ -81,10 +81,10 @@ FetchContent_MakeAvailable(transcribe)
 # so it reuses our ggml target above instead of building its own copy: no patch needed.
 FetchContent_Declare(llama
     GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG        171527522610996f5f0acf12334e185156ca8f44   # v1.1.0 (in-tree ggml 1.1.1)
+    GIT_TAG        7b923e60af99239b876f33c192b736623ab573cf   # v1.2.0 (in-tree ggml 1.3.0)
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE)
-set(SOKUJI_LLAMA_VERSION "1.1.0")   # upstream tag is v1.1.0; the string is normalised like the other three
+set(SOKUJI_LLAMA_VERSION "1.2.0")   # upstream tag is v1.2.0; the string is normalised like the other three
 
 set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -96,13 +96,13 @@ set(BUILD_SHARED_LIBS OFF)   # engines are static; ggml above was added while th
 FetchContent_MakeAvailable(llama)
 
 # audio.cpp's CMake adds AUDIOCPP_GGML_SOURCE_DIR as a subdirectory unconditionally
-# (CMakeLists.txt, also at v0.9.6); the JSON patch guards that one line with
+# (CMakeLists.txt, also at v0.9.9); the JSON patch guards that one line with
 # `if(NOT TARGET ggml)` so it reuses our ggml target instead of building its own copy.
 # The directory-exists check just above that line stays satisfied because we point
 # AUDIOCPP_GGML_SOURCE_DIR at our already-fetched upstream tree below.
 FetchContent_Declare(audiocpp
     GIT_REPOSITORY https://github.com/0xShug0/audio.cpp.git
-    GIT_TAG        04a37f2e80ff2dbcdd84cc67848a970bd02a73e0   # v0.9.6
+    GIT_TAG        488cdc6f4b2e16ce01f000c5d93e717e70c0ff76   # v0.9.9
     GIT_SHALLOW    TRUE
     GIT_PROGRESS   TRUE
     # No submodules. FetchContent clones every submodule recursively by default, and 0.8.x
@@ -116,7 +116,7 @@ FetchContent_Declare(audiocpp
     EXCLUDE_FROM_ALL
     PATCH_COMMAND  ${Python3_EXECUTABLE} ${CMAKE_CURRENT_LIST_DIR}/patch_upstream.py
                    <SOURCE_DIR> ${CMAKE_CURRENT_LIST_DIR}/../patches/audio.cpp.json)
-set(SOKUJI_AUDIOCPP_VERSION "0.9.6")   # upstream tag is v0.9.6; normalised like llama's
+set(SOKUJI_AUDIOCPP_VERSION "0.9.9")   # upstream tag is v0.9.9; normalised like llama's
 
 set(AUDIOCPP_GGML_SOURCE_DIR "${SOKUJI_GGML_SOURCE_DIR}" CACHE PATH "" FORCE)
 set(AUDIOCPP_MODEL_SET "custom" CACHE STRING "" FORCE)
@@ -145,13 +145,16 @@ set(AUDIOCPP_MODEL_SET "custom" CACHE STRING "" FORCE)
 # CMakeLists.txt, its audiocpp_add_model block) compiles qwen3_asr and qwen3_forced_aligner with it: its GGUF carries the
 # forced aligner that splits a clip's transcript. They stay off this list: compiled as a dependency, neither registers a
 # loader, so sk_audio_families() does not report them.
+#
+# audio.cpp 0.9.9 adds seven names (irodori_tts_v5 onwards). Gradium Phonon 40M and Kitten TTS 2 Mini need none: the
+# gradium_phonon and kitten_tts2 loaders already here read them.
 set(AUDIOCPP_MODELS
-    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio;glm_tts;kitten_tts2;neutts;kitten_tts;inflect_v2;piper_tts;sanotts;soprano_tts;sopro_tts;tiny_voca;pocket_tts_small;chatterbox_turbo;outetts;voxtral_tts;zipvoice;breeze_tts;fish_audio"
+    "moss_tts_nano;qwen3_tts;omnivoice;pocket_tts;supertonic;voxcpm1;voxcpm2;irodori_tts;index_tts2;ming3_tts;m5_tts;cosyvoice3;fireredtts3;zonos3;audio8_tts;lfm3_audio;chatterbox;magpie_tts;kokoro_tts;miotts;dots_tts;vibevoice;voxmel_tts;plapre;lfm2_audio;glm_tts;kitten_tts2;neutts;kitten_tts;inflect_v2;piper_tts;sanotts;soprano_tts;sopro_tts;tiny_voca;pocket_tts_small;chatterbox_turbo;outetts;voxtral_tts;zipvoice;breeze_tts;fish_audio;irodori_tts_v5;libra_tts;chotu_tts;longcat_audiodit2;kale_tts;gigaedge_tts;reverb"
     CACHE STRING "" FORCE)
 set(AUDIOCPP_DEPLOYMENT_BUILD ON CACHE BOOL "" FORCE)        # model specs compiled in: no runtime JSON dir to ship
 # eSpeak-ng 1.52.0 (GPL-3.0-or-later) linked in, not dlopen'ed from the system: kokoro_tts cannot phonemize without it,
 # and a user's machine rarely has it (owner, cards 4248eebf and 1dc14cbc). audio.cpp builds it as an ExternalProject
-# (tools/cmake/espeak_static.cmake) and compiles its data natively into _deps/espeak-static/build/espeak-ng-data, which
+# (cmake/espeak_static.cmake) and compiles its data natively into _deps/espeak-static/build/espeak-ng-data, which
 # native/CMakeLists.txt puts beside libsokuji_native; sk_tts_load points AUDIOCPP_ESPEAK_DATA at it.
 set(AUDIOCPP_STATIC_ESPEAK ON CACHE BOOL "" FORCE)
 # eSpeak-ng copies its data folder's path into char path_home[N_PATH_HOME] (speech.h:59-83, speech.c:247-259): 160 bytes

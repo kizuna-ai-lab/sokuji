@@ -25,10 +25,10 @@ int main(int argc, char **argv) {
     int requested_threads = argc > 2 ? std::atoi(argv[2]) : 3;
 
     assert(sk_abi_version() == SK_ABI_VERSION);
-    assert(std::string(sk_version()) == "1.10.0");
-    assert(std::strstr(sk_engine_versions(), "ggml=1.1.1") != nullptr);
+    assert(std::string(sk_version()) == "1.11.0");
+    assert(std::strstr(sk_engine_versions(), "ggml=1.3.0") != nullptr);
     assert(std::strstr(sk_engine_versions(), "transcribe=0.6.0") != nullptr);
-    assert(std::strstr(sk_engine_versions(), "llama=1.1.0;") != nullptr);   // normalised: no "v", no suffix
+    assert(std::strstr(sk_engine_versions(), "llama=1.2.0;") != nullptr);   // normalised: no "v", no suffix
     assert(std::string(sk_last_error()).empty());
 
     sk_device before[8];
@@ -342,12 +342,28 @@ int main(int argc, char **argv) {
                  *   neutts: its BF16 backbone meets a head input cast to F16 on Vulkan and Metal
                  *   (src/models/neutts/backbone.cpp:153-154); ggml-vulkan has no BF16 x F16 matmul. */
                 static const std::set<std::string> gpu_refused = {"tts/neutts MUL_MAT[bf16,f16,-,-,-]->f32"};
+                /* Metal alone, on an Apple M4 (native 1.10.0 refuses the same):
+                 *   chatterbox, fish_audio: ggml-metal takes a binary op only on row-contiguous sources
+                 *   (ggml-metal-device.m, GGML_OP_ADD..DIV), and each has one on a permuted tensor.
+                 *   cosyvoice3, soprano_tts: the recording is Vulkan's graph, whose head input is F16; on Metal audio.cpp
+                 *   keeps it F32 (cosyvoice3/ar.cpp, soprano_tts/generator.cpp), so the refused spelling is never run there.
+                 *   neutts: the F16 head input above, against an F32 weight. */
+                static const std::set<std::string> metal_refused = {
+                    "tts/chatterbox ADD[f32,f32,-,-,-]->f32",
+                    "tts/fish_audio DIV[f32,f32,-,-,-]->f32",
+                    "tts/neutts MUL_MAT[f32,f16,-,-,-]->f32",
+                    "tts/cosyvoice3 MUL_MAT[q8_0,f16,-,-,-]->f32", "tts/cosyvoice3 MUL_MAT[f32,f16,-,-,-]->f32",
+                    "tts/soprano_tts MUL_MAT[q8_0,f16,-,-,-]->f32", "tts/soprano_tts MUL_MAT[f32,f16,-,-,-]->f32",
+                    "tts/soprano_tts.offline MUL_MAT[q8_0,f16,-,-,-]->f32", "tts/soprano_tts.offline MUL_MAT[f32,f16,-,-,-]->f32",
+                };
                 bool only_known = true;
                 if (!c.all_supported)
                     for (int j = 0; j < c.n_ops; ++j)
                         if (!c.ops[j].supported) {
                             std::fprintf(stderr, "tts/%s unsupported on device %d (%s): %s\n", family, i, devs[i].description, c.ops[j].name);
-                            only_known = only_known && gpu_refused.count(std::string("tts/") + family + " " + c.ops[j].name) > 0;
+                            const std::string refusal = std::string("tts/") + family + " " + c.ops[j].name;
+                            only_known = only_known && (gpu_refused.count(refusal) > 0 ||
+                                                        (devs[i].kind == SK_DEVICE_METAL && metal_refused.count(refusal) > 0));
                         }
                 std::fprintf(stderr, "test_common: tts/%s [%s] n_ops=%d all_supported=%d on device %d (%s)\n",
                              family, line.c_str(), c.n_ops, c.all_supported, i, devs[i].description);
@@ -362,7 +378,7 @@ int main(int argc, char **argv) {
     sk_free(buf);                                                     // must accept malloc'd memory
     sk_free(nullptr);                                                 // and null
 
-    assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.6") != nullptr);
+    assert(std::strstr(sk_engine_versions(), "audiocpp=0.9.9") != nullptr);
     // Sized by the library's own count: batch 3 took the registry past the 32 a fixed array held, which cut the list
     // off alphabetically before supertonic and voxcpm*.
     const int32_t n_families = sk_audio_families(nullptr, 0);

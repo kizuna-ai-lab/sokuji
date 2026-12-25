@@ -794,6 +794,35 @@
    "cpu": 0.302
   }
  },
+ "chotu-tts-0.3@f32": {
+  "accuracy": {},
+  "languages": [
+   "en"
+  ],
+  "latency": {
+   "cpu": {
+    "audio_s": 7.362,
+    "chunk_ms": {
+     "max": 1162.5,
+     "median": 425.0,
+     "min": 25.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 16.0,
+    "offline_wall_ms": 86.1,
+    "rtf_load": 0.011,
+    "slowdown": 0.995,
+    "stall_free_start_ms": 7.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 7.2,
+    "wall_ms": 83.9
+   }
+  },
+  "performance": {
+   "cpu": 85.449
+  }
+ },
  "cosyvoice3@q8_0": {
   "accuracy": {
    "de": {
@@ -3100,6 +3129,54 @@
    "cpu": 0.164
   }
  },
+ "gigaedge-tts@f32": {
+  "accuracy": {},
+  "languages": [
+   "ru"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.712,
+    "chunk_ms": {
+     "max": 202.7,
+     "median": 202.7,
+     "min": 10.7
+    },
+    "k": 20,
+    "lang": "ru",
+    "n_chunks": 39.0,
+    "offline_wall_ms": 196.4,
+    "rtf_load": 0.028,
+    "slowdown": 1.007,
+    "stall_free_start_ms": 19.8,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 19.8,
+    "wall_ms": 197.8
+   },
+   "cpu": {
+    "audio_s": 7.727,
+    "chunk_ms": {
+     "max": 202.7,
+     "median": 202.7,
+     "min": 21.3
+    },
+    "k": 20,
+    "lang": "ru",
+    "n_chunks": 39.5,
+    "offline_wall_ms": 241.0,
+    "rtf_load": 0.032,
+    "slowdown": 1.016,
+    "stall_free_start_ms": 30.7,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 30.7,
+    "wall_ms": 244.2
+   }
+  },
+  "performance": {
+   "accelerated": 39.28,
+   "cpu": 31.897
+  }
+ },
  "glm-tts@q8_0": {
   "accuracy": {
    "en": {
@@ -3221,6 +3298,586 @@
   "performance": {
    "accelerated": 53.988,
    "cpu": 7.767
+  }
+ },
+ "gradium-phonon-40m-ar@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ar"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.72,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ar",
+    "n_chunks": 96.5,
+    "offline_wall_ms": 212.5,
+    "rtf_load": 0.042,
+    "slowdown": 1.27,
+    "stall_free_start_ms": 53.9,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 53.9,
+    "wall_ms": 267.4
+   },
+   "cpu": {
+    "audio_s": 7.76,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ar",
+    "n_chunks": 97.0,
+    "offline_wall_ms": 1171.6,
+    "rtf_load": 0.213,
+    "slowdown": 1.457,
+    "stall_free_start_ms": 37.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 37.2,
+    "wall_ms": 1620.8
+   }
+  },
+  "performance": {
+   "accelerated": 28.016,
+   "cpu": 6.235
+  }
+ },
+ "gradium-phonon-40m-fi@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "fi"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.28,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "fi",
+    "n_chunks": 103.5,
+    "offline_wall_ms": 187.3,
+    "rtf_load": 0.039,
+    "slowdown": 1.465,
+    "stall_free_start_ms": 51.3,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 51.3,
+    "wall_ms": 279.4
+   },
+   "cpu": {
+    "audio_s": 8.32,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "fi",
+    "n_chunks": 104.0,
+    "offline_wall_ms": 1198.6,
+    "rtf_load": 0.216,
+    "slowdown": 1.458,
+    "stall_free_start_ms": 36.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.0,
+    "wall_ms": 1743.6
+   }
+  },
+  "performance": {
+   "accelerated": 41.334,
+   "cpu": 6.888
+  }
+ },
+ "gradium-phonon-40m-fr@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "fr"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.96,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "fr",
+    "n_chunks": 87.0,
+    "offline_wall_ms": 164.3,
+    "rtf_load": 0.033,
+    "slowdown": 1.652,
+    "stall_free_start_ms": 70.5,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 70.5,
+    "wall_ms": 264.5
+   },
+   "cpu": {
+    "audio_s": 7.0,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "fr",
+    "n_chunks": 87.5,
+    "offline_wall_ms": 978.7,
+    "rtf_load": 0.197,
+    "slowdown": 1.508,
+    "stall_free_start_ms": 36.1,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.1,
+    "wall_ms": 1461.8
+   }
+  },
+  "performance": {
+   "accelerated": 28.157,
+   "cpu": 7.279
+  }
+ },
+ "gradium-phonon-40m-hi@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "hi"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.2,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "hi",
+    "n_chunks": 90.0,
+    "offline_wall_ms": 178.1,
+    "rtf_load": 0.036,
+    "slowdown": 1.251,
+    "stall_free_start_ms": 29.9,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 29.9,
+    "wall_ms": 227.4
+   },
+   "cpu": {
+    "audio_s": 7.16,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "hi",
+    "n_chunks": 89.5,
+    "offline_wall_ms": 1008.3,
+    "rtf_load": 0.209,
+    "slowdown": 1.485,
+    "stall_free_start_ms": 36.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.0,
+    "wall_ms": 1478.8
+   }
+  },
+  "performance": {
+   "accelerated": 41.984,
+   "cpu": 7.021
+  }
+ },
+ "gradium-phonon-40m-it@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "it"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.04,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "it",
+    "n_chunks": 76.0,
+    "offline_wall_ms": 170.4,
+    "rtf_load": 0.038,
+    "slowdown": 1.161,
+    "stall_free_start_ms": 33.5,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 33.5,
+    "wall_ms": 198.7
+   },
+   "cpu": {
+    "audio_s": 6.16,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "it",
+    "n_chunks": 77.0,
+    "offline_wall_ms": 860.2,
+    "rtf_load": 0.195,
+    "slowdown": 1.5,
+    "stall_free_start_ms": 37.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 37.2,
+    "wall_ms": 1296.8
+   }
+  },
+  "performance": {
+   "accelerated": 43.02,
+   "cpu": 7.072
+  }
+ },
+ "gradium-phonon-40m-ja@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ja"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 11.68,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 146.0,
+    "offline_wall_ms": 1367.8,
+    "rtf_load": 0.042,
+    "slowdown": 1.081,
+    "stall_free_start_ms": 965.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 965.0,
+    "wall_ms": 1597.8
+   },
+   "cpu": {
+    "audio_s": 11.6,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 145.0,
+    "offline_wall_ms": 2438.5,
+    "rtf_load": 0.234,
+    "slowdown": 1.318,
+    "stall_free_start_ms": 100.4,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 100.4,
+    "wall_ms": 3224.9
+   }
+  },
+  "performance": {
+   "accelerated": 26.432,
+   "cpu": 5.483
+  }
+ },
+ "gradium-phonon-40m-ko@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ko"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 9.44,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ko",
+    "n_chunks": 117.5,
+    "offline_wall_ms": 240.8,
+    "rtf_load": 0.049,
+    "slowdown": 1.526,
+    "stall_free_start_ms": 75.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 75.2,
+    "wall_ms": 363.6
+   },
+   "cpu": {
+    "audio_s": 9.44,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ko",
+    "n_chunks": 118.0,
+    "offline_wall_ms": 1435.5,
+    "rtf_load": 0.229,
+    "slowdown": 1.397,
+    "stall_free_start_ms": 36.8,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.8,
+    "wall_ms": 2015.8
+   }
+  },
+  "performance": {
+   "accelerated": 38.145,
+   "cpu": 6.733
+  }
+ },
+ "gradium-phonon-40m-nl@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "nl"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.6,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "nl",
+    "n_chunks": 82.5,
+    "offline_wall_ms": 164.9,
+    "rtf_load": 0.036,
+    "slowdown": 1.293,
+    "stall_free_start_ms": 28.1,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 28.1,
+    "wall_ms": 209.3
+   },
+   "cpu": {
+    "audio_s": 6.68,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "nl",
+    "n_chunks": 83.5,
+    "offline_wall_ms": 916.5,
+    "rtf_load": 0.202,
+    "slowdown": 1.52,
+    "stall_free_start_ms": 36.7,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.7,
+    "wall_ms": 1384.8
+   }
+  },
+  "performance": {
+   "accelerated": 34.216,
+   "cpu": 6.992
+  }
+ },
+ "gradium-phonon-40m-no@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "no"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.04,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "no",
+    "n_chunks": 75.5,
+    "offline_wall_ms": 175.6,
+    "rtf_load": 0.038,
+    "slowdown": 1.124,
+    "stall_free_start_ms": 36.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.0,
+    "wall_ms": 199.9
+   },
+   "cpu": {
+    "audio_s": 5.96,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "no",
+    "n_chunks": 74.5,
+    "offline_wall_ms": 865.1,
+    "rtf_load": 0.202,
+    "slowdown": 1.488,
+    "stall_free_start_ms": 37.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 37.2,
+    "wall_ms": 1273.5
+   }
+  },
+  "performance": {
+   "accelerated": 42.859,
+   "cpu": 7.221
+  }
+ },
+ "gradium-phonon-40m-pl@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "pl"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.84,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "pl",
+    "n_chunks": 98.0,
+    "offline_wall_ms": 228.2,
+    "rtf_load": 0.037,
+    "slowdown": 1.117,
+    "stall_free_start_ms": 39.8,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 39.8,
+    "wall_ms": 255.5
+   },
+   "cpu": {
+    "audio_s": 7.84,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "pl",
+    "n_chunks": 98.0,
+    "offline_wall_ms": 1157.1,
+    "rtf_load": 0.209,
+    "slowdown": 1.472,
+    "stall_free_start_ms": 37.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 37.2,
+    "wall_ms": 1703.9
+   }
+  },
+  "performance": {
+   "accelerated": 34.941,
+   "cpu": 7.188
+  }
+ },
+ "gradium-phonon-40m-sv@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "sv"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 7.6,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "sv",
+    "n_chunks": 95.0,
+    "offline_wall_ms": 210.3,
+    "rtf_load": 0.036,
+    "slowdown": 1.153,
+    "stall_free_start_ms": 33.4,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 33.4,
+    "wall_ms": 241.8
+   },
+   "cpu": {
+    "audio_s": 7.56,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "sv",
+    "n_chunks": 94.5,
+    "offline_wall_ms": 1067.5,
+    "rtf_load": 0.204,
+    "slowdown": 1.478,
+    "stall_free_start_ms": 36.4,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 36.4,
+    "wall_ms": 1566.6
+   }
+  },
+  "performance": {
+   "accelerated": 32.927,
+   "cpu": 7.021
+  }
+ },
+ "gradium-phonon-40m@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "en",
+   "fr",
+   "de",
+   "es",
+   "pt"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 6.8,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 85.0,
+    "offline_wall_ms": 173.3,
+    "rtf_load": 0.106,
+    "slowdown": 1.535,
+    "stall_free_start_ms": 78.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 78.0,
+    "wall_ms": 274.1
+   },
+   "cpu": {
+    "audio_s": 6.8,
+    "chunk_ms": {
+     "max": 80.0,
+     "median": 80.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 85.0,
+    "offline_wall_ms": 963.6,
+    "rtf_load": 0.208,
+    "slowdown": 1.505,
+    "stall_free_start_ms": 37.2,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 37.2,
+    "wall_ms": 1468.6
+   }
+  },
+  "performance": {
+   "accelerated": 23.665,
+   "cpu": 7.057
   }
  },
  "index-tts2.5@q8_0": {
@@ -3461,6 +4118,146 @@
   "performance": {
    "accelerated": 6.738,
    "cpu": 0.299
+  }
+ },
+ "irodori-tts-v5-small-mf@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ja"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 13.06,
+    "chunk_ms": {
+     "max": 480.0,
+     "median": 480.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 28.0,
+    "offline_wall_ms": 493.4,
+    "rtf_load": 0.122,
+    "slowdown": 2.197,
+    "stall_free_start_ms": 85.7,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 85.7,
+    "wall_ms": 1138.0
+   },
+   "cpu": {
+    "audio_s": 13.08,
+    "chunk_ms": {
+     "max": 480.0,
+     "median": 480.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 28.0,
+    "offline_wall_ms": 11250.1,
+    "rtf_load": 2.888,
+    "slowdown": 3.265,
+    "stall_free_start_ms": 23764.2,
+    "stall_ms_if_immediate": 20228.8,
+    "ttfa_ms": 3525.0,
+    "wall_ms": 36739.3
+   }
+  },
+  "performance": {
+   "accelerated": 26.098,
+   "cpu": 1.041
+  }
+ },
+ "irodori-tts-v5-small@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "ja"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 13.06,
+    "chunk_ms": {
+     "max": 480.0,
+     "median": 480.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 28.0,
+    "offline_wall_ms": 921.7,
+    "rtf_load": 0.522,
+    "slowdown": 1.637,
+    "stall_free_start_ms": 499.6,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 499.6,
+    "wall_ms": 1552.2
+   },
+   "cpu": {
+    "audio_s": 13.08,
+    "chunk_ms": {
+     "max": 480.0,
+     "median": 480.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "ja",
+    "n_chunks": 28.0,
+    "offline_wall_ms": 40596.9,
+    "rtf_load": 5.065,
+    "slowdown": 1.628,
+    "stall_free_start_ms": 52878.8,
+    "stall_ms_if_immediate": 20233.8,
+    "ttfa_ms": 32420.3,
+    "wall_ms": 65852.2
+   }
+  },
+  "performance": {
+   "accelerated": 15.134,
+   "cpu": 0.294
+  }
+ },
+ "kale-tts-1-nano@f32": {
+  "accuracy": {},
+  "languages": [
+   "en"
+  ],
+  "performance": {
+   "accelerated": 54.34,
+   "cpu": 48.534
+  }
+ },
+ "kale-tts-1-tiny@f32": {
+  "accuracy": {},
+  "languages": [
+   "en"
+  ],
+  "performance": {
+   "accelerated": 43.968,
+   "cpu": 40.16
+  }
+ },
+ "kitten-tts-2-mini@f32": {
+  "accuracy": {},
+  "languages": [
+   "en",
+   "de",
+   "es",
+   "it",
+   "pt",
+   "ru",
+   "hi",
+   "fr",
+   "da",
+   "fi",
+   "ko",
+   "nl",
+   "sv",
+   "sw",
+   "tr"
+  ],
+  "performance": {
+   "accelerated": 38.197,
+   "cpu": 4.576
   }
  },
  "kitten-tts-2@q8_0": {
@@ -4297,6 +5094,80 @@
   "performance": {
    "accelerated": 9.091,
    "cpu": 1.734
+  }
+ },
+ "libra-tts@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "en",
+   "zh",
+   "ja",
+   "ko",
+   "de",
+   "fr",
+   "es",
+   "it",
+   "pt",
+   "ru",
+   "ar",
+   "hi",
+   "pa",
+   "bn",
+   "ur",
+   "id"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.08,
+    "chunk_ms": {
+     "max": 960.0,
+     "median": 960.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 11.5,
+    "offline_wall_ms": 1307.2,
+    "rtf_load": 0.161,
+    "slowdown": 1.009,
+    "stall_free_start_ms": 19.0,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 19.0,
+    "wall_ms": 1266.4
+   },
+   "cpu": {
+    "audio_s": 8.0,
+    "chunk_ms": {
+     "max": 960.0,
+     "median": 960.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 11.5,
+    "offline_wall_ms": 6065.3,
+    "rtf_load": 1.03,
+    "slowdown": 1.273,
+    "stall_free_start_ms": 1252.2,
+    "stall_ms_if_immediate": 971.9,
+    "ttfa_ms": 287.2,
+    "wall_ms": 7777.0
+   }
+  },
+  "performance": {
+   "accelerated": 5.845,
+   "cpu": 1.367
+  }
+ },
+ "longcat-audiodit2@f16": {
+  "accuracy": {},
+  "languages": [
+   "en",
+   "zh"
+  ],
+  "performance": {
+   "accelerated": 34.084,
+   "cpu": 0.907
   }
  },
  "m5-tts-customvoice@f16": {
@@ -6091,6 +6962,63 @@
    "cpu": 18.485
   }
  },
+ "qwen3-tts-0.6b-customvoice@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "zh",
+   "en",
+   "ja",
+   "ko",
+   "de",
+   "fr",
+   "ru",
+   "pt",
+   "es",
+   "it"
+  ],
+  "latency": {
+   "accelerated": {
+    "audio_s": 8.84,
+    "chunk_ms": {
+     "max": 960.0,
+     "median": 960.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 12.5,
+    "offline_wall_ms": 1205.5,
+    "rtf_load": 0.164,
+    "slowdown": 1.158,
+    "stall_free_start_ms": 16.4,
+    "stall_ms_if_immediate": 0.0,
+    "ttfa_ms": 16.4,
+    "wall_ms": 1402.6
+   },
+   "cpu": {
+    "audio_s": 8.44,
+    "chunk_ms": {
+     "max": 960.0,
+     "median": 960.0,
+     "min": 80.0
+    },
+    "k": 20,
+    "lang": "en",
+    "n_chunks": 12.0,
+    "offline_wall_ms": 7350.2,
+    "rtf_load": 2.082,
+    "slowdown": 2.217,
+    "stall_free_start_ms": 7924.0,
+    "stall_ms_if_immediate": 7582.4,
+    "ttfa_ms": 339.9,
+    "wall_ms": 15844.2
+   }
+  },
+  "performance": {
+   "accelerated": 5.938,
+   "cpu": 1.089
+  }
+ },
  "qwen3-tts-0.6b@q8_0": {
   "accuracy": {
    "de": {
@@ -6517,6 +7445,22 @@
   "performance": {
    "accelerated": 5.066,
    "cpu": 0.774
+  }
+ },
+ "reverb-tts@q8_0": {
+  "accuracy": {},
+  "languages": [
+   "en",
+   "de",
+   "fr",
+   "es",
+   "it",
+   "pl",
+   "pt"
+  ],
+  "performance": {
+   "accelerated": 44.615,
+   "cpu": 1.336
   }
  },
  "sanotts-amy@orig": {

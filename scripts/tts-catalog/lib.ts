@@ -3,7 +3,7 @@
  * the pure part of the generator. A family's model spec lists packages (one per checkpoint × precision, each a list of
  * files in a hub repo); the overrides say which packages make which card; docs/gguf.md says which precisions work.
  */
-import type { GeneratedTtsRow, TtsFamilyOverride } from '../../electron/engine/catalog/ttsOverrides';
+import type { GeneratedTtsRow, TtsCardOverride, TtsFamilyOverride } from '../../electron/engine/catalog/ttsOverrides';
 
 export interface SpecDownload { repo?: string; revision?: string }
 export interface SpecPackage {
@@ -68,9 +68,11 @@ function downloadOf(spec: ModelSpec, p: SpecPackage): { repo: string; revision: 
   return { repo: d.repo, revision: !d.revision || d.revision === 'main' ? null : d.revision };
 }
 
-/** The repos whose `main` a family downloads from (what the generator resolves before pinning). */
-export function mainRepos(spec: ModelSpec): string[] {
-  return [...new Set(usablePackages(spec).map((p) => downloadOf(spec, p)).filter((d) => d.revision === null).map((d) => d.repo))];
+/** The repos whose `main` a family's cards download from (what the generator resolves before pinning); a card with its own
+ *  `pin` needs none resolved. */
+export function mainRepos(spec: ModelSpec, cards?: readonly TtsCardOverride[]): string[] {
+  const wanted = cards?.filter((c) => !c.pin);
+  return [...new Set(usablePackages(spec).filter((p) => !wanted || wanted.some((c) => c.packages.test(p.id))).map((p) => downloadOf(spec, p)).filter((d) => d.revision === null).map((d) => d.repo))];
 }
 
 type Where = (p: SpecPackage) => { repo: string; revision: string | null };
@@ -131,14 +133,15 @@ const isAppCode = (l: string) => /^[a-z]{2,3}$/.test(l);
 export function buildRows(spec: ModelSpec, ov: TtsFamilyOverride, row: GgufRow | undefined, size: SizeOf,
                           pins: ReadonlyMap<string, string> = new Map()): GeneratedTtsRow[] {
   const offeredAll = offeredPackages(usablePackages(spec), row);
-  const where = (p: SpecPackage) => {
+  const whereFor = (card: TtsCardOverride): Where => (p) => {
     const d = downloadOf(spec, p);
     if (!ov.pinRevision || d.revision !== null) return d;
-    const pin = pins.get(d.repo);
+    const pin = card.pin ?? pins.get(d.repo);
     if (!pin) throw new Error(`${spec.family}: pinRevision needs the commit ${d.repo}'s main points at`);
     return { repo: d.repo, revision: pin };
   };
   return ov.cards.map((card) => {
+    const where = whereFor(card);
     const pkgs = offeredAll.filter((p) => card.packages.test(p.id));
     if (pkgs.length === 0) throw new Error(`${spec.family}: card ${card.id} matches no offered package`);
     const { repo, revision } = where(pkgs[0]);

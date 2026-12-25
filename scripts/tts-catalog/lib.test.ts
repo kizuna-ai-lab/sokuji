@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildRows, defaultQuant, offeredPackages, parseGgufTable, parsePins, renderTs, resolvePins, usablePackages, type ModelSpec, type SizeOf } from './lib';
+import { buildRows, defaultQuant, mainRepos, offeredPackages, parseGgufTable, parsePins, renderTs, resolvePins, usablePackages, type ModelSpec, type SizeOf } from './lib';
 import type { TtsFamilyOverride } from '../../electron/engine/catalog/ttsOverrides';
 
 // Trimmed copies of audio.cpp v0.9.6's model_specs (packages, recommendation, languages).
@@ -172,6 +172,15 @@ describe('batch-2 generator features', () => {
   it("pins a family's main revision to the commit it resolves to", () => {
     const [row] = buildRows(MIO, ov, undefined, sized, new Map([['audio-cpp/audio.cpp-gguf', 'abc123']]));
     expect(row.revision).toBe('abc123');
+  });
+
+  it("a card's own pin wins over the run's, and its repo then needs no commit resolved", () => {
+    const own: TtsFamilyOverride = { ...ov, cards: [{ ...ov.cards[0], companions: undefined, pin: 'def456' }] };
+    const [row] = buildRows(MIO, own, undefined, sized, new Map([['audio-cpp/audio.cpp-gguf', 'abc123']]));
+    expect(row.revision).toBe('def456');
+    expect(buildRows(MIO, own, undefined, sized)[0].revision).toBe('def456');
+    expect(mainRepos(MIO, own.cards)).toEqual([]);
+    expect(mainRepos(MIO, ov.cards)).toEqual(['audio-cpp/audio.cpp-gguf']);
   });
 
   it('refuses to pin without the commit', () => {

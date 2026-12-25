@@ -103,7 +103,7 @@ inline constexpr const char *kSeedVariable = "SOKUJI_TTS_SEED";
 // anything else is an error naming the variable (a test that means to fix the seed must not run with a random one).
 struct SeedSetting { std::optional<uint32_t> seed; std::string error; };
 SeedSetting seed_setting(const char *value);
-// Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.6).
+// Whether the family's audio.cpp session picks a random seed of its own when a request names none (v0.9.9).
 bool draws_own_seed(const FamilyInfo &f);
 // Where a fresh seed's bits come from: random_device_bits in sk_tts_synth, a stand-in in tests.
 using SeedSource = std::function<uint32_t()>;
@@ -140,7 +140,7 @@ std::vector<std::string> static_presets(const FamilyInfo &f);
 // What sk_tts_load adds to the session, decided before any weights load:
 // - miotts: its MioCodec, found next to the GGUF it was given (audio.cpp's own fallback looks beside the materialised
 //   snapshot in $TMPDIR, which never has it; batch2-facts A§4.9).
-// - kitten_tts, inflect_v2, piper_tts, sanotts: <engine_family>.espeak_data_path = the eSpeak-ng data folder
+// - kitten_tts (Mini 2 too), kale_tts, inflect_v2, piper_tts, sanotts, zipvoice: <engine_family>.espeak_data_path = the eSpeak-ng data folder
 //   reach_espeak_data (below) chooses for <lib_dir>, the one Kokoro gets: <lib_dir>/espeak-ng-data as it is, by lib_dir's
 //   8.3 short name, or this user's private copy under %ProgramData%, in UTF-8; when it refuses, the load is refused with
 //   its error, naming the folder. The folder is found once per process for every family, Kokoro included
@@ -298,7 +298,7 @@ std::string espeak_note(std::string_view family, const EspeakReach &r);
 // and not a check of anything; it only tells versions of the data apart.
 std::string espeak_data_stamp(const std::filesystem::path &data);
 
-// Kokoro phonemizes through eSpeak-ng and has no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
+// Kokoro and Chotu phonemize through eSpeak-ng and have no option for its data: it reads AUDIOCPP_ESPEAK_DATA on every call, as
 // UTF-8 (u8path, g2p_multilingual.cpp:88-100). ensure_espeak_data sets it to reach_espeak_data's folder in UTF-8
 // (platform.set_variable; the load is refused if that fails) unless the user already set it (way UserSetting, nothing
 // checked). The variable stays set for the rest of the process, so a value an earlier load set (the memo's `variable`) is

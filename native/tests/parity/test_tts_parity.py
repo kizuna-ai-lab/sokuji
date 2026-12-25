@@ -84,8 +84,8 @@ Every case is gated on two independent things, so each one skips on its own:
   - the family's model directory env var (SK_TEST_TTS_<FAMILY>_DIR) being set, mirroring
     native/python/tests/test_sokuji_native.py's needs_tts_* pattern.
 
-Determinism: both sides fix seed=0 — the CLI explicitly (`--seed 0`), our binding always
-internally (R7, native/README.md's TTS section). The binding never forces greedy decoding
+Determinism: both sides fix seed=0 — the CLI explicitly (`--seed 0`), our binding through
+SOKUJI_TTS_SEED (unset, it draws a random seed per synthesis since native 1.5.0). The binding never forces greedy decoding
 (R7 revised 2026-11-29: greedy made Qwen3-TTS run on past its text), so the CLI passes
 do_sample=true for moss_tts_nano (Ruling R23, Round 4 above) and qwen3_tts, and do_sample=false
 only for families that do not read it — the CLI's `--request-option do_sample=...` is set per-case below to match
@@ -360,7 +360,9 @@ s.init(n_threads=cfg["threads"])
 # backend actually runs the comparison.
 cpu_device = next((d for d in s.devices() if d.kind == "cpu"), None)
 assert cpu_device is not None, f"no CPU device in this build: {s.devices()}"
-t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device)
+# The mode the reference CLI runs the case in. Never the family's default: that is streaming since
+# native 1.5.0, and a streamed decode is rounded differently from a whole one.
+t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device, mode=s.TTS_MODE_STREAMING if cfg["streaming"] else s.TTS_MODE_OFFLINE)
 chunks = []
 try:
     if cfg.get("preset"):
@@ -384,7 +386,7 @@ if cfg.get("chunk_dir"):
 def _run_candidate(*, native_dir: pathlib.Path, model_dir, family: str, text: str, out_wav: pathlib.Path,
                     language: str | None = None, preset: str | None = None,
                     voice_ref_wav: pathlib.Path | None = None, voice_ref_text: str | None = None,
-                    chunk_dir: pathlib.Path | None = None) -> None:
+                    chunk_dir: pathlib.Path | None = None, streaming: bool = False) -> None:
     """Runs sokuji_native.tts_load(...).synth(...) in its own subprocess, SOKUJI_NATIVE_DIR
     pointed at `native_dir` for that subprocess's environment only — see the module
     docstring's "Candidate isolation" for why this can't just be an os.environ mutation in
@@ -400,11 +402,13 @@ def _run_candidate(*, native_dir: pathlib.Path, model_dir, family: str, text: st
         "voice_ref_wav": str(voice_ref_wav) if voice_ref_wav else None,
         "voice_ref_text": voice_ref_text,
         "out_wav": str(out_wav),
+        "streaming": streaming,
         "chunk_dir": str(chunk_dir) if chunk_dir else None,
     }
     env = dict(os.environ)
     env["SOKUJI_NATIVE_DIR"] = str(native_dir)
     env["SOKUJI_PARITY_CONFIG"] = json.dumps(cfg)
+    env["SOKUJI_TTS_SEED"] = "0"   # the CLI's --seed 0; unset, every synthesis draws its own (native 1.5.0)
     proc = subprocess.run(
         [sys.executable, "-c", _CANDIDATE_RUNNER],
         capture_output=True, text=True, timeout=600, env=env,
@@ -498,6 +502,7 @@ def test_supertonic_streaming_voice_id_m1(tmp_path):
     _run_candidate(
         native_dir=_candidate_native_dir_nosve(), model_dir=SUPERTONIC_DIR, family="supertonic",
         text=text, language="en", preset="M1", out_wav=got_wav, chunk_dir=got_chunk_dir,
+        streaming=True,
     )
 
     failure = _compare_exact(ref_wav, got_wav)

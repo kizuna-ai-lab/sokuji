@@ -1,6 +1,6 @@
 # stage: tts ; family: gradium_phonon
-# engine: ggml=1.1.1;transcribe=0.5.1;llama=1.1.0;audiocpp=0.9.6;lane=cpu-vulkan
-# source: phonon-31m-en-q8_0.gguf
+# engine: ggml=1.3.0;transcribe=0.6.0;llama=1.2.0;audiocpp=0.9.9;lane=cpu-vulkan
+# source: phonon-31m-en-q8_0.gguf + phonon-40m-multilingual-q8_0.gguf
 # recorded-on: vulkan
 # dtypes-in-file: bf16 f32 q8_0
 op=NORM params=3727c5ac000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[512,1,512] max0=[512,125,1,1] max1=[1,1,1,1] maxd=[512,125,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=256000
@@ -9,7 +9,7 @@ op=ADD params=- dst=f32 src=[f32,f32,-,-,-] ne0=[512,512,512] max0=[512,125,1,1]
 op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[512,512,512] max0=[512,512,1,1] max1=[512,125,1,1] maxd=[512,125,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1048576
 op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[125,1,125] max0=[125,64,8,1] max1=[1,1,1,1] maxd=[125,64,8,1] layout=[1203d,0123d,0123d] host=0 maxbytes=256000
 op=ROPE params=0000000000000040000000000000000000000000461c40003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[64,125,64] max0=[64,8,125,1] max1=[125,1,1,1] maxd=[64,8,125,1] layout=[0123d,0123d,0123d] host=0 maxbytes=256000
-op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[64,1,64] max0=[64,322,125,1] max1=[1,1,1,1] maxd=[64,322,125,1] layout=[0213d,0123d,0123d] host=0 maxbytes=659456
+op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[64,1,64] max0=[64,374,125,1] max1=[1,1,1,1] maxd=[64,374,125,1] layout=[0213d,0123d,0123d] host=0 maxbytes=765952
 op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,125] max0=[64,125,8,1] max1=[64,125,8,1] maxd=[125,125,8,1] layout=[0123d,0213d,0123d] host=0 maxbytes=500000
 op=SOFT_MAX params=3e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f32,-,-,-] ne0=[125,125,125] max0=[125,125,8,1] max1=[125,125,1,1] maxd=[125,125,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=500000
 op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[125,125,64] max0=[125,64,8,1] max1=[125,125,8,1] maxd=[64,125,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=500000
@@ -17,7 +17,7 @@ op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[512,512,2048] max0=[512,
 op=UNARY params=00000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,-,-,-,-] ne0=[2048,1,2048] max0=[2048,125,1,1] max1=[1,1,1,1] maxd=[2048,125,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1024000
 op=MUL_MAT params=- dst=f32 src=[WEIGHT,f32,-,-,-] ne0=[2048,2048,512] max0=[2048,512,1,1] max1=[2048,125,1,1] maxd=[512,125,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=4194304
 op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[512,512,512] max0=[512,1,1,1] max1=[512,1,1,1] maxd=[512,1,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2048
-op=CONCAT params=00000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,64] max0=[64,8,321,1] max1=[64,8,28,1] maxd=[64,8,322,1] layout=[0123d,0123d,0123d] host=0 maxbytes=659456
+op=CONCAT params=00000002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,64] max0=[64,8,373,1] max1=[64,8,38,1] maxd=[64,8,374,1] layout=[0123d,0123d,0123d] host=0 maxbytes=765952
 op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[153,1,153] max0=[153,64,8,1] max1=[1,1,1,1] maxd=[153,64,8,1] layout=[1203d,0123d,0123d] host=0 maxbytes=313344
 op=ROPE params=0000000000000040000000000000000000000000461c40003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[64,28,64] max0=[64,8,28,1] max1=[28,1,1,1] maxd=[64,8,28,1] layout=[0123d,0123d,0123d] host=0 maxbytes=57344
 op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,153] max0=[64,153,8,1] max1=[64,28,8,1] maxd=[153,28,8,1] layout=[0123d,0213d,0123d] host=0 maxbytes=313344
@@ -135,3 +135,12 @@ op=SUB params=- dst=f32 src=[f32,f32,-,-,-] ne0=[5,1,5] max0=[5,128,1,1] max1=[1
 op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[5,5,5] max0=[5,128,1,1] max1=[5,128,1,1] maxd=[5,128,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=2560
 op=SUB params=- dst=f32 src=[f32,f32,-,-,-] ne0=[4,1,4] max0=[4,64,1,1] max1=[1,64,1,1] maxd=[4,64,1,1] layout=[0123s,0123d,0123d] nb0=[4,7696,492544,492544] host=0 maxbytes=484864
 op=CPY params=- dst=f32 src=[f32,f32,-,-,-] ne0=[4,4,4] max0=[4,64,1,1] max1=[4,64,1,1] maxd=[4,64,1,1] layout=[0123d,0123d,0123d] host=0 maxbytes=1024
+op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[163,1,163] max0=[163,64,8,1] max1=[1,1,1,1] maxd=[163,64,8,1] layout=[1203d,0123d,0123d] host=0 maxbytes=333824
+op=ROPE params=0000000000000040000000000000000000000000461c40003f800000000000003f80000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,i32,-,-,-] ne0=[64,38,64] max0=[64,8,38,1] max1=[38,1,1,1] maxd=[64,8,38,1] layout=[0123d,0123d,0123d] host=0 maxbytes=77824
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,163] max0=[64,163,8,1] max1=[64,38,8,1] maxd=[163,38,8,1] layout=[0123d,0213d,0123d] host=0 maxbytes=333824
+op=SOFT_MAX params=3e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f32,-,-,-] ne0=[163,163,163] max0=[163,38,8,1] max1=[163,38,1,1] maxd=[163,38,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=198208
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[163,163,64] max0=[163,64,8,1] max1=[163,38,8,1] maxd=[64,38,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=333824
+op=CONT params=- dst=f32 src=[f32,-,-,-,-] ne0=[374,1,374] max0=[374,64,8,1] max1=[1,1,1,1] maxd=[374,64,8,1] layout=[1203d,0123d,0123d] host=0 maxbytes=765952
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[64,64,374] max0=[64,374,8,1] max1=[64,1,8,1] maxd=[374,1,8,1] layout=[0123d,0213d,0123d] host=0 maxbytes=765952
+op=SOFT_MAX params=3e000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 dst=f32 src=[f32,f32,-,-,-] ne0=[374,374,374] max0=[374,1,8,1] max1=[374,1,1,1] maxd=[374,1,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=11968
+op=MUL_MAT params=- dst=f32 src=[f32,f32,-,-,-] ne0=[374,374,64] max0=[374,64,8,1] max1=[374,1,8,1] maxd=[64,1,8,1] layout=[0123d,0123d,0123d] host=0 maxbytes=765952

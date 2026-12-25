@@ -10,13 +10,18 @@
     "new": "    // sokuji-native: std::to_chars(double) is macOS 13.3+ in Apple's libc++ and the wheels\n    // target 11.0. This is a trace-log formatter; its own ostringstream fallback is enough.\n    std::ostringstream out;"
   },
   {
-    "file": "tools/cmake/espeak_static.cmake",
+    "file": "cmake/espeak_static.cmake",
     "old": "        -DUSE_MBROLA=OFF -DUSE_SPEECHPLAYER=OFF -DESPEAK_BUILD_MANPAGES=OFF\n        ${_espeak_cross_args}",
     "new": "        -DUSE_MBROLA=OFF -DUSE_SPEECHPLAYER=OFF -DESPEAK_BUILD_MANPAGES=OFF\n        # sokuji-native: the size of eSpeak-ng's data path buffer (native/cmake/upstreams.cmake); espeak_patch.cmake\n        # makes it the espeak-ng library's N_PATH_HOME.\n        \"-DSOKUJI_ESPEAK_PATH_HOME=${SOKUJI_ESPEAK_PATH_HOME}\"\n        ${_espeak_cross_args}"
   },
   {
-    "file": "tools/cmake/espeak_patch.cmake",
+    "file": "cmake/espeak_patch.cmake",
     "old": "if(BROWSER_BUILD)\n",
     "new": "# sokuji-native: eSpeak-ng copies its data folder's path into char path_home[N_PATH_HOME] and cuts a longer one short.\n# speech.h keeps an N_PATH_HOME given on the command line; the espeak-ng library gets the host's size\n# (SOKUJI_ESPEAK_PATH_HOME, passed on by espeak_static.cmake) for every file that includes it. Should speech.h stop\n# taking one, the build stops here, as the host would otherwise judge paths by a size the library does not have.\nset(path \"${SOURCE_DIR}/src/libespeak-ng/speech.h\")\nfile(READ \"${path}\" contents)\nif(NOT contents MATCHES \"#ifndef N_PATH_HOME\\n#define N_PATH_HOME N_PATH_HOME_DEF\")\n    message(FATAL_ERROR \"espeak_patch.cmake: ${path} no longer takes N_PATH_HOME from the build\")\nendif()\nset(path \"${SOURCE_DIR}/src/libespeak-ng/CMakeLists.txt\")\nfile(READ \"${path}\" contents)\nif(NOT contents MATCHES \"SOKUJI_ESPEAK_PATH_HOME\")\n    string(APPEND contents \"\\n# sokuji-native: eSpeak-ng's data path buffer, sized by the host build.\\n\"\n        \"if(SOKUJI_ESPEAK_PATH_HOME)\\n\"\n        \"  target_compile_definitions(espeak-ng PRIVATE \\\"N_PATH_HOME=\\${SOKUJI_ESPEAK_PATH_HOME}\\\")\\n\"\n        \"endif()\\n\")\n    file(WRITE \"${path}\" \"${contents}\")\nendif()\nif(BROWSER_BUILD)\n"
+  },
+  {
+    "file": "src/framework/modules/transformers/decoder.cpp",
+    "old": "        if (config.runtime.mlp.vulkan_q4_0_down_f32_input && ctx.backend_type == core::BackendType::Vulkan &&\n            weights.down_proj.weight.type == GGML_TYPE_Q4_0 && gated.type == GGML_TYPE_F32) {\n            down_config.precision = GGML_PREC_F32;\n            down_config.vulkan_q4_0_f32_activation_lowering = true;\n        }\n",
+    "new": "        // sokuji-native: Metal's matrix kernels read this input as F16 for every weight type unless told to keep F32.\n        if (config.runtime.mlp.vulkan_q4_0_down_f32_input && ctx.backend_type == core::BackendType::Metal &&\n            gated.type == GGML_TYPE_F32) {\n            down_config.metal_f32_activation_lowering = true;\n        }\n        if (config.runtime.mlp.vulkan_q4_0_down_f32_input && ctx.backend_type == core::BackendType::Vulkan &&\n            weights.down_proj.weight.type == GGML_TYPE_Q4_0 && gated.type == GGML_TYPE_F32) {\n            // sokuji-native: audio.cpp asks its own ggml for a kernel that keeps this input F32; upstream ggml has none\n            // and would stage it as F16, which these activations overflow. The product is linear, so pass the input\n            // through a power of two that fits F16 and undo it on the F32 result (kitten_tts2's down_proj has no bias).\n            down_config.precision = GGML_PREC_F32;\n            if (!weights.down_proj.bias.has_value()) {\n                const auto fitted = core::wrap_tensor(ggml_scale(ctx.ggml, gated.tensor, 1.0f / 256.0f), gated.shape, GGML_TYPE_F32);\n                const auto down = LinearModule(down_config).build(\n                    ctx, fitted, require_linear(weights.down_proj, false, \"QwenMLPWeights.down_proj\"));\n                return core::wrap_tensor(ggml_scale(ctx.ggml, down.tensor, 256.0f), down.shape, GGML_TYPE_F32);\n            }\n        }\n"
   }
 ]

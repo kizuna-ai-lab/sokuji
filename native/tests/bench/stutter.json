@@ -47,6 +47,14 @@
     "medianOfflineMs": 20182.949999999997,
     "worstStartOverOfflineMs": 11981.800000000001
   },
+  "chotu-tts-0.3@f32/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 7.2,
+    "medianOfflineMs": 86.1,
+    "worstStartOverOfflineMs": -47.099999999999994
+  },
   "dots-tts-mf@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -87,6 +95,22 @@
     "medianOfflineMs": 5295.9,
     "worstStartOverOfflineMs": -2265.7
   },
+  "gigaedge-tts@f32/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 19.8,
+    "medianOfflineMs": 196.45,
+    "worstStartOverOfflineMs": -90.1
+  },
+  "gigaedge-tts@f32/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 30.7,
+    "medianOfflineMs": 241,
+    "worstStartOverOfflineMs": -109.6
+  },
   "gradium-phonon-31m@q8_0/accelerated": {
     "sentences": 20,
     "clean": 20,
@@ -102,6 +126,198 @@
     "medianStartMs": 90.1,
     "medianOfflineMs": 840.8,
     "worstStartOverOfflineMs": -445.6
+  },
+  "gradium-phonon-40m-ar@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 53.9,
+    "medianOfflineMs": 212.5,
+    "worstStartOverOfflineMs": -105.19999999999999
+  },
+  "gradium-phonon-40m-ar@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 103.95,
+    "medianOfflineMs": 1171.6,
+    "worstStartOverOfflineMs": -585.5
+  },
+  "gradium-phonon-40m-fi@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 51.349999999999994,
+    "medianOfflineMs": 187.35,
+    "worstStartOverOfflineMs": -81.4
+  },
+  "gradium-phonon-40m-fi@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 101.1,
+    "medianOfflineMs": 1198.5500000000002,
+    "worstStartOverOfflineMs": -622.1
+  },
+  "gradium-phonon-40m-fr@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 70.45,
+    "medianOfflineMs": 164.35,
+    "worstStartOverOfflineMs": -46.7
+  },
+  "gradium-phonon-40m-fr@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 101.69999999999999,
+    "medianOfflineMs": 978.7,
+    "worstStartOverOfflineMs": -519.6999999999999
+  },
+  "gradium-phonon-40m-hi@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 29.9,
+    "medianOfflineMs": 178.1,
+    "worstStartOverOfflineMs": -114.7
+  },
+  "gradium-phonon-40m-hi@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 102,
+    "medianOfflineMs": 1008.3499999999999,
+    "worstStartOverOfflineMs": -624.1
+  },
+  "gradium-phonon-40m-it@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 33.5,
+    "medianOfflineMs": 170.45,
+    "worstStartOverOfflineMs": -101.39999999999999
+  },
+  "gradium-phonon-40m-it@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 104,
+    "medianOfflineMs": 860.2,
+    "worstStartOverOfflineMs": -482.99999999999994
+  },
+  "gradium-phonon-40m-ja@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 965,
+    "medianOfflineMs": 1367.85,
+    "worstStartOverOfflineMs": 1873.4
+  },
+  "gradium-phonon-40m-ja@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 185.05,
+    "medianOfflineMs": 2438.5,
+    "worstStartOverOfflineMs": -1403.3999999999999
+  },
+  "gradium-phonon-40m-ko@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 75.19999999999999,
+    "medianOfflineMs": 240.85,
+    "worstStartOverOfflineMs": -108.2
+  },
+  "gradium-phonon-40m-ko@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 102.85,
+    "medianOfflineMs": 1435.55,
+    "worstStartOverOfflineMs": -976.7
+  },
+  "gradium-phonon-40m-nl@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 28.05,
+    "medianOfflineMs": 164.95,
+    "worstStartOverOfflineMs": -89.60000000000001
+  },
+  "gradium-phonon-40m-nl@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 102.65,
+    "medianOfflineMs": 916.5,
+    "worstStartOverOfflineMs": -515.5999999999999
+  },
+  "gradium-phonon-40m-no@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 36,
+    "medianOfflineMs": 175.55,
+    "worstStartOverOfflineMs": -101.70000000000002
+  },
+  "gradium-phonon-40m-no@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 104.45,
+    "medianOfflineMs": 865.15,
+    "worstStartOverOfflineMs": -436.09999999999997
+  },
+  "gradium-phonon-40m-pl@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 39.8,
+    "medianOfflineMs": 228.2,
+    "worstStartOverOfflineMs": -125
+  },
+  "gradium-phonon-40m-pl@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 103.3,
+    "medianOfflineMs": 1157.1,
+    "worstStartOverOfflineMs": -534.4
+  },
+  "gradium-phonon-40m-sv@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 33.4,
+    "medianOfflineMs": 210.35,
+    "worstStartOverOfflineMs": -62.3
+  },
+  "gradium-phonon-40m-sv@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 101,
+    "medianOfflineMs": 1067.45,
+    "worstStartOverOfflineMs": -362.09999999999997
+  },
+  "gradium-phonon-40m@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 87.05,
+    "medianOfflineMs": 173.3,
+    "worstStartOverOfflineMs": -45.400000000000006
+  },
+  "gradium-phonon-40m@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 107.44999999999999,
+    "medianOfflineMs": 963.65,
+    "worstStartOverOfflineMs": -550.1
   },
   "index-tts2.5@q8_0/accelerated": {
     "sentences": 20,
@@ -126,6 +342,38 @@
     "medianStartMs": 64905.95,
     "medianOfflineMs": 44334.85,
     "worstStartOverOfflineMs": 34592.899999999994
+  },
+  "irodori-tts-v5-small-mf@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 85.7,
+    "medianOfflineMs": 493.45,
+    "worstStartOverOfflineMs": -284.7
+  },
+  "irodori-tts-v5-small-mf@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 27941.95,
+    "medianOfflineMs": 11250.1,
+    "worstStartOverOfflineMs": 29819.499999999996
+  },
+  "irodori-tts-v5-small@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 499.6,
+    "medianOfflineMs": 921.7,
+    "worstStartOverOfflineMs": -65.59999999999991
+  },
+  "irodori-tts-v5-small@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 56891.35,
+    "medianOfflineMs": 40596.850000000006,
+    "worstStartOverOfflineMs": 27009.300000000003
   },
   "kokoro-82m@q8_0/accelerated": {
     "sentences": 20,
@@ -190,6 +438,22 @@
     "medianStartMs": 598.05,
     "medianOfflineMs": 4349.65,
     "worstStartOverOfflineMs": -2305.1
+  },
+  "libra-tts@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 97.4,
+    "medianOfflineMs": 1307.25,
+    "worstStartOverOfflineMs": -640.4
+  },
+  "libra-tts@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 2452.25,
+    "medianOfflineMs": 6065.3,
+    "worstStartOverOfflineMs": -1260.2000000000003
   },
   "m5-tts-customvoice@f16/accelerated": {
     "sentences": 20,
@@ -382,6 +646,22 @@
     "medianStartMs": 17,
     "medianOfflineMs": 300.04999999999995,
     "worstStartOverOfflineMs": -195.8
+  },
+  "qwen3-tts-0.6b-customvoice@q8_0/accelerated": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": true,
+    "medianStartMs": 129.95,
+    "medianOfflineMs": 1205.45,
+    "worstStartOverOfflineMs": -655.3000000000001
+  },
+  "qwen3-tts-0.6b-customvoice@q8_0/cpu": {
+    "sentences": 20,
+    "clean": 20,
+    "pass": false,
+    "medianStartMs": 11308.8,
+    "medianOfflineMs": 7350.200000000001,
+    "worstStartOverOfflineMs": 5505.300000000001
   },
   "qwen3-tts-0.6b@q8_0/accelerated": {
     "sentences": 20,

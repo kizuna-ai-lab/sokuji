@@ -95,13 +95,14 @@ The `--component sokuji` flag is mandatory: without it the upstreams' own instal
     look for its data elsewhere. `sk_tts_request.cpp` gets the same number and refuses, or on Windows works
     around, a folder that still would not fit (`espeak_path_fits`)
 - `src/audiocpp_compat.h` — the bridge between audio.cpp's forked ggml (base 0.12.0) and the
-  pristine upstream ggml we build on (1.1.1 as of native-v1.4.0; 0.25.3 for native-v1.2.0/1.3.0).
+  pristine upstream ggml we build on (1.3.0 as of native-v1.11.0; 1.1.1 from native-v1.4.0; 0.25.3 for native-v1.2.0/1.3.0).
   Two kinds of difference, and the second is the dangerous one; read the header comment before
   touching it. Its RESCAN note for ggml 1.1.1 / audio.cpp 0.9.6 lists every fork-only symbol
   (62 functions against 1.1.1), the ops ggml 1.0 pruned that audio.cpp still calls
   (`ggml_diag_mask_inf`), the 1.x precision API (`GGML_PREC_DEFAULT`, `*_set_prec` →
   `ggml_prec_set_acc`), and the strided-view rule 1.x added (a view with explicit strides of a
-  source whose dim 0 is not contiguous aborts; pocket_tts's Mimi decoder takes such a slice).
+  source whose dim 0 is not contiguous aborts; pocket_tts's Mimi decoder takes such a slice). The 2026-12-25
+  note (ggml 1.3.0 / audio.cpp 0.9.9) adds what changed since.
   - the **seven symbols the fork adds** at the 0.12→0.22 gap (ruling R11), provided here. Two
     of them reproduce the fork's graph node for node rather than aliasing a nearby upstream
     call. native-v1.2.0's audio.cpp bump (0.7.1 → 0.8.2-audio8-perf-hotfix) widened the fork's
@@ -462,7 +463,8 @@ non-emptiness, never a transcript.
 
 1. Change the commit SHA (and the version string beside it) in `cmake/upstreams.cmake`.
 2. Rebuild; if `patch_upstream.py` fails, the anchored text in `native/patches/<upstream>.json` moved — fix the spec.
-3. Run the parity suite (slice 4 onward) — a bump that fails parity is not shipped.
+3. Rebuild the reference (`tests/parity/build_reference_cli.sh`), then run the parity suite (slice 4 onward) — a bump that
+   fails parity is not shipped. Run `test_symbol_clash` too: it catches two engines defining the same symbol.
 4. Bump the version in the **two** places that hard-code it (plus `SK_ABI_VERSION_NUM` in
    `CMakeLists.txt` and `_ffi.py` when the ABI changes) — `project(sokuji_native VERSION …)`
    in `CMakeLists.txt` and the `sk_version()` assertion in `tests/test_common.cpp` (the CTest
@@ -571,4 +573,9 @@ model's own, so a batch run waits for it to close); the Node addon and the Pytho
 close them all on unload. Sokuji's two sides share one streaming model this way.
 `native-v1.10.0`: speaker labels (`sk_diar_*`, ABI 5): who spoke when, live, over transcribe.cpp's diarization role; one
 loaded model serves any number of streams.
-Current native version is 1.10.0 (ABI 5).
+`native-v1.11.0`: ggml 1.3.0, llama.cpp 1.2.0 and audio.cpp 0.9.9 (transcribe.cpp stays at 0.6.0), and batch 5's speech
+families. llama.cpp 1.2.0 and audio.cpp both define `unicode_*` helpers with different signatures, which crashed Index-TTS2;
+audio.cpp's are renamed and `test_symbol_clash` fails the build's tests when two engines define one name again. A device is
+asked about a recorded operator with its batch cut to what one buffer holds (`sk_ops_fit_batch`): FireRedTTS3 was refused on
+Vulkan for a tensor it never makes.
+Current native version is 1.11.0 (ABI 5).

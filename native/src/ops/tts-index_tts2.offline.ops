@@ -1,5 +1,5 @@
 # stage: tts ; family: index_tts2.offline
-# engine: ggml=1.1.1;transcribe=0.5.1;llama=1.1.0;audiocpp=0.9.6;lane=cpu-vulkan
+# engine: ggml=1.3.0;transcribe=0.6.0;llama=1.2.0;audiocpp=0.9.9;lane=cpu-vulkan
 # source: index-tts2_5-q8_0.gguf
 # recorded-on: vulkan
 # dtypes-in-file: bf16:vector f16 f32 i64:vector q8_0

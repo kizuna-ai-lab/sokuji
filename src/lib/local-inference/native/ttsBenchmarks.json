@@ -1,10 +1,13 @@
 {
  "schema": 2,
- "transcribeCpp": "0.4.0",
+ "transcribeCpp": "0.6.0",
  "methodology": {
   "dictationSeconds": 30,
-  "freeWaitSeconds": 3,
-  "waitWeight": 0.5,
+  "speedTradeErrorShare": 0.2,
+  "errorOffsetPercent": 3,
+  "instantWaitSeconds": 1.5,
+  "worstLanguageWeight": 0.5,
+  "streamingErrorDiscount": 0.05,
   "overallMaxWaitSeconds": 5,
   "maxLanguageErrorPercent": 20,
   "noteMinErrorPercent": 15,
@@ -155,8 +158,14 @@
     "streaming": false,
     "translate": false,
     "languageDetection": false,
-    "timestamps": false
+    "timestamps": false,
+    "diarize": false
    },
+   "streaming": null,
+   "translation": null,
+   "timestampGranularities": [],
+   "maxAudioSeconds": 30,
+   "longFormStrategy": "hard-cap",
    "quant": "F16",
    "role": "langid",
    "curated": false,
@@ -338,6 +347,31 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "chotu-tts-0.3@f32",
+   "name": "chotu-tts-0.3",
+   "description": "chotu-tts-0.3 (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -677,6 +711,31 @@
    "files": {}
   },
   {
+   "id": "gigaedge-tts@f32",
+   "name": "gigaedge-tts",
+   "description": "gigaedge-tts (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ru"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "glm-tts@q8_0",
    "name": "glm-tts",
    "description": "glm-tts (q8_0)",
@@ -714,6 +773,310 @@
    "parameters": "",
    "languages": [
     "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-ar@q8_0",
+   "name": "gradium-phonon-40m-ar",
+   "description": "gradium-phonon-40m-ar (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ar"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-fi@q8_0",
+   "name": "gradium-phonon-40m-fi",
+   "description": "gradium-phonon-40m-fi (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "fi"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-fr@q8_0",
+   "name": "gradium-phonon-40m-fr",
+   "description": "gradium-phonon-40m-fr (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "fr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-hi@q8_0",
+   "name": "gradium-phonon-40m-hi",
+   "description": "gradium-phonon-40m-hi (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "hi"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-it@q8_0",
+   "name": "gradium-phonon-40m-it",
+   "description": "gradium-phonon-40m-it (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "it"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-ja@q8_0",
+   "name": "gradium-phonon-40m-ja",
+   "description": "gradium-phonon-40m-ja (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-ko@q8_0",
+   "name": "gradium-phonon-40m-ko",
+   "description": "gradium-phonon-40m-ko (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ko"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-nl@q8_0",
+   "name": "gradium-phonon-40m-nl",
+   "description": "gradium-phonon-40m-nl (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "nl"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-no@q8_0",
+   "name": "gradium-phonon-40m-no",
+   "description": "gradium-phonon-40m-no (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "nb"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-pl@q8_0",
+   "name": "gradium-phonon-40m-pl",
+   "description": "gradium-phonon-40m-pl (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "pl"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m-sv@q8_0",
+   "name": "gradium-phonon-40m-sv",
+   "description": "gradium-phonon-40m-sv (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "sv"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "gradium-phonon-40m@q8_0",
+   "name": "gradium-phonon-40m",
+   "description": "gradium-phonon-40m (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "fr",
+    "de",
+    "es",
+    "pt"
    ],
    "capabilities": {
     "streaming": false,
@@ -801,6 +1164,145 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "irodori-tts-v5-small-mf@q8_0",
+   "name": "irodori-tts-v5-small-mf",
+   "description": "irodori-tts-v5-small-mf (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "irodori-tts-v5-small@q8_0",
+   "name": "irodori-tts-v5-small",
+   "description": "irodori-tts-v5-small (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "ja"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kale-tts-1-nano@f32",
+   "name": "kale-tts-1-nano",
+   "description": "kale-tts-1-nano (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kale-tts-1-tiny@f32",
+   "name": "kale-tts-1-tiny",
+   "description": "kale-tts-1-tiny (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "kitten-tts-2-mini@f32",
+   "name": "kitten-tts-2-mini",
+   "description": "kitten-tts-2-mini (f32)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "de",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "hi",
+    "fr",
+    "da",
+    "fi",
+    "ko",
+    "nl",
+    "sv",
+    "sw",
+    "tr"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F32",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -989,6 +1491,72 @@
     "timestamps": false
    },
    "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "libra-tts@q8_0",
+   "name": "libra-tts",
+   "description": "libra-tts (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "zh",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pt",
+    "ru",
+    "ar",
+    "hi",
+    "pa",
+    "bn",
+    "ur",
+    "id"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "longcat-audiodit2@f16",
+   "name": "longcat-audiodit2",
+   "description": "longcat-audiodit2 (f16)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "zh"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "F16",
    "role": "asr",
    "curated": true,
    "minEngine": "0.0.0",
@@ -1448,6 +2016,40 @@
    "files": {}
   },
   {
+   "id": "qwen3-tts-0.6b-customvoice@q8_0",
+   "name": "qwen3-tts-0.6b-customvoice",
+   "description": "qwen3-tts-0.6b-customvoice (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "zh",
+    "en",
+    "ja",
+    "ko",
+    "de",
+    "fr",
+    "ru",
+    "pt",
+    "es",
+    "it"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
    "id": "qwen3-tts-0.6b@q8_0",
    "name": "qwen3-tts-0.6b",
    "description": "qwen3-tts-0.6b (q8_0)",
@@ -1502,6 +2104,37 @@
     "pt",
     "es",
     "it"
+   ],
+   "capabilities": {
+    "streaming": false,
+    "translate": false,
+    "languageDetection": true,
+    "timestamps": false
+   },
+   "quant": "Q8_0",
+   "role": "asr",
+   "curated": true,
+   "minEngine": "0.0.0",
+   "files": {}
+  },
+  {
+   "id": "reverb-tts@q8_0",
+   "name": "reverb-tts",
+   "description": "reverb-tts (q8_0)",
+   "repository": "",
+   "revision": "",
+   "previousRevisions": [],
+   "license": "",
+   "family": "",
+   "parameters": "",
+   "languages": [
+    "en",
+    "de",
+    "fr",
+    "es",
+    "it",
+    "pl",
+    "pt"
    ],
    "capabilities": {
     "streaming": false,
@@ -2560,6 +3193,12 @@
     "cpu": 0.302
    }
   },
+  "chotu-tts-0.3@f32": {
+   "accuracy": {},
+   "performance": {
+    "cpu": 85.449
+   }
+  },
   "cosyvoice3@q8_0": {
    "accuracy": {
     "de": {
@@ -3248,6 +3887,13 @@
     "cpu": 0.164
    }
   },
+  "gigaedge-tts@f32": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 39.28,
+    "cpu": 31.897
+   }
+  },
   "glm-tts@q8_0": {
    "accuracy": {
     "en": {
@@ -3274,6 +3920,90 @@
    "performance": {
     "accelerated": 53.988,
     "cpu": 7.767
+   }
+  },
+  "gradium-phonon-40m-ar@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 28.016,
+    "cpu": 6.235
+   }
+  },
+  "gradium-phonon-40m-fi@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 41.334,
+    "cpu": 6.888
+   }
+  },
+  "gradium-phonon-40m-fr@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 28.157,
+    "cpu": 7.279
+   }
+  },
+  "gradium-phonon-40m-hi@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 41.984,
+    "cpu": 7.021
+   }
+  },
+  "gradium-phonon-40m-it@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 43.02,
+    "cpu": 7.072
+   }
+  },
+  "gradium-phonon-40m-ja@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 26.432,
+    "cpu": 5.483
+   }
+  },
+  "gradium-phonon-40m-ko@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 38.145,
+    "cpu": 6.733
+   }
+  },
+  "gradium-phonon-40m-nl@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 34.216,
+    "cpu": 6.992
+   }
+  },
+  "gradium-phonon-40m-no@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 42.859,
+    "cpu": 7.221
+   }
+  },
+  "gradium-phonon-40m-pl@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 34.941,
+    "cpu": 7.188
+   }
+  },
+  "gradium-phonon-40m-sv@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 32.927,
+    "cpu": 7.021
+   }
+  },
+  "gradium-phonon-40m@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 23.665,
+    "cpu": 7.057
    }
   },
   "index-tts2.5@q8_0": {
@@ -3325,6 +4055,41 @@
    "performance": {
     "accelerated": 6.738,
     "cpu": 0.299
+   }
+  },
+  "irodori-tts-v5-small-mf@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 26.098,
+    "cpu": 1.041
+   }
+  },
+  "irodori-tts-v5-small@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 15.134,
+    "cpu": 0.294
+   }
+  },
+  "kale-tts-1-nano@f32": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 54.34,
+    "cpu": 48.534
+   }
+  },
+  "kale-tts-1-tiny@f32": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 43.968,
+    "cpu": 40.16
+   }
+  },
+  "kitten-tts-2-mini@f32": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 38.197,
+    "cpu": 4.576
    }
   },
   "kitten-tts-2@q8_0": {
@@ -3549,6 +4314,20 @@
    "performance": {
     "accelerated": 9.091,
     "cpu": 1.734
+   }
+  },
+  "libra-tts@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 5.845,
+    "cpu": 1.367
+   }
+  },
+  "longcat-audiodit2@f16": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 34.084,
+    "cpu": 0.907
    }
   },
   "m5-tts-customvoice@f16": {
@@ -3946,6 +4725,13 @@
     "cpu": 18.485
    }
   },
+  "qwen3-tts-0.6b-customvoice@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 5.938,
+    "cpu": 1.089
+   }
+  },
   "qwen3-tts-0.6b@q8_0": {
    "accuracy": {
     "de": {
@@ -4040,6 +4826,13 @@
    "performance": {
     "accelerated": 5.066,
     "cpu": 0.774
+   }
+  },
+  "reverb-tts@q8_0": {
+   "accuracy": {},
+   "performance": {
+    "accelerated": 44.615,
+    "cpu": 1.336
    }
   },
   "sanotts-amy@orig": {

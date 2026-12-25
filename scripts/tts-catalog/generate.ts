@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     const ov = TTS_FAMILY_OVERRIDES[family];
     if (!ov) throw new Error(`${family}: no entry in TTS_FAMILY_OVERRIDES`);
     const spec = JSON.parse(fs.readFileSync(path.join(src, 'model_specs', `${family}.json`), 'utf8')) as ModelSpec;
-    const pins = ov.pinRevision ? await resolvePins(mainRepos(spec), pinned, mainCommit) : new Map<string, string>();
+    const pins = ov.pinRevision ? await resolvePins(mainRepos(spec, ov.cards), pinned, mainCommit) : new Map<string, string>();
     for (const [repo, sha] of pins) pinned.set(repo, sha);   // one commit per repo for the whole run
     // Sizes are looked up lazily per directory: the first file of a directory lists it.
     const pending: Array<[string, string | null, string]> = [];
@@ -91,9 +91,10 @@ async function main(): Promise<void> {
     }
     for (const row of buildRows(spec, ov, table.get(family), probe, pins)) {
       const [, mainBytes, extras] = row.quants[row.defaultQuant];
-      const list = rowsByBatch.get(ov.batch) ?? [];
+      const batch = ov.cards.find((c) => c.id === row.id)?.batch ?? ov.batch;
+      const list = rowsByBatch.get(batch) ?? [];
       list.push({ row, bytes: mainBytes + [...extras, ...(row.extraFiles ?? [])].reduce((s, [, b]) => s + b, 0) });
-      rowsByBatch.set(ov.batch, list);
+      rowsByBatch.set(batch, list);
     }
   }
 

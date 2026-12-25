@@ -77,6 +77,14 @@ static const Case CASES[] = {
     {"tts", "outetts", "SK_TEST_TTS_OUTETTS_DIR"},        {"tts", "voxtral_tts", "SK_TEST_TTS_VOXTRAL_DIR"},
     {"tts", "zipvoice", "SK_TEST_TTS_ZIPVOICE_DIR"},      {"tts", "breeze_tts", "SK_TEST_TTS_BREEZE_DIR"},
     {"tts", "fish_audio", "SK_TEST_TTS_FISH_DIR"},
+    // batch 5. Three share an older family's recording: Qwen3-TTS CustomVoice, Kitten TTS 2 Mini, Gradium Phonon 40M. No
+    // chotu_tts: its engine runs on the CPU only, so it has no device graph (tests/CMakeLists.txt).
+    {"tts", "qwen3_tts_custom", "SK_TEST_TTS_QWEN3_CUSTOM_DIR"}, {"tts", "kitten_tts_mini2", "SK_TEST_TTS_KITTEN_MINI2_DIR"},
+    {"tts", "gradium_phonon_40m", "SK_TEST_TTS_GRADIUM40_DIR"}, {"tts", "irodori_tts_v5", "SK_TEST_TTS_IRODORI5_DIR"},
+    {"tts", "irodori_tts_v5", "SK_TEST_TTS_IRODORI5_MF_DIR"}, {"tts", "libra_tts", "SK_TEST_TTS_LIBRA_DIR"},
+    {"tts", "kale_tts", "SK_TEST_TTS_KALE_NANO_DIR"},     {"tts", "kale_tts", "SK_TEST_TTS_KALE_TINY_DIR"},
+    {"tts", "gigaedge_tts", "SK_TEST_TTS_GIGAEDGE_DIR"},  {"tts", "reverb", "SK_TEST_TTS_REVERB_DIR"},
+    {"tts", "longcat_audiodit2", "SK_TEST_TTS_LONGCAT_DIR"},
     // The offline graph of each streaming family some card loads offline (the app catalog's per-card `streaming: false`,
     // owner card 7e164bd7): tts-<family>.offline.ops, read by exactly those cards (recordingFamily in the app). Only the
     // checkpoints whose cards are offline: m5_tts's VoiceClone (CustomVoice streams) and VibeVoice 7B (1.5B streams).
@@ -215,8 +223,11 @@ int main(int argc, char **argv) {
             for (const auto &s : a) if (!bset.count(s)) { std::printf("FAIL %s/%s: shipped recording lists %s (engine no longer uses it)\n", first.stage, key.c_str(), s.c_str()); ++failures; }
             if (shipped.dtypes_in_file != live.dtypes_in_file) { std::printf("FAIL %s/%s: dtypes-in-file changed (upstream re-quantised?)\n", first.stage, key.c_str()); ++failures; }
         } else {
+            // A merged recording lists a dtype without ":vector" when any checkpoint holds matrices of it: that covers one whose
+            // tensors of it are all vectors (Qwen3-TTS CustomVoice's bf16).
+            const auto listed = [&](const std::string &d) { return std::find(shipped.dtypes_in_file.begin(), shipped.dtypes_in_file.end(), d) != shipped.dtypes_in_file.end(); };
             for (const auto &t : live.dtypes_in_file)
-                if (std::find(shipped.dtypes_in_file.begin(), shipped.dtypes_in_file.end(), t) == shipped.dtypes_in_file.end()) {
+                if (!listed(t) && !listed(t.substr(0, t.find(':')))) {
                     std::printf("FAIL %s/%s: a checkpoint now holds %s (not in shipped dtypes-in-file)\n", first.stage, key.c_str(), t.c_str()); ++failures;
                 }
         }

@@ -130,6 +130,20 @@ constexpr FamilyInfo kFamilies[] = {
     {"zipvoice",             "zipvoice",      Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
     {"breeze_tts",           "breeze_tts",    Task::Tts,          true,  true,  true,   24000, false, false, true,  true},
     {"fish_audio",           "fish_audio",    Task::Tts,          true,  true,  true,   44100, false, false, true,  true},
+    // batch 5 (audio.cpp 0.9.9, 2026-12). None samples. qwen3_tts_custom is Qwen3-TTS's CustomVoice checkpoint: nine named
+    // speakers, no cloning. kitten_tts_mini2 (Kitten TTS 2 Mini) and gradium_phonon_40m load as the families of their older
+    // siblings but speak other languages than English, so they have names of their own. longcat_audiodit2 speaks a new
+    // random voice on every request without a clip, so like dots.tts it needs one, and its transcript.
+    {"qwen3_tts_custom",     "qwen3_tts",     Task::Tts,          true,  false, false,  24000, false, true,  false, false},
+    {"irodori_tts_v5",       "irodori_tts_v5", Task::Tts,         true,  true,  false,  48000, false, false, false, false},
+    {"libra_tts",            "libra_tts",     Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"kitten_tts_mini2",     "kitten_tts",    Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"kale_tts",             "kale_tts",      Task::Tts,          false, false, false,  24000, false, false, false, false},
+    {"chotu_tts",            "chotu_tts",     Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"gigaedge_tts",         "gigaedge_tts",  Task::Tts,          true,  false, false,  24000, false, false, false, false},
+    {"gradium_phonon_40m",   "gradium_phonon", Task::Tts,         true,  false, false,  24000, false, false, false, false},
+    {"reverb",               "reverb",        Task::Tts,          false, true,  true,   24000, false, false, true,  false},
+    {"longcat_audiodit2",    "longcat_audiodit2", Task::Tts,      false, true,  true,   24000, false, false, true,  true},
 };
 
 std::string lower(std::string_view s) {
@@ -233,6 +247,24 @@ constexpr const char *kFish[] = {
 constexpr Pair kVoxtral[] = {{"en", "casual_male"}, {"fr", "fr_male"}, {"es", "es_male"}, {"de", "de_male"}, {"it", "it_male"},
                              {"pt", "pt_male"},     {"nl", "nl_male"}, {"ar", "ar_male"}, {"hi", "hi_male"}};
 
+// batch 5. libra_tts: the `language` option, these 16 or it throws (libra_tts/session.cpp); unset it guesses from the text.
+constexpr const char *kLibra[] = {"en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "ru", "ar", "hi", "pa", "bn", "ur", "id"};
+// gradium_phonon_40m: it reads no language. What all its checkpoints speak: the multilingual one en, fr, de, es and pt, each
+// other one a single language (the app loads those with theirs).
+constexpr const char *kPhonon40m[] = {"en", "fr", "de", "es", "pt", "ar", "nl", "fi", "hi", "it", "ja", "ko", "no", "pl", "sv"};
+constexpr const char *kPhonon40mMultilingual[] = {"en", "fr", "de", "es", "pt"};
+constexpr Pair kRu[] = {{"ru", "ru"}};
+// kitten_tts_mini2: every voice belongs to one language ("en.diana") and throws for another. The voice each language speaks
+// when the user has chosen none is the model's own (default_voices in its config). Japanese is left out: it takes phonemes only.
+constexpr Pair kKittenMini2[] = {
+    {"en", "en.eleanor"}, {"de", "de.lena"},   {"es", "es.lucia"},   {"it", "it.giulia"},  {"pt", "pt.beatriz"},
+    {"ru", "ru.anastasia"}, {"hi", "hi.priya"}, {"fr", "fr.camille"}, {"da", "da.freja"},   {"fi", "fi.aino"},
+    {"ko", "ko.seoyeon"}, {"nl", "nl.sanne"},  {"sv", "sv.astrid"},  {"sw", "sw.zawadi"},  {"tr", "tr.elif"}};
+// reverb: likewise the voice each language speaks; the voices are named by language ("de_female_standard").
+constexpr Pair kReverb[] = {{"en", "en_female_narrator"}, {"de", "de_female_standard"}, {"fr", "fr_female_standard"},
+                            {"es", "es_male_standard_1"}, {"it", "it_male_standard"},   {"pl", "pl_male_standard"},
+                            {"pt", "pt_female_standard"}};
+
 #define TABLE(t) t, sizeof(t) / sizeof((t)[0])
 
 bool listed(const char *const *list, size_t n, const std::string &code) {
@@ -248,10 +280,10 @@ std::string spoken(const char *const *list, size_t n) {
 // The language part of a code: "pt-BR" → "pt".
 std::string base_language(const std::string &code) { return code.substr(0, code.find_first_of("-_")); }
 
-// The eight batch-3 families that take English only and send it as "en", the one spelling all eight accept
+// The eight batch-3 families (and batch 5's kale_tts and chotu_tts) that take English only and send it as "en", the one spelling all eight accept
 // (A§1.3, §2.3, §3.3, §5.3; B§1.3, §2.3, §3.3, §4.3). The other four never read a language.
 bool english_only(const FamilyInfo &f) {
-    for (const char *n : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo"})
+    for (const char *n : {"kitten_tts", "inflect_v2", "piper_tts", "soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo", "kale_tts", "chotu_tts"})
         if (is(f, n)) return true;
     return false;
 }
@@ -289,6 +321,27 @@ std::string valid_family_names() {
 
 std::vector<std::string> static_presets(const FamilyInfo &f) {
     if (is(f, "kitten_tts")) return {"Leo", "Bella", "Jasper", "Luna", "Bruno", "Rosie", "Hugo", "Kiki"};   // A§1.6
+    if (is(f, "qwen3_tts_custom")) return {"vivian", "serena", "uncle_fu", "dylan", "eric", "ryan", "aiden", "ono_anna", "sohee"};   // qwen3_tts.json, voice_id
+    if (is(f, "libra_tts")) return {"nina", "sofia", "aliya", "omar", "jon", "bob", "maya", "sam"};
+    if (is(f, "kale_tts")) return {"kenzie", "simone", "amy", "frankie", "darlene", "owen", "toby", "jack", "earl", "magnus"};
+    if (is(f, "chotu_tts")) return {"af_heart", "af_bella", "af_nicole", "am_adam", "am_fenrir", "am_michael", "bf_emma", "bm_lewis"};
+    if (is(f, "gigaedge_tts")) return {"voice_1", "voice_2"};
+    if (is(f, "reverb"))   // reverb.json ui.builtin_voices, the default moved to the front
+        return {"en_female_narrator", "en_female_whisper", "en_male_angry", "en_male_narrator_1", "en_male_narrator_2",
+                "de_female_standard", "de_male_standard", "es_male_standard_1", "es_male_standard_2", "fr_female_standard",
+                "fr_male_standard", "it_male_expressive", "it_male_standard", "pl_male_standard", "pt_female_standard", "pt_male_standard"};
+    if (is(f, "kitten_tts_mini2"))   // voice_languages in its GGUF's config, without Japanese
+        return {"en.eleanor", "en.martha", "en.serena", "en.iris", "en.grace", "en.edith", "en.diana", "en.otis", "en.vincent", "en.max", "en.danny",
+                "de.lena", "de.greta", "de.jonas", "de.felix", "de.eleanor", "de.martha", "de.serena", "de.iris", "de.grace", "de.edith", "de.diana", "de.otis", "de.vincent",
+                "es.lucia", "es.carmen", "es.javier", "es.diego", "es.eleanor", "es.martha", "es.serena", "es.iris", "es.grace", "es.edith", "es.diana", "es.otis", "es.vincent",
+                "it.giulia", "it.chiara", "it.marco", "it.luca", "it.eleanor", "it.martha", "it.serena", "it.iris", "it.grace", "it.edith", "it.diana", "it.otis", "it.vincent",
+                "pt.beatriz", "pt.camila", "pt.rafael", "pt.thiago", "pt.eleanor", "pt.martha", "pt.serena", "pt.iris", "pt.grace", "pt.edith", "pt.diana", "pt.otis", "pt.vincent",
+                "ru.anastasia", "ru.natasha", "ru.dmitri", "ru.ivan", "ru.eleanor", "ru.martha", "ru.serena", "ru.iris", "ru.grace", "ru.edith", "ru.diana", "ru.otis", "ru.vincent",
+                "hi.priya", "hi.ananya", "hi.arjun", "hi.vikram", "da.freja", "da.mads", "da.rasmus",
+                "fi.aino", "fi.helmi", "fi.eero", "fi.juho", "fi.ville",
+                "fr.camille", "fr.chloe", "fr.manon", "fr.louis", "fr.antoine", "fr.julien", "fr.mathis", "fr.etienne",
+                "ko.seoyeon", "ko.minjun", "ko.jihoon", "nl.sanne", "nl.fenna", "nl.daan", "nl.bram", "nl.joris",
+                "sv.astrid", "sv.elsa", "sv.oskar", "sw.zawadi", "sw.neema", "sw.baraka", "sw.juma", "tr.elif", "tr.zeynep"};
     if (is(f, "tiny_voca")) return {"M2", "F2"};                                                            // B§1.6
     if (is(f, "ming3_tts")) return {"US_Emma", "US_James", "UK_George", "UK_Charlotte"};   // ming3_tts.json:138-148
     if (is(f, "m5_tts_customvoice")) return {"1"};                                        // m5_tts.json:137-146
@@ -360,7 +413,7 @@ namespace {
 namespace fs = std::filesystem;
 
 // The rows whose session builds an EspeakPhonemizer from <engine_family>.espeak_data_path (batch3-facts-a, cross-family).
-bool takes_espeak_option(const FamilyInfo &f) { return is(f, "kitten_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f) || is(f, "zipvoice"); }
+bool takes_espeak_option(const FamilyInfo &f) { return f.engine_family == std::string_view("kitten_tts") || is(f, "kale_tts") || is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f) || is(f, "zipvoice"); }
 
 // sanoTTS's voice languages (sanotts.json:14-29; A§4.3).
 constexpr const char *kSanoLanguages[] = {"en", "vi", "id", "cs", "de", "es", "fr", "it", "pt", "ro", "ru", "tr", "ne", "hi"};
@@ -391,7 +444,7 @@ SessionPlan miotts_plan(const fs::path &model_file) {
 
 }  // namespace
 
-bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts"); }
+bool needs_espeak(const FamilyInfo &f) { return is(f, "kokoro_tts") || is(f, "chotu_tts"); }   // both read AUDIOCPP_ESPEAK_DATA
 
 namespace {
 namespace fs = std::filesystem;
@@ -1130,6 +1183,10 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
         s.note = espeak_note(f.name, r);
     }
     if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    // Offline, v5 speaks a whole text in one clip and decodes it in one graph, whose largest buffer grows by some 90 MB a
+    // second: a clip past about 45 s was refused by a GPU that binds 4 GB at most (RTX 4070 SUPER). Longer clips than one
+    // window (10 s, plus the decoder's default 16 frames of context a side) are decoded window by window, as streaming does.
+    if (is(f, "irodori_tts_v5")) s.options["irodori_tts_v5.codec_decode_chunk_steps"] = "250";
     // audio.cpp's auto is already on for CPU and Vulkan and off only on Metal; upstream says the f32 path mispronounces and
     // repeats, so on changes Metal alone (B4, breeze_tts/generator.cpp:51-68).
     if (is(f, "breeze_tts")) s.options["breeze_tts.bf16_activations"] = "on";
@@ -1349,7 +1406,7 @@ RequestSeed request_seed(const char *setting, const std::function<uint32_t()> &d
     return out;
 }
 
-// audio.cpp v0.9.6, where each session reads `seed` when the request names none (the rest use a fixed default; seeds() in
+// audio.cpp v0.9.9, where each session reads `seed` when the request names none (the rest use a fixed default; seeds() in
 // test_tts_request.cpp lists them).
 bool draws_own_seed(const FamilyInfo &f) {
     static constexpr const char *kOwnSeed[] = {
@@ -1376,6 +1433,10 @@ bool draws_own_seed(const FamilyInfo &f) {
         "sopro_tts",         // community sopro_tts/session.cpp:257-263, random_u64_seed()
         "fish_audio",        // fish_audio/session.cpp:165, random_u32_seed() (B4 cross-family table)
         "voxtral_tts",       // voxtral_tts/session.cpp:113, random_u64_seed()
+        "irodori_tts_v5",    // irodori_tts_v5/session.cpp:506, random_u32_seed()
+        "reverb",            // community reverb/session.cpp, random_u64_seed() & 0x7fffffff
+        "chotu_tts",         // it has no seed: the model draws nothing at random
+        // batch 5's libra_tts (0), kale_tts (0), gigaedge_tts and longcat_audiodit2 (1024) use a fixed seed too.
         // outetts (4099 or 42 with a clip, community outetts/session.cpp:221-224), breeze_tts (0, its spec default) and
         // zipvoice (666) would use a fixed seed: they get the caller's draw.
     };
@@ -1448,7 +1509,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     p.text_language = std::string(in.language);
 
     // --- language ---
-    if (is(f, "qwen3_tts")) {
+    if (f.engine_family == std::string_view("qwen3_tts")) {
         // Ruling R14(s4), revised for native 1.5.1: the talker keys its language table by full names baked into the GGUF,
         // and audio.cpp v0.9.6 now maps the ten ISO codes of kQwen3 to them, so the target language reaches it as its base
         // code ("zh-TW" -> "zh"). Any other language stays "auto", which skips that lookup: another name would throw. With
@@ -1456,7 +1517,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         // "auto", 6 % with the target language).
         const std::string base = base_language(code);
         p.text_language = lookup(TABLE(kQwen3), base) ? base : "auto";
-    } else if (is(f, "irodori_tts")) {
+    } else if (is(f, "irodori_tts") || is(f, "irodori_tts_v5")) {
         p.options["language"] = "ja";   // Japanese only; anything else throws in irodori itself
     } else if (is(f, "index_tts2")) {
         if (!in.language.empty()) p.options["language"] = code;   // unset, the 2.5 tokenizer labels Japanese as zh
@@ -1503,6 +1564,43 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
         const Pair *t = is(f, "miotts") ? kEnJa : is(f, "plapre") ? kDa : is(f, "glm_tts") ? kZhEn : is(f, "neutts") ? kEn : kEnZh;
         const size_t n = (is(f, "plapre") || is(f, "neutts")) ? 1 : 2;
         if (!lookup(t, n, base_language(code))) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(t, n); return p; }
+    } else if (is(f, "libra_tts") || is(f, "gradium_phonon_40m")) {
+        const bool libra = is(f, "libra_tts");
+        const std::string base = base_language(code), own = lower(in.load_language);
+        if (!(libra ? listed(TABLE(kLibra), base) : listed(TABLE(kPhonon40m), base))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (libra ? spoken(TABLE(kLibra)) : spoken(TABLE(kPhonon40m)));
+            return p;
+        }
+        // A one-language Phonon checkpoint is loaded with its language; the multilingual one with none, and it would read
+        // any other language's text as one of its five.
+        if (!libra && own.empty() && !listed(TABLE(kPhonon40mMultilingual), base)) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; the multilingual checkpoint speaks " + spoken(TABLE(kPhonon40mMultilingual));
+            return p;
+        }
+        if (!libra && !own.empty() && base != own) {
+            p.error = std::string(f.name) + ": this checkpoint speaks '" + own + "' only";
+            return p;
+        }
+        p.text_language = base;
+        if (libra) p.options["language"] = base;
+    } else if (is(f, "kitten_tts_mini2") || is(f, "reverb")) {
+        const bool kitten = is(f, "kitten_tts_mini2");
+        const std::string base = base_language(code);
+        if (!(kitten ? lookup(TABLE(kKittenMini2), base) : lookup(TABLE(kReverb), base))) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (kitten ? spoken(TABLE(kKittenMini2)) : spoken(TABLE(kReverb)));
+            return p;
+        }
+        p.text_language = base;
+        p.options["language"] = base;
+    } else if (is(f, "gigaedge_tts")) {
+        if (!lookup(TABLE(kRu), base_language(code))) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks ru"; return p; }
+        p.text_language = "ru";
+    } else if (is(f, "longcat_audiodit2")) {
+        // It tells the language from the text, and from the clip's transcript on its own (its number and symbol reading takes one
+        // for both, which would misread a transcript in the user's language), so none is sent.
+        const std::string base = base_language(code);
+        if (!lookup(TABLE(kEnZh), base)) { p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kEnZh)); return p; }
+        p.text_language = base;
     } else if (is(f, "kitten_tts2")) {
         if (!lookup(TABLE(kKitten), base_language(code))) {
             p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + spoken(TABLE(kKitten));
@@ -1585,7 +1683,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             // The Japanese checkpoint has one voice and throws if any is named, "default" included (tts.cpp:104-107).
         } else if (is(f, "kitten_tts") || is(f, "tiny_voca")) {
             p.cached_voice_id = std::string(in.preset);   // their voices are names in the model (A§1.6, B§1.6)
-        } else if (is(f, "gradium_phonon") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
+        } else if (is(f, "gradium_phonon") || is(f, "gradium_phonon_40m") || is(f, "irodori_tts_v5") || is(f, "longcat_audiodit2") || is(f, "pocket_tts_small") || is(f, "inflect_v2") || is(f, "piper_tts") ||
                    is_sanotts(f) || is(f, "soprano_tts") || is(f, "sopro_tts") || is(f, "chatterbox_turbo") || is(f, "outetts") ||
                    is(f, "zipvoice") || is(f, "breeze_tts") || is(f, "fish_audio")) {
             // Dropped: gradium and pocket_tts_small would look for embeddings/<name>.safetensors and throw (B§2.6, §3.6);
@@ -1600,6 +1698,21 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     }
     // voxtral_tts with no chosen voice: its language's (kVoxtral). A clip never reaches it: it throws on one (B4§6.3).
     if (is(f, "voxtral_tts") && p.cached_voice_id.empty()) p.cached_voice_id = lookup(TABLE(kVoxtral), base_language(code));
+    // Qwen3-TTS CustomVoice throws without a speaker: its default one, which speaks every language.
+    if (is(f, "qwen3_tts_custom") && p.cached_voice_id.empty()) p.cached_voice_id = static_presets(f).front();
+    if ((is(f, "kitten_tts_mini2") || is(f, "reverb")) && !p.send_clip) {
+        // A voice speaks one language and starts with its code. One of another language gives way to the session's
+        // language: the same person's voice there when Kitten has it, else that language's default.
+        const bool kitten = is(f, "kitten_tts_mini2");
+        const std::string base = base_language(code), prefix = base + (kitten ? "." : "_");
+        std::string &voice = p.cached_voice_id;
+        if (voice.rfind(prefix, 0) != 0) {
+            const std::string twin = kitten && voice.size() > 3 ? prefix + voice.substr(3) : "";
+            const std::vector<std::string> all = static_presets(f);
+            voice = !twin.empty() && std::find(all.begin(), all.end(), twin) != all.end()
+                        ? twin : std::string(kitten ? lookup(TABLE(kKittenMini2), base) : lookup(TABLE(kReverb), base));
+        }
+    }
     if (is(f, "kokoro_tts")) {
         // A preset of another language would make Kokoro read this text in that language, or throw: the session's
         // language wins and brings its own default voice (plan Review Focus 2).
@@ -1621,9 +1734,9 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // inflect_v2 A§2.7, piper_tts A§3.7 and sanotts A§4.7 0.5-2.0; tiny_voca 0.25-4.0, B§1.7). soprano, sopro, gradium, pocket_tts_small
     // and chatterbox_turbo never get it: three are strict and would throw.
     if (in.speed != 1.0f) {
-        if (is(f, "kitten_tts")) p.options["speed"] = std::to_string(in.speed);
+        if (is(f, "kitten_tts") || is(f, "kitten_tts_mini2") || is(f, "reverb")) p.options["speed"] = std::to_string(in.speed);
         else if (is(f, "inflect_v2") || is(f, "piper_tts") || is_sanotts(f)) p.options["speed"] = clamped(in.speed, 0.5f, 2.0f);
-        else if (is(f, "tiny_voca")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
+        else if (is(f, "tiny_voca") || is(f, "kale_tts") || is(f, "gigaedge_tts")) p.options["speed"] = clamped(in.speed, 0.25f, 4.0f);
         // batch 4: zipvoice declares any finite positive speed (B4§10.4; sk_tts_synth refuses <= 0 and NaN). breeze_tts and
         // voxtral_tts are strict and would throw on it; outetts and fish_audio declare none.
         else if (is(f, "zipvoice")) p.options["speed"] = std::to_string(in.speed);
@@ -1633,7 +1746,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // VoxCPM2's streaming path rejects its own retry default (voxcpm2/generator.cpp).
     if (is(f, "voxcpm2") && in.streaming_session) p.options["retry_badcase"] = "false";
     // Qwen3-TTS stops at a length its text allows (both cards, offline and streaming; qwen3_max_tokens).
-    if (is(f, "qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
+    if (f.engine_family == std::string_view("qwen3_tts")) p.options["max_tokens"] = std::to_string(qwen3_max_tokens(in.text));
     // OuteTTS speaks a sentence whole with a long clip, on every seed (outetts_max_tokens).
     if (is(f, "outetts")) p.options["max_tokens"] = std::to_string(outetts_max_tokens(in.text));
 
@@ -1646,6 +1759,7 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
     // for it (SOKUJI_TTS_SEED) and then get exactly that value, 0 included (the S3Gen families read 0 as "pick a random
     // one": the bench passes them 1). A family that draws its own seed when the request names none gets none; any other
     // would fall back to a fixed default, so it gets the caller's fresh draw.
+    if (is(f, "chotu_tts")) return p;   // strict, and it declares no seed
     if (in.fixed_seed) p.options["seed"] = std::to_string(*in.fixed_seed);
     else if (!draws_own_seed(f)) p.options["seed"] = std::to_string(in.random_seed);
     return p;

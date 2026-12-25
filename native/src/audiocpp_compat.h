@@ -1,7 +1,7 @@
 /* audiocpp_compat.h — force-included into every audio.cpp translation unit.
  *
- * audio.cpp v0.9.6 (upstream 04a37f2e; re-scanned at the 2026-11-28 pin bump) carries a ggml
- * fork (base 0.12.0) that differs from the pristine upstream ggml 1.1.1 we build on in the ways
+ * audio.cpp v0.9.9 (upstream 488cdc6f; re-scanned at the 2026-12-25 pin bump) carries a ggml
+ * fork (base 0.12.0) that differs from the pristine upstream ggml 1.3.0 we build on in the ways
  * below. This header covers all of these — (A)/(D)/(E)/(F)/(G) fail to COMPILE or LINK if you
  * get them wrong, (B) fails silently.
  *
@@ -70,9 +70,50 @@
  * ggml_im2col / ggml_im2col_3d are still byte-identical, the four conv bodies still differ only
  * in the im2col dtype.
  *
+ * RESCAN 2026-12-25 (audio.cpp v0.9.9 488cdc6f vs ggml 1.3.0 1b7fc2e9). Fork-only functions 58 -> 68 (this
+ * scan's parser counts lower than the one above). What we compile reaches five new names: the
+ * enumerator GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS, GGML_TYPE_FP8_E4M3 and three
+ * ggml_conv_*_direct_set_{cuda,metal}_implicit setters, all below. The first is a private Vulkan kernel
+ * for kitten_tts2's Q4_0 feed-forward, whose activations overflow the F16 inputs of the stock
+ * kernel; patches/audio.cpp.json keeps them in range by scaling instead, so the setter is never
+ * called with it. None of the 0.9.9 families' own sources names a fork-only op. Shared bodies that
+ * differ: 56 -> 63 with the same parser, all refactors or asserts; new contracts upstream:
+ * ggml_flash_attn_ext wants q's rows contiguous and q's strides in multiples of 16 bytes, and
+ * ggml_custom_* wants a function or userdata.
+ * That bump also found (H): a clash with llama.cpp, not with ggml.
+ *
  * If a family ever fails parity on upstream ggml, port THAT op's kernel or constructor
  * here — do not resurrect the fork. */
 #pragma once
+
+/* ===== (H) audio.cpp's own copy of llama.cpp's unicode helpers ====================
+ *
+ * external/llama_tokenizer/unicode.{h,cpp} is an older copy of llama.cpp's src/unicode.*, with the
+ * same global names. Both libraries are linked into this one, and a static link keeps one definition
+ * for both, without a word: llama.cpp's. Since llama.cpp 1.2.0 its unicode_byte_to_utf8 returns a
+ * const std::string & where this copy returns a std::string; C++ does not mangle a return type, so
+ * audio.cpp called llama.cpp's with the wrong contract and index_tts2 died loading its vocabulary
+ * ("free(): invalid pointer"). Under names of its own audio.cpp gets its own copy back.
+ * tests/check_symbol_clash.sh fails on any new clash. */
+#define unicode_byte_to_utf8         audiocpp_unicode_byte_to_utf8
+#define unicode_cpt_flags            audiocpp_unicode_cpt_flags
+#define unicode_cpt_flags_from_cpt   audiocpp_unicode_cpt_flags_from_cpt
+#define unicode_cpt_flags_from_utf8  audiocpp_unicode_cpt_flags_from_utf8
+#define unicode_cpt_from_utf8        audiocpp_unicode_cpt_from_utf8
+#define unicode_cpt_is_han           audiocpp_unicode_cpt_is_han
+#define unicode_cpt_to_utf8          audiocpp_unicode_cpt_to_utf8
+#define unicode_cpts_from_utf8       audiocpp_unicode_cpts_from_utf8
+#define unicode_cpts_normalize_nfd   audiocpp_unicode_cpts_normalize_nfd
+#define unicode_len_utf8             audiocpp_unicode_len_utf8
+#define unicode_map_lowercase        audiocpp_unicode_map_lowercase
+#define unicode_map_uppercase        audiocpp_unicode_map_uppercase
+#define unicode_ranges_flags         audiocpp_unicode_ranges_flags
+#define unicode_ranges_nfd           audiocpp_unicode_ranges_nfd
+#define unicode_regex_split          audiocpp_unicode_regex_split
+#define unicode_set_whitespace       audiocpp_unicode_set_whitespace
+#define unicode_tolower              audiocpp_unicode_tolower
+#define unicode_utf8_to_byte         audiocpp_unicode_utf8_to_byte
+
 #include <math.h>        /* INFINITY */
 #include <string.h>      /* strcmp */
 #include "ggml.h"
@@ -293,6 +334,7 @@ enum ggml_mul_mat_lowering {
     GGML_MUL_MAT_LOWERING_CUDA_TILE_F16_ACCUM_OUTPUT = 3,
     GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS          = 4,
     GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS           = 5,
+    GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS     = 6,   /* v0.9.9 */
 };
 enum ggml_concat_lowering {
     GGML_CONCAT_LOWERING_DEFAULT            = 0,
@@ -328,16 +370,30 @@ enum ggml_conv_3d_concat_pad_spatial_gemm_lowering {
  *
  * v0.9.6 adds two mul_mat values that are NOT pure hints: VULKAN_F32_INPUTS / METAL_F32_INPUTS
  * make the fork's Vulkan/Metal kernels keep F32 activations where they would otherwise convert
- * to F16 (fork ggml-vulkan.cpp:6418 and 7894-7899, ggml-metal-device.cpp:804). Upstream has no
- * equivalent on Vulkan — its supports_op REJECTS a MUL_MAT whose src1 prec is F32
- * (ggml-vulkan.cpp:16777), so ggml_prec_set_src is not a port. Writing nothing would silently
- * compute at F16, so those two abort. No family we build sets them: the framework setters are
- * gated on Bf16Autocast (attention_internal.h:439, dit.cpp:118), which only moss_soundeffect
- * selects, and the direct callers are kugelaudio, magenta_realtime_2, xtts_v2, voice_isolator
- * and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel choice: no-op. */
+ * to F16 (fork ggml-vulkan.cpp:6418 and 7894-7899, ggml-metal-device.cpp:804). Upstream says the
+ * same with ggml_prec_set_src(a, GGML_PREC_F32, 1), and its Metal backend honours it: the
+ * kernel_mul_mm_*_prec_f32 kernels (ggml-metal-device.cpp, get_pipeline_mul_mm), for every weight
+ * type; its mat-vec and few-row kernels read F32 anyway. So the Metal value is that call.
+ * longcat_audiodit2 asks for it on Metal (denoiser.cpp:52, its cross-attention queries), and so does
+ * kitten_tts2 through patches/audio.cpp.json.
+ * Upstream Vulkan has no such kernel — its supports_op REJECTS a MUL_MAT whose src1 prec is F32 —
+ * and writing nothing would silently compute at F16, so the Vulkan value aborts. No family we build
+ * sets it: the framework setters are gated on Bf16Autocast (attention_internal.h:439, dit.cpp), which
+ * only moss_soundeffect selects, and the direct callers are kugelaudio, magenta_realtime_2, xtts_v2,
+ * voice_isolator and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel
+ * choice: no-op.
+ *
+ * v0.9.9 adds VULKAN_Q4_0_F32_INPUTS, the same promise for a Q4_0 weight, and kitten_tts2 does ask
+ * for it (decoder.cpp's project_down: its SwiGLU activations overflow F16). patches/audio.cpp.json
+ * gives that call site a scaled product instead, so this value aborts too. */
 static inline void ggml_mul_mat_set_lowering(struct ggml_tensor *a, enum ggml_mul_mat_lowering l) {
-    (void)a;
-    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS) {
+    if (l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS) {
+        if (!ggml_prec_set_src(a, GGML_PREC_F32, 1)) {
+            GGML_ABORT("ggml_mul_mat_set_lowering: %s takes no input precision", ggml_op_name(a->op));
+        }
+        return;
+    }
+    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS) {
         GGML_ABORT("ggml_mul_mat_set_lowering: F32-input lowering %d has no upstream ggml port", (int) l);
     }
 }
@@ -608,6 +664,10 @@ typedef uint32_t (*ggml_backend_set_graph_fusions_t)(
  * returns false for an unknown unary op and skips the node (ggml-vulkan.cpp:13775), and
  * ggml_op_desc() would index past its name table (ggml.c:1388) — silent, not loud. */
 #define GGML_TYPE_TQ2_1     GGML_TYPE_COUNT
+/* v0.9.9: the fork's GGML_TYPE_FP8_E4M3 (45, fish_drama3's experts), again only behind a storage name
+ * ("fp8_e4m3") we never request. Not mapped to upstream's GGML_TYPE_F8_E4M3 (43): a different id, and
+ * nothing here has compared the two encodings. */
+#define GGML_TYPE_FP8_E4M3  GGML_TYPE_COUNT
 #define GGML_UNARY_OP_RSQRT GGML_UNARY_OP_COUNT
 
 static inline struct ggml_tensor *sokuji_ggml_unary(
@@ -792,6 +852,13 @@ static inline void ggml_conv_3d_direct_set_cudnn(  /* fork ggml.c:5313 */
 static inline void ggml_conv_2d_direct_set_metal_implicit(struct ggml_context *ctx, struct ggml_tensor *tensor) {
     (void)ctx; (void)tensor;
 }
+/* v0.9.9 adds the CUDA spelling and the 3D pair. All three only flag a kernel on an op whose value
+ * is already right without it (fork ggml.c, ggml_conv_{2d,3d}_direct_set_*_implicit): no-ops.
+ * conv_modules.cpp:720 and :975 take them for Conv{2d,3d}Config.implicit_gemm / metal_implicit_gemm,
+ * which only video and audio-restoration families set (ditto, talkinghead, reuse, realtime_reuse, ace_music). */
+static inline void ggml_conv_2d_direct_set_cuda_implicit(struct ggml_tensor *tensor) { (void)tensor; }
+static inline void ggml_conv_3d_direct_set_cuda_implicit(struct ggml_tensor *tensor) { (void)tensor; }
+static inline void ggml_conv_3d_direct_set_metal_implicit(struct ggml_tensor *tensor) { (void)tensor; }
 
 /* CPU-only vectorised erf GELU (fork ggml.c:2965, its own comment: "can differ ... in the last
  * bits", a different kernel, not a graph). Selected only by GeluApproximation::ApproxErf,
