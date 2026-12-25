@@ -370,21 +370,30 @@ enum ggml_conv_3d_concat_pad_spatial_gemm_lowering {
  *
  * v0.9.6 adds two mul_mat values that are NOT pure hints: VULKAN_F32_INPUTS / METAL_F32_INPUTS
  * make the fork's Vulkan/Metal kernels keep F32 activations where they would otherwise convert
- * to F16 (fork ggml-vulkan.cpp:6418 and 7894-7899, ggml-metal-device.cpp:804). Upstream has no
- * equivalent on Vulkan — its supports_op REJECTS a MUL_MAT whose src1 prec is F32
- * (ggml-vulkan.cpp:16777), so ggml_prec_set_src is not a port. Writing nothing would silently
- * compute at F16, so those two abort. No family we build sets them: the framework setters are
- * gated on Bf16Autocast (attention_internal.h:439, dit.cpp:118), which only moss_soundeffect
- * selects, and the direct callers are kugelaudio, magenta_realtime_2, xtts_v2, voice_isolator
- * and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel choice: no-op.
+ * to F16 (fork ggml-vulkan.cpp:6418 and 7894-7899, ggml-metal-device.cpp:804). Upstream says the
+ * same with ggml_prec_set_src(a, GGML_PREC_F32, 1), and its Metal backend honours it: the
+ * kernel_mul_mm_*_prec_f32 kernels (ggml-metal-device.cpp, get_pipeline_mul_mm), for every weight
+ * type; its mat-vec and few-row kernels read F32 anyway. So the Metal value is that call.
+ * longcat_audiodit2 asks for it on Metal (denoiser.cpp:52, its cross-attention queries), and so does
+ * kitten_tts2 through patches/audio.cpp.json.
+ * Upstream Vulkan has no such kernel — its supports_op REJECTS a MUL_MAT whose src1 prec is F32 —
+ * and writing nothing would silently compute at F16, so the Vulkan value aborts. No family we build
+ * sets it: the framework setters are gated on Bf16Autocast (attention_internal.h:439, dit.cpp), which
+ * only moss_soundeffect selects, and the direct callers are kugelaudio, magenta_realtime_2, xtts_v2,
+ * voice_isolator and reuse. GGML_IM2COL_2D_LOWERING_METAL_TILED (reuse only) is a pure kernel
+ * choice: no-op.
  *
  * v0.9.9 adds VULKAN_Q4_0_F32_INPUTS, the same promise for a Q4_0 weight, and kitten_tts2 does ask
  * for it (decoder.cpp's project_down: its SwiGLU activations overflow F16). patches/audio.cpp.json
- * gives that call site a scaled product instead, so this value aborts like the other two. */
+ * gives that call site a scaled product instead, so this value aborts too. */
 static inline void ggml_mul_mat_set_lowering(struct ggml_tensor *a, enum ggml_mul_mat_lowering l) {
-    (void)a;
-    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS ||
-        l == GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS) {
+    if (l == GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS) {
+        if (!ggml_prec_set_src(a, GGML_PREC_F32, 1)) {
+            GGML_ABORT("ggml_mul_mat_set_lowering: %s takes no input precision", ggml_op_name(a->op));
+        }
+        return;
+    }
+    if (l == GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS || l == GGML_MUL_MAT_LOWERING_VULKAN_Q4_0_F32_INPUTS) {
         GGML_ABORT("ggml_mul_mat_set_lowering: F32-input lowering %d has no upstream ggml port", (int) l);
     }
 }

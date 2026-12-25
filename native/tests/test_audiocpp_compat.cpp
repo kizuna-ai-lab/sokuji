@@ -339,6 +339,20 @@ int main(int argc, char **argv) {
                   GGML_BACKEND_GRAPH_FUSION_GATED_RESIDUAL == 4, "fork ggml-backend.h:228-232");
     static_assert(GGML_MUL_MAT_LOWERING_VULKAN_F32_INPUTS == 4 && GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS == 5 &&
                   GGML_IM2COL_2D_LOWERING_METAL_TILED == 4, "fork ggml.h:460-461, 715");
+    // The Metal request to keep src1 F32 is upstream's src precision (longcat_audiodit2 aborted here); a
+    // CUDA hint still writes nothing.
+    {
+        ggml_init_params ip = {16 * ggml_tensor_overhead(), nullptr, true};
+        ggml_context *c = ggml_init(ip);
+        ggml_tensor *w = ggml_new_tensor_2d(c, GGML_TYPE_F16, 32, 4), *x = ggml_new_tensor_2d(c, GGML_TYPE_F32, 32, 16);
+        ggml_tensor *plain = ggml_mul_mat(c, w, x), *cuda = ggml_mul_mat(c, w, x), *metal = ggml_mul_mat(c, w, x);
+        ggml_mul_mat_set_lowering(cuda, GGML_MUL_MAT_LOWERING_CUDA_NVFP4_F16_ACTIVATION);
+        ggml_mul_mat_set_lowering(metal, GGML_MUL_MAT_LOWERING_METAL_F32_INPUTS);
+        assert(ggml_prec_get_src(cuda, 1) == ggml_prec_get_src(plain, 1));
+        assert(ggml_prec_get_src(plain, 1) != GGML_PREC_F32);
+        assert(ggml_prec_get_src(metal, 1) == GGML_PREC_F32);
+        ggml_free(c);
+    }
     static_assert((int) GGML_TYPE_TQ2_1 == (int) GGML_TYPE_COUNT, "TQ2_1 must not alias an upstream type");
     static_assert((int) GGML_UNARY_OP_RSQRT == (int) GGML_UNARY_OP_COUNT, "RSQRT must not alias an upstream op");
 
