@@ -179,18 +179,23 @@ ggml_tensor *sk_ops_rebuild_node(ggml_context *ctx, const sk_op_desc &d, int32_t
     return node;
 }
 
-bool sk_ops_fit_batch(sk_op_desc &d, const ggml_tensor *node) {
+uint64_t sk_ops_largest_bytes(const ggml_tensor *node) {
     uint64_t largest = ggml_nbytes(node);
     for (int i = 0; i < 2; ++i) if (node->src[i]) largest = std::max<uint64_t>(largest, ggml_nbytes(node->src[i]));
+    return largest;
+}
+
+bool sk_ops_fit_batch(sk_op_desc &d, const ggml_tensor *node) {
+    const uint64_t largest = sk_ops_largest_bytes(node);
     if (d.max_bytes == 0 || largest <= d.max_bytes) return false;
     std::array<std::array<int64_t, 4> *, 3> all{&d.max_ne_dst, &d.max_ne_src0, &d.max_ne_src1};
     int64_t batch = 1;
     for (auto *ne : all) batch = std::max(batch, (*ne)[3]);
-    if (batch <= 1) return false;
+    if (batch <= 2) return false;
     // Two different batches are related in a way this does not know: leave the node as recorded.
     for (auto *ne : all) if ((*ne)[3] != 1 && (*ne)[3] != batch) return false;
     const uint64_t one = largest / static_cast<uint64_t>(batch);     // the largest tensor's bytes per batch entry
-    const int64_t keep = std::max<int64_t>(1, static_cast<int64_t>((d.max_bytes + one - 1) / std::max<uint64_t>(one, 1)));
+    const int64_t keep = std::max<int64_t>(2, static_cast<int64_t>((d.max_bytes + one - 1) / std::max<uint64_t>(one, 1)));
     if (keep >= batch) return false;
     for (auto *ne : all) if ((*ne)[3] == batch) (*ne)[3] = keep;
     return true;

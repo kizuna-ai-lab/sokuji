@@ -59,7 +59,13 @@ int32_t type_by_name(const char *name) {
  *     ne[3] = 1 and 77 and the family was refused. Taking the maxima verbatim preserves every
  *     equality and broadcast relation, since an element-wise max of equal values is equal.
  * The maxima can also add up to a tensor no graph held, too large for the device's buffers. So a refused node larger than
- * max_bytes is asked once more with its batch axis cut (sk_ops_fit_batch), still at least as large as the largest real one. */
+ * max_bytes is asked once more with its batch axis cut (sk_ops_fit_batch), still at least as large as the largest real one;
+ * only when the device refuses that many bytes to a plain copy too, so a refusal over the operator or its shape stands. */
+bool copies(ggml_backend_dev_t dev, ggml_context *ctx, uint64_t bytes) {
+    const int64_t rows = 1024, cols = static_cast<int64_t>((bytes / sizeof(float) + rows - 1) / rows);
+    return ggml_backend_dev_supports_op(dev, ggml_cont(ctx, ggml_new_tensor_2d(ctx, GGML_TYPE_F32, std::max<int64_t>(cols, 1), rows)));
+}
+
 bool ask(ggml_backend_dev_t dev, const sk_op_desc &d, int32_t weight_type, std::string &spelling_out) {
     ggml_init_params ip = { 64 * 1024, nullptr, /*no_alloc*/ true };
     ggml_context *ctx = ggml_init(ip);
@@ -68,7 +74,7 @@ bool ask(ggml_backend_dev_t dev, const sk_op_desc &d, int32_t weight_type, std::
     if (!node) { ggml_free(ctx); return false; }
     bool ok = ggml_backend_dev_supports_op(dev, node);
     sk_op_desc fitted = d;
-    if (!ok && sk_ops_fit_batch(fitted, node)) {
+    if (!ok && sk_ops_fit_batch(fitted, node) && copies(dev, ctx, d.max_bytes) && !copies(dev, ctx, sk_ops_largest_bytes(node))) {
         node = sk_ops_rebuild_node(ctx, fitted, weight_type);
         ok = node && ggml_backend_dev_supports_op(dev, node);
     }

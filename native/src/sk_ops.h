@@ -97,8 +97,11 @@ struct ggml_tensor *sk_ops_rebuild_node(struct ggml_context *ctx, const sk_op_de
 /* A rebuilt node takes the largest extent of every axis over all of an identity's occurrences, so it can be far larger than
  * any tensor the graph held: FireRedTTS3's CONT is at most 2.4 MB, but [128,328,1,80] and [128,8,328,1] merge into a 4.4 GB
  * one, past the 4 GB a Vulkan buffer may be. When `node` (the rebuilt `d`) is larger than d.max_bytes, cuts the batch axis
- * (ne[3]) of its tensors alike, never below the recorded size; false when there is nothing to cut. */
+ * (ne[3]) of its tensors alike, never below the recorded size nor to a single batch (backends have rules for ne[3] == 1);
+ * false when there is nothing to cut. */
 bool sk_ops_fit_batch(sk_op_desc &d, const ggml_tensor *node);
+/* The bytes of the largest of a rebuilt node's dst, src0 and src1. */
+uint64_t sk_ops_largest_bytes(const ggml_tensor *node);
 
 std::string sk_ops_format(const sk_op_recording &r);
 bool sk_ops_parse(const std::string &text, sk_op_recording &out, std::string &error);
