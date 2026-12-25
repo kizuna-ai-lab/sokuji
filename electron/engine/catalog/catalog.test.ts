@@ -664,7 +664,7 @@ describe('batch-2 speech cards (audio.cpp 0.9.6)', () => {
     // GPU only (owner, card f2231f4c): 0.13x real time on BigBlack's CPU for a 10.6 GB download.
     'vibevoice-7b': ['vibevoice_7b', 'vibevoice', 'q8_0', 10581659618, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal']],
     'glm-tts': ['glm_tts', 'glm_tts', 'q8_0', 5143764640, ['q8_0'], 2, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
-    'kitten-tts-2': ['kitten_tts2', 'kitten_tts2', 'q8_0', 3343404128, ['q8_0', 'q4_0'], 16, 24000, ['gpu-vulkan', 'cpu']],
+    'kitten-tts-2': ['kitten_tts2', 'kitten_tts2', 'q8_0', 3343404128, ['q8_0', 'q4_0'], 16, 24000, ['gpu-vulkan', 'gpu-metal', 'cpu']],
     'neutts-2e': ['neutts', 'neutts', 'orig', 3016181288, ['orig'], 1, 24000, ['gpu-metal', 'cpu']],
   };
 

@@ -425,8 +425,9 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   lfm2_audio_ja: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // glm_tts: speaks on Vulkan (GB10; RTX 4070 3.9x real time); Metal en 2, zh 7.
   glm_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
-  // kitten_tts2: Vulkan fine; on Metal its Chinese fails every time (sampler has no finite logits), so no Metal.
-  kitten_tts2: ['gpu-vulkan', 'cpu'],
+  // kitten_tts2: Vulkan fine. Metal needs native-v1.11.0 (its down_proj input overflowed F16: "no finite logits"); with it
+  // all 16 languages speak on an M4 at both precisions, 0.77x real time against the CPU's 0.60x: slower than speech on both.
+  kitten_tts2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // neutts: no Vulkan (its head multiplies BF16 weights by an F16 input, which ggml-vulkan cannot; test_common names
   // it); Metal en 5.
   neutts: ['gpu-metal', 'cpu'],
