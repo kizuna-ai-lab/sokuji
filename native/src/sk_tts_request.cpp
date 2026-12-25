@@ -1183,6 +1183,10 @@ SessionPlan plan_session(const FamilyInfo &f, const SessionInputs &in, const Esp
         s.note = espeak_note(f.name, r);
     }
     if (is(f, "sopro_tts")) s.options["sopro_tts.voice_cache_slots"] = "1";
+    // Offline, v5 speaks a whole text in one clip and decodes it in one graph, whose largest buffer grows by some 90 MB a
+    // second: a clip past about 45 s was refused by a GPU that binds 4 GB at most (RTX 4070 SUPER). Longer clips than one
+    // window (10 s, plus the decoder's default 16 frames of context a side) are decoded window by window, as streaming does.
+    if (is(f, "irodori_tts_v5")) s.options["irodori_tts_v5.codec_decode_chunk_steps"] = "250";
     // audio.cpp's auto is already on for CPU and Vulkan and off only on Metal; upstream says the f32 path mispronounces and
     // repeats, so on changes Metal alone (B4, breeze_tts/generator.cpp:51-68).
     if (is(f, "breeze_tts")) s.options["breeze_tts.bf16_activations"] = "on";

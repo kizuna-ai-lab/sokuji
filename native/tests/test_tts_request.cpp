@@ -1530,6 +1530,10 @@ static void batch3_session_plans() {
     const SessionPlan sopro = plan_without_espeak("sopro_tts");
     EXPECT(sopro.error.empty() && sopro.options == (std::map<std::string, std::string>{{"sopro_tts.voice_cache_slots", "1"}}),
            "sopro caches its voice");
+    const SessionPlan irodori_v5 = plan_without_espeak("irodori_tts_v5");
+    EXPECT(irodori_v5.error.empty() &&
+               irodori_v5.options == (std::map<std::string, std::string>{{"irodori_tts_v5.codec_decode_chunk_steps", "250"}}),
+           "irodori v5 decodes a long clip in windows");
     for (const char *name : {"soprano_tts", "tiny_voca", "gradium_phonon", "pocket_tts_small", "chatterbox_turbo", "kokoro_tts"}) {
         const SessionPlan s = plan_without_espeak(name);
         EXPECT(s.error.empty() && s.options.empty() && s.note.empty(), "a family without an eSpeak option has an empty session plan");
