@@ -270,7 +270,6 @@ const phonon40m = (folder: string, name: string, languages: readonly string[], l
   id: folder === '40m-multilingual' ? 'gradium-phonon-40m' : `gradium-phonon-${folder}`, name, family: 'gradium_phonon_40m',
   packages: new RegExp(`^gradium_phonon_${folder.replace('-', '_')}_q8_0$`), languages, ...(loadLanguage ? { loadLanguage } : {}), clones: false,
   sampleRate: 24000, license: PHONON_40M_LICENSE(folder), pin: AUDIOCPP_GGUF_BATCH5, batch: 5,
-  cpuStreams: false,   // no CPU replay yet (stutter.json): whole sentences on a CPU until it passes (#213's rule)
 });
 
 /** Kitten TTS 2 Mini's voices, each named by the language it speaks; the same list as sk_tts_request.cpp's. */
@@ -714,13 +713,15 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
     batch: 5, pinRevision: true,
     cards: [{
       id: 'qwen3-tts-0.6b-customvoice', name: 'Qwen3-TTS 0.6B CustomVoice', family: 'qwen3_tts_custom', packages: /^qwen3_tts_0_6b_customvoice_(q8_0|bf16)$/,
-      clones: false, sampleRate: 24000, cpuStreams: false, presets: ['vivian', 'serena', 'uncle_fu', 'dylan', 'eric', 'ryan', 'aiden', 'ono_anna', 'sohee'], pin: 'ebba44113306dc996012876fda7ea0f0bd21b8f0',
+      cpuStreams: false,   // CPU: replayed start 11.3 s vs 7.4 s offline (#401, stutter.json)
+      clones: false, sampleRate: 24000, presets: ['vivian', 'serena', 'uncle_fu', 'dylan', 'eric', 'ryan', 'aiden', 'ono_anna', 'sohee'], pin: 'ebba44113306dc996012876fda7ea0f0bd21b8f0',
     }],
   },
   // Japanese; an optional clip, no transcript; 48 kHz; MIT. The MeanFlow checkpoint needs fewer steps.
   irodori_tts_v5: {
     batch: 5, pinRevision: true,
     cards: [
+      // Neither streams on a CPU: replayed start 56.9 s vs 40.6 s offline, and 27.9 s vs 11.3 s for MeanFlow (#401, stutter.json).
       { id: 'irodori-tts-v5-small', name: 'Irodori-TTS v5 Small', family: 'irodori_tts_v5', packages: /^irodori_tts_v5_small_(q8_0|f16)$/, clones: true, sampleRate: 48000, cpuStreams: false, pin: AUDIOCPP_GGUF_BATCH5 },
       { id: 'irodori-tts-v5-small-mf', name: 'Irodori-TTS v5 Small MeanFlow', family: 'irodori_tts_v5', packages: /^irodori_tts_v5_small_mf_(q8_0|f16)$/, clones: true, sampleRate: 48000, cpuStreams: false, pin: AUDIOCPP_GGUF_BATCH5 },
     ],
@@ -729,7 +730,7 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   libra_tts: {
     batch: 5, pinRevision: true,
     cards: [{
-      id: 'libra-tts', name: 'Libra-TTS', family: 'libra_tts', packages: /^libra_tts_(q8_0|f16|bf16)$/, clones: false, sampleRate: 24000, cpuStreams: false,
+      id: 'libra-tts', name: 'Libra-TTS', family: 'libra_tts', packages: /^libra_tts_(q8_0|f16|bf16)$/, clones: false, sampleRate: 24000,
       presets: ['nina', 'sofia', 'aliya', 'omar', 'jon', 'bob', 'maya', 'sam'], pin: AUDIOCPP_GGUF_BATCH5,
     }],
   },
@@ -746,14 +747,14 @@ export const TTS_FAMILY_OVERRIDES: Readonly<Record<string, TtsFamilyOverride>> =
   chotu_tts: {
     batch: 5, pinRevision: true,
     cards: [{
-      id: 'chotu-tts-0.3', name: 'Chotu-TTS v0.3', family: 'chotu_tts', packages: /^chotu_tts_v0_3_f32$/, clones: false, sampleRate: 24000, cpuStreams: false,
+      id: 'chotu-tts-0.3', name: 'Chotu-TTS v0.3', family: 'chotu_tts', packages: /^chotu_tts_v0_3_f32$/, clones: false, sampleRate: 24000,
       presets: ['af_heart', 'af_bella', 'af_nicole', 'am_adam', 'am_fenrir', 'am_michael', 'bf_emma', 'bm_lewis'],
     }],
   },
   // Russian; two voices; 24 kHz; MIT.
   gigaedge_tts: {
     batch: 5, pinRevision: true,
-    cards: [{ id: 'gigaedge-tts', name: 'GigaEdge-TTS', family: 'gigaedge_tts', packages: /^gigaedge_tts_(f32|f16)$/, clones: false, sampleRate: 24000, cpuStreams: false, presets: ['voice_1', 'voice_2'] }],
+    cards: [{ id: 'gigaedge-tts', name: 'GigaEdge-TTS', family: 'gigaedge_tts', packages: /^gigaedge_tts_(f32|f16)$/, clones: false, sampleRate: 24000, presets: ['voice_1', 'voice_2'] }],
   },
   // Seven languages; sixteen voices, each of one language (the session language picks a default), or a clip with its transcript;
   // 24 kHz; weights CC BY-NC 4.0, so it gates on consent.
