@@ -2394,6 +2394,7 @@
       "refused": "Usługa odrzuciła żądanie ({{status}}).",
       "sign-in": "Zaloguj się do Kizuna AI, aby pisać nim notatki.",
       "unavailable": "Notatki od Kizuna AI nie są jeszcze dostępne.",
+      "region-unsupported": "Notatki od Kizuna AI nie są jeszcze dostępne w Twoim regionie. Planujemy udostępnić je tam za pomocą innej usługi.",
       "no-balance": "Twoje saldo w Kizuna AI się wyczerpało.",
       "daily-limit": "Osiągnięto dzisiejszy limit notatek od Kizuna AI. Spróbuj ponownie jutro.",
       "wallet-frozen": "Twój portfel w Kizuna AI jest zamrożony.",

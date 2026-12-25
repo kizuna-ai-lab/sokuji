@@ -2394,6 +2394,7 @@
       "refused": "Layanan menolak permintaan ({{status}}).",
       "sign-in": "Masuk ke Kizuna AI untuk menulis catatan dengannya.",
       "unavailable": "Catatan dari Kizuna AI belum tersedia.",
+      "region-unsupported": "Catatan dari Kizuna AI belum tersedia di wilayah Anda. Kami berencana mendukungnya dengan layanan lain.",
       "no-balance": "Saldo Kizuna AI Anda sudah habis.",
       "daily-limit": "Batas hari ini untuk catatan dari Kizuna AI sudah tercapai. Coba lagi besok.",
       "wallet-frozen": "Dompet Kizuna AI Anda dibekukan.",

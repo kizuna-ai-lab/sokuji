@@ -2394,6 +2394,7 @@
       "refused": "Dịch vụ đã từ chối yêu cầu ({{status}}).",
       "sign-in": "Hãy đăng nhập Kizuna AI để viết ghi chú bằng Kizuna AI.",
       "unavailable": "Ghi chú của Kizuna AI chưa khả dụng.",
+      "region-unsupported": "Ghi chú của Kizuna AI chưa khả dụng ở khu vực của bạn. Chúng tôi dự định hỗ trợ bằng một dịch vụ khác.",
       "no-balance": "Số dư Kizuna AI của bạn đã hết.",
       "daily-limit": "Đã đạt giới hạn hôm nay cho ghi chú của Kizuna AI. Hãy thử lại vào ngày mai.",
       "wallet-frozen": "Ví Kizuna AI của bạn đang bị đóng băng.",

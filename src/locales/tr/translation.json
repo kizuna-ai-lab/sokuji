@@ -2394,6 +2394,7 @@
       "refused": "Hizmet isteği reddetti ({{status}}).",
       "sign-in": "Kizuna AI ile not yazmak için Kizuna AI'da oturum açın.",
       "unavailable": "Kizuna AI notları henüz kullanılamıyor.",
+      "region-unsupported": "Kizuna AI notları bölgenizde henüz kullanılamıyor. Başka bir hizmetle desteklemeyi planlıyoruz.",
       "no-balance": "Kizuna AI bakiyeniz bitti.",
       "daily-limit": "Kizuna AI notları için bugünkü sınıra ulaşıldı. Yarın yeniden deneyin.",
       "wallet-frozen": "Kizuna AI cüzdanınız donduruldu.",

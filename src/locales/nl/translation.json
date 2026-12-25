@@ -2394,6 +2394,7 @@
       "refused": "De dienst weigerde het verzoek ({{status}}).",
       "sign-in": "Meld je aan bij Kizuna AI om er notities mee te schrijven.",
       "unavailable": "Notities van Kizuna AI zijn nog niet beschikbaar.",
+      "region-unsupported": "Notities van Kizuna AI zijn nog niet beschikbaar in jouw regio. We zijn van plan ze daar via een andere dienst aan te bieden.",
       "no-balance": "Je tegoed bij Kizuna AI is op.",
       "daily-limit": "De limiet van vandaag voor notities van Kizuna AI is bereikt. Probeer het morgen opnieuw.",
       "wallet-frozen": "Je Kizuna AI-portemonnee is bevroren.",

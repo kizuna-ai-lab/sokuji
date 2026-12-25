@@ -2394,6 +2394,7 @@
       "refused": "השירות דחה את הבקשה ({{status}}).",
       "sign-in": "יש להתחבר ל-Kizuna AI כדי לכתוב איתו הערות.",
       "unavailable": "ההערות של Kizuna AI עדיין לא זמינות.",
+      "region-unsupported": "ההערות של Kizuna AI עדיין לא זמינות באזור שלך. אנחנו מתכננים לתמוך בו באמצעות שירות אחר.",
       "no-balance": "היתרה שלך ב-Kizuna AI נגמרה.",
       "daily-limit": "המכסה היומית להערות של Kizuna AI נוצלה. נסה שוב מחר.",
       "wallet-frozen": "הארנק שלך ב-Kizuna AI מוקפא.",

@@ -2394,6 +2394,7 @@
       "refused": "Il servizio ha rifiutato la richiesta ({{status}}).",
       "sign-in": "Accedi a Kizuna AI per scrivere le note con esso.",
       "unavailable": "Le note di Kizuna AI non sono ancora disponibili.",
+      "region-unsupported": "Le note di Kizuna AI non sono ancora disponibili nella tua regione. Prevediamo di offrirle con un altro servizio.",
       "no-balance": "Il tuo saldo Kizuna AI è esaurito.",
       "daily-limit": "Il limite di oggi per le note di Kizuna AI è stato raggiunto. Riprova domani.",
       "wallet-frozen": "Il tuo portafoglio Kizuna AI è congelato.",

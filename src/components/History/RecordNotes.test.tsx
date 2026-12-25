@@ -373,6 +373,7 @@ describe("a record's notes", () => {
       'not-member': 'You are no longer a member of the organization that pays for Kizuna AI.',
       'too-large': 'This record is too long for Kizuna AI to write notes from.',
       'update-required': 'Update Sokuji to write notes with Kizuna AI.',
+      'region-unsupported': 'Notes by Kizuna AI are not available in your region yet. We plan to support it with another service.',
     };
     for (const code of new Set([...Object.values(FINAL_CODES), 'sign-in', 'unavailable'])) {
       render(<RecordNotes {...props({ notes: failed(`notes:${code}`) })} />);

@@ -2394,6 +2394,7 @@
       "refused": "Tjänsten avvisade begäran ({{status}}).",
       "sign-in": "Logga in på Kizuna AI för att skriva anteckningar med det.",
       "unavailable": "Anteckningar från Kizuna AI är inte tillgängliga än.",
+      "region-unsupported": "Anteckningar från Kizuna AI är inte tillgängliga i din region än. Vi planerar att erbjuda dem där via en annan tjänst.",
       "no-balance": "Ditt saldo hos Kizuna AI har tagit slut.",
       "daily-limit": "Dagens gräns för anteckningar från Kizuna AI är nådd. Försök igen i morgon.",
       "wallet-frozen": "Din plånbok hos Kizuna AI är spärrad.",

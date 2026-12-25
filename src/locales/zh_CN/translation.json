@@ -2394,6 +2394,7 @@
       "refused": "服务拒绝了请求（{{status}}）。",
       "sign-in": "要用 Kizuna AI 写纪要，请先登录 Kizuna AI。",
       "unavailable": "Kizuna AI 的纪要服务还没有开放。",
+      "region-unsupported": "Kizuna AI 的纪要服务还没有在你所在的地区开放。我们计划以后用其他服务来支持。",
       "no-balance": "Kizuna AI 的余额用完了。",
       "daily-limit": "今天用 Kizuna AI 写纪要的次数已达上限，请明天再试。",
       "wallet-frozen": "你的 Kizuna AI 钱包已被冻结。",

@@ -61,7 +61,7 @@ interface Update {
 }
 
 /** Kizuna AI's refusals that the next update would get as well (relayChat's codes). */
-const STOPPING_CODES: ReadonlySet<string> = new Set(['no-balance', 'daily-limit', 'wallet-frozen', 'sign-in', 'not-member', 'update-required', 'unavailable']);
+const STOPPING_CODES: ReadonlySet<string> = new Set(['no-balance', 'daily-limit', 'wallet-frozen', 'sign-in', 'not-member', 'update-required', 'unavailable', 'region-unsupported']);
 
 const unstableCount = (s: LiveState) => s.topics.reduce((sum, t) => sum + t.points.filter((p) => p.unstable).length, 0);
 

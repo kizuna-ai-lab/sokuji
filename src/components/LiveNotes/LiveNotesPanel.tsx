@@ -218,7 +218,9 @@ export function LiveNotesPanel({ onOpenHistory }: LiveNotesPanelProps) {
           <p className="live-notes__line" role="status">
             {stopped === 'no-balance'
               ? t('liveNotes.noBalance', 'Your balance ran out; live notes stopped.')
-              : t('liveNotes.stoppedByService', 'Kizuna AI cannot write live notes right now; they stopped.')}
+              : stopped === 'region-unsupported'
+                ? t('history.notesFailure.region-unsupported', 'Notes by Kizuna AI are not available in your region yet. We plan to support it with another service.')
+                : t('liveNotes.stoppedByService', 'Kizuna AI cannot write live notes right now; they stopped.')}
           </p>
         )}
         {/* The notes are in their own language, not always the interface's: each line of theirs takes its direction
