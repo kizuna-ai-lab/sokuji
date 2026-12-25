@@ -4060,13 +4060,15 @@
   "irodori-tts-v5-small-mf@q8_0": {
    "accuracy": {},
    "performance": {
-    "cpu": 1.231
+    "accelerated": 26.098,
+    "cpu": 1.041
    }
   },
   "irodori-tts-v5-small@q8_0": {
    "accuracy": {},
    "performance": {
-    "cpu": 0.293
+    "accelerated": 15.134,
+    "cpu": 0.294
    }
   },
   "kale-tts-1-nano@f32": {
