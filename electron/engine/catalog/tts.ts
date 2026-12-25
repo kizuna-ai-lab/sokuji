@@ -458,16 +458,26 @@ export const TTS_TIER_OVERRIDES: Readonly<Record<string, readonly string[]>> = {
   // chatterbox_turbo: Vulkan en 2.0, Metal en 6.5, CPU en 4.8 (CPU 0.98x real time, RTX 4070 7.2x). Not GPU-only: owner card
   // f2231f4c applied that to VibeVoice 7B alone.
   chatterbox_turbo: ['gpu-vulkan', 'gpu-metal', 'cpu'],
-  // Batch 5 (audio.cpp 0.9.9): Vulkan and CPU on GB10; no Metal until it has been checked on a Mac.
-  qwen3_tts_custom: ['gpu-vulkan', 'cpu'],
-  irodori_tts_v5: ['gpu-vulkan', 'cpu'],
-  libra_tts: ['gpu-vulkan', 'cpu'],
+  // Batch 5 (audio.cpp 0.9.9): Vulkan and CPU spoke on GB10; Metal on an M4 with native-v1.11.0, every precision, 1-5
+  // sentences a language. Speeds are times real time on that M4, Metal / CPU, one run each. The planner always prefers
+  // Metal over the CPU, so a family gets the Metal tier only where Metal is clearly the faster of the two.
+  // qwen3_tts_custom: 1.42 / 0.99.
+  qwen3_tts_custom: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // irodori_tts_v5: Small 1.5 / 0.34, MeanFlow 3.2 / 0.86; Metal ja 0-1 %.
+  irodori_tts_v5: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // libra_tts: 1.41 / 1.09, first sound 0.4 s / 1.4 s.
+  libra_tts: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // kitten_tts_mini2, kale_tts, gigaedge_tts: they speak on Metal, but it gains nothing: 9.1 / 8.2, nano 54 / 57 and tiny
+  // 25 / 39, 8.2 / 9.0. No Metal.
   kitten_tts_mini2: ['gpu-vulkan', 'cpu'],
   kale_tts: ['gpu-vulkan', 'cpu'],
   gigaedge_tts: ['gpu-vulkan', 'cpu'],
-  gradium_phonon_40m: ['gpu-vulkan', 'cpu'],
-  reverb: ['gpu-vulkan', 'cpu'],
-  longcat_audiodit2: ['gpu-vulkan', 'cpu'],
+  // gradium_phonon_40m: all 12 cards, 10.5-16 / 5.6-7.4; the nine one-language cards checked at n=5: 0-9 %.
+  gradium_phonon_40m: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // reverb: 6.7 / 1.4. It misreads some years in French and Polish, on the CPU as on Metal.
+  reverb: ['gpu-vulkan', 'gpu-metal', 'cpu'],
+  // longcat_audiodit2: 3.9 / 0.52; Metal en 3-5, zh 6 %.
+  longcat_audiodit2: ['gpu-vulkan', 'gpu-metal', 'cpu'],
   // chotu_tts: ggml-vulkan lacks an operation its graph needs (no op recording) -> CPU only.
   chotu_tts: ['cpu'],
 };
