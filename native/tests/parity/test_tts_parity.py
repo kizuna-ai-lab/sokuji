@@ -360,9 +360,9 @@ s.init(n_threads=cfg["threads"])
 # backend actually runs the comparison.
 cpu_device = next((d for d in s.devices() if d.kind == "cpu"), None)
 assert cpu_device is not None, f"no CPU device in this build: {s.devices()}"
-# Offline, like the reference CLI. A family's default mode is streaming since native 1.5.0, and a
-# streamed decode is rounded differently from a whole one.
-t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device, mode=s.TTS_MODE_OFFLINE)
+# The mode the reference CLI runs the case in. Never the family's default: that is streaming since
+# native 1.5.0, and a streamed decode is rounded differently from a whole one.
+t = s.tts_load(cfg["model_dir"], cfg["family"], device=cpu_device, mode=s.TTS_MODE_STREAMING if cfg["streaming"] else s.TTS_MODE_OFFLINE)
 chunks = []
 try:
     if cfg.get("preset"):
@@ -386,7 +386,7 @@ if cfg.get("chunk_dir"):
 def _run_candidate(*, native_dir: pathlib.Path, model_dir, family: str, text: str, out_wav: pathlib.Path,
                     language: str | None = None, preset: str | None = None,
                     voice_ref_wav: pathlib.Path | None = None, voice_ref_text: str | None = None,
-                    chunk_dir: pathlib.Path | None = None) -> None:
+                    chunk_dir: pathlib.Path | None = None, streaming: bool = False) -> None:
     """Runs sokuji_native.tts_load(...).synth(...) in its own subprocess, SOKUJI_NATIVE_DIR
     pointed at `native_dir` for that subprocess's environment only — see the module
     docstring's "Candidate isolation" for why this can't just be an os.environ mutation in
@@ -402,6 +402,7 @@ def _run_candidate(*, native_dir: pathlib.Path, model_dir, family: str, text: st
         "voice_ref_wav": str(voice_ref_wav) if voice_ref_wav else None,
         "voice_ref_text": voice_ref_text,
         "out_wav": str(out_wav),
+        "streaming": streaming,
         "chunk_dir": str(chunk_dir) if chunk_dir else None,
     }
     env = dict(os.environ)
@@ -501,6 +502,7 @@ def test_supertonic_streaming_voice_id_m1(tmp_path):
     _run_candidate(
         native_dir=_candidate_native_dir_nosve(), model_dir=SUPERTONIC_DIR, family="supertonic",
         text=text, language="en", preset="M1", out_wav=got_wav, chunk_dir=got_chunk_dir,
+        streaming=True,
     )
 
     failure = _compare_exact(ref_wav, got_wav)

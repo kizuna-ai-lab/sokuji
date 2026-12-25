@@ -59,7 +59,7 @@ export SK_TEST_TTS_FISH_DIR=$C/tts/fish-audio-s2-pro
 # batch 5 (audio.cpp 0.9.9).
 export SK_TEST_TTS_QWEN3_CUSTOM_DIR=$C/tts/qwen3-tts-0.6b-customvoice
 export SK_TEST_TTS_KITTEN_MINI2_DIR=$C/tts/kitten-tts-2-mini
-export SK_TEST_TTS_GRADIUM40_DIR=$C/tts/gradium-phonon-40m-multilingual   # the GGUF with default-voice.safetensors
+export SK_TEST_TTS_GRADIUM40_DIR=$C/tts/gradium-phonon-40m        # the GGUF with default-voice.safetensors
 export SK_TEST_TTS_IRODORI5_DIR=$C/tts/irodori-tts-v5-small
 export SK_TEST_TTS_IRODORI5_MF_DIR=$C/tts/irodori-tts-v5-small-mf
 export SK_TEST_TTS_LIBRA_DIR=$C/tts/libra-tts

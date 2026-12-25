@@ -252,6 +252,7 @@ constexpr const char *kLibra[] = {"en", "zh", "ja", "ko", "de", "fr", "es", "it"
 // gradium_phonon_40m: it reads no language. What all its checkpoints speak: the multilingual one en, fr, de, es and pt, each
 // other one a single language (the app loads those with theirs).
 constexpr const char *kPhonon40m[] = {"en", "fr", "de", "es", "pt", "ar", "nl", "fi", "hi", "it", "ja", "ko", "no", "pl", "sv"};
+constexpr const char *kPhonon40mMultilingual[] = {"en", "fr", "de", "es", "pt"};
 constexpr Pair kRu[] = {{"ru", "ru"}};
 // kitten_tts_mini2: every voice belongs to one language ("en.diana") and throws for another. The voice each language speaks
 // when the user has chosen none is the model's own (default_voices in its config). Japanese is left out: it takes phonemes only.
@@ -1566,7 +1567,12 @@ RequestPlan plan_request(const FamilyInfo &f, const RequestInputs &in) {
             p.error = std::string(f.name) + " cannot speak '" + code + "'; it speaks " + (libra ? spoken(TABLE(kLibra)) : spoken(TABLE(kPhonon40m)));
             return p;
         }
-        // A one-language Phonon checkpoint is loaded with its language; the multilingual one with none.
+        // A one-language Phonon checkpoint is loaded with its language; the multilingual one with none, and it would read
+        // any other language's text as one of its five.
+        if (!libra && own.empty() && !listed(TABLE(kPhonon40mMultilingual), base)) {
+            p.error = std::string(f.name) + " cannot speak '" + code + "'; the multilingual checkpoint speaks " + spoken(TABLE(kPhonon40mMultilingual));
+            return p;
+        }
         if (!libra && !own.empty() && base != own) {
             p.error = std::string(f.name) + ": this checkpoint speaks '" + own + "' only";
             return p;

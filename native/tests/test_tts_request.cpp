@@ -2154,7 +2154,7 @@ static void every_card_language_maps() {
         {"qwen3_tts_custom", {"zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"}, false},
         {"libra_tts", {"en", "zh", "ja", "ko", "de", "fr", "es", "it", "pt", "ru", "ar", "hi", "pa", "bn", "ur", "id"}, false},
         {"kitten_tts_mini2", {"en", "de", "es", "it", "pt", "ru", "hi", "fr", "da", "fi", "ko", "nl", "sv", "sw", "tr"}, false},
-        {"gradium_phonon_40m", {"en", "fr", "de", "es", "pt", "ar", "nl", "fi", "hi", "it", "ja", "ko", "no", "pl", "sv"}, false},
+        {"gradium_phonon_40m", {"en", "fr", "de", "es", "pt"}, false},
         {"gradium_phonon_40m", {"fi"}, false, "fi"},
         {"reverb", {"en", "de", "fr", "es", "it", "pl", "pt"}, false},
         {"longcat_audiodit2", {"en", "zh"}, true},
@@ -2791,6 +2791,7 @@ static void batch5() {
     RequestInputs r = in("de");
     r.load_language = "fi";
     EXPECT(!plan_request(fam("gradium_phonon_40m"), r).error.empty(), "phonon 40M fi refuses German");
+    EXPECT(!plan_request(fam("gradium_phonon_40m"), in("ja")).error.empty(), "phonon 40M multilingual refuses Japanese");
     EXPECT(plan_request(fam("gradium_phonon_40m"), with_preset("de", "x")).cached_voice_id.empty(), "phonon 40M: no preset");
     // chotu_tts declares neither seed nor speed and is strict, a fixed seed included.
     r = in("en-US");
