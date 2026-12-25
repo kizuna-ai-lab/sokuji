@@ -2394,6 +2394,7 @@
       "refused": "サービスが要求を拒否しました（{{status}}）。",
       "sign-in": "Kizuna AI でメモを書くには、Kizuna AI にサインインしてください。",
       "unavailable": "Kizuna AI のメモはまだ利用できません。",
+      "region-unsupported": "Kizuna AI のメモは、お住まいの地域ではまだ利用できません。今後、別のサービスで対応する予定です。",
       "no-balance": "Kizuna AI の残高がなくなりました。",
       "daily-limit": "今日の Kizuna AI のメモの上限に達しました。明日もう一度お試しください。",
       "wallet-frozen": "Kizuna AI のウォレットは凍結されています。",

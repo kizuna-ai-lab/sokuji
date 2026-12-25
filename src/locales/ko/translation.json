@@ -2394,6 +2394,7 @@
       "refused": "서비스가 요청을 거부했습니다({{status}}).",
       "sign-in": "Kizuna AI로 메모를 작성하려면 Kizuna AI에 로그인하세요.",
       "unavailable": "Kizuna AI 메모는 아직 사용할 수 없습니다.",
+      "region-unsupported": "Kizuna AI 메모는 아직 사용자의 지역에서 사용할 수 없습니다. 앞으로 다른 서비스를 통해 지원할 예정입니다.",
       "no-balance": "Kizuna AI 잔액이 모두 소진되었습니다.",
       "daily-limit": "오늘 Kizuna AI 메모 한도에 도달했습니다. 내일 다시 시도하세요.",
       "wallet-frozen": "Kizuna AI 지갑이 동결되었습니다.",

@@ -56,6 +56,8 @@ describe('the notes through Kizuna AI', () => {
       [403, 'not_org_member', { code: 'not-member', retryable: false }],
       [413, 'request_too_large', { code: 'too-large', retryable: false }],
       [400, 'update_required', { code: 'update-required', retryable: false }],
+      [403, 'region_unsupported', { code: 'region-unsupported', retryable: false }],
+      [404, 'region_unsupported', { code: 'region-unsupported', retryable: false }],
       [400, 'model_not_allowed', { retryable: false }],
       [503, 'upstream_unavailable', { retryable: true }],
       [503, 'balance_unavailable', { retryable: true }],

@@ -19,6 +19,7 @@ export const FINAL_CODES: Readonly<Record<string, string>> = {
   not_org_member: 'not-member',
   request_too_large: 'too-large',
   update_required: 'update-required',
+  region_unsupported: 'region-unsupported',
 };
 /** Codes another try can help with, after the usual waits. */
 const RETRYABLE_CODES: ReadonlySet<string> = new Set(['upstream_unavailable', 'balance_unavailable', 'rate_limited']);
@@ -73,10 +74,11 @@ export function relayChat(o: RelayChatOptions): ChatPort {
         return answerOf(response);
       }
       r.onAnswered?.({});
-      if (response.status === 404) {
+      const refusal = await refusalOf(response);
+      // Live notes from a region without them get a 404 too, with its code: versions before this one stop on the status.
+      if (response.status === 404 && refusal.code !== 'region_unsupported') {
         throw new ChatError('Notes by Kizuna AI are not available yet', { status: 404, code: 'unavailable', retryable: false });
       }
-      const refusal = await refusalOf(response);
       if (refusal.code === 'rate_limited' && waited < RATE_LIMIT_WAITS) {
         waited += 1;
         const seconds = Number(response.headers.get('Retry-After'));

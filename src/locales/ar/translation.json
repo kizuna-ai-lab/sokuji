@@ -2394,6 +2394,7 @@
       "refused": "رفضت الخدمة الطلب ({{status}}).",
       "sign-in": "سجّل الدخول إلى Kizuna AI لكتابة الملاحظات به.",
       "unavailable": "ملاحظات Kizuna AI غير متاحة بعد.",
+      "region-unsupported": "ملاحظات Kizuna AI غير متاحة في منطقتك بعد. نخطط لدعمها من خلال خدمة أخرى.",
       "no-balance": "نفد رصيدك في Kizuna AI.",
       "daily-limit": "تم بلوغ الحد اليومي لملاحظات Kizuna AI. حاول مرة أخرى غدًا.",
       "wallet-frozen": "محفظتك في Kizuna AI مجمّدة.",

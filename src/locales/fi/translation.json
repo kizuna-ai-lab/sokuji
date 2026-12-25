@@ -2394,6 +2394,7 @@
       "refused": "Palvelu hylkäsi pyynnön ({{status}}).",
       "sign-in": "Kirjaudu Kizuna AI:hin, jotta voit kirjoittaa muistiinpanoja sillä.",
       "unavailable": "Kizuna AI:n muistiinpanot eivät ole vielä käytettävissä.",
+      "region-unsupported": "Kizuna AI:n muistiinpanot eivät ole vielä käytettävissä alueellasi. Aiomme tarjota ne siellä toisen palvelun avulla.",
       "no-balance": "Kizuna AI -saldosi on loppunut.",
       "daily-limit": "Kizuna AI:n muistiinpanojen tämän päivän raja on täynnä. Yritä huomenna uudelleen.",
       "wallet-frozen": "Kizuna AI -lompakkosi on jäädytetty.",

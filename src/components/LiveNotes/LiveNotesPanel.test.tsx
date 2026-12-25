@@ -153,6 +153,8 @@ describe('the live notes panel', () => {
     expect(screen.getByText('Your balance ran out; live notes stopped.')).toBeInTheDocument();
     act(() => { useLiveNotes.getState().begin('run-0001-aaaa'); useLiveNotes.getState().stoppedFor('run-0001-aaaa', 'daily-limit'); });
     expect(screen.getByText('Kizuna AI cannot write live notes right now; they stopped.')).toBeInTheDocument();
+    act(() => { useLiveNotes.getState().begin('run-0001-aaaa'); useLiveNotes.getState().stoppedFor('run-0001-aaaa', 'region-unsupported'); });
+    expect(screen.getByText('Notes by Kizuna AI are not available in your region yet. We plan to support it with another service.')).toBeInTheDocument();
     expect(useLiveNotes.getState().running).toBe(false);
   });
 

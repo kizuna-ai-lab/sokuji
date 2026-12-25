@@ -2394,6 +2394,7 @@
       "refused": "Tinanggihan ng serbisyo ang kahilingan ({{status}}).",
       "sign-in": "Mag-sign in sa Kizuna AI para makasulat ng mga tala gamit ito.",
       "unavailable": "Hindi pa available ang mga tala ng Kizuna AI.",
+      "region-unsupported": "Hindi pa available sa iyong rehiyon ang mga tala ng Kizuna AI. Plano naming suportahan ito gamit ang ibang serbisyo.",
       "no-balance": "Naubos na ang balanse mo sa Kizuna AI.",
       "daily-limit": "Naabot na ang limitasyon ngayong araw para sa mga tala ng Kizuna AI. Subukang muli bukas.",
       "wallet-frozen": "Naka-freeze ang wallet mo sa Kizuna AI.",

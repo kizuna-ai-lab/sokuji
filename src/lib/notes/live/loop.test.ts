@@ -238,6 +238,21 @@ describe('the live notes loop', () => {
     expect(stopped).toEqual(['no-balance']);
   });
 
+  it('stops for good in a region without the service, with no "will try again" hint', async () => {
+    const stopped: string[] = [];
+    const { clock, model, live, hints } = setup(undefined, { onStopped: (why) => { stopped.push(why); } });
+    live.sentences([s(1)]);
+    clock.advance(LIVE_INTERVAL_MS);
+    model.calls[0].fail(new ChatError('region', { status: 404, code: 'region-unsupported', retryable: false }));
+    await flush();
+    live.sentences([s(2)]);
+    clock.advance(LIVE_INTERVAL_MS * 4);
+    await live.stop();
+    expect(stopped).toEqual(['region-unsupported']);
+    expect(model.calls).toHaveLength(1);
+    expect(hints).toEqual([]);
+  });
+
   it('sends no last update at Stop after the open one was refused for the account', async () => {
     const stopped: string[] = [];
     const { clock, model, live } = setup(undefined, { onStopped: (why) => { stopped.push(why); } });
