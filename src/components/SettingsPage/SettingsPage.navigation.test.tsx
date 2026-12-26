@@ -125,6 +125,15 @@ describe('search in the settings', () => {
     expect(listed()).toEqual(['账号与密钥']);
   });
 
+  it('the speaker labels switch finds Session and audio, by the name the interface shows', async () => {
+    render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
+    fireEvent.change(search(), { target: { value: 'Speaker labels' } });
+    expect(listed()).toEqual(['Session and audio']);
+    await changeLanguageWithLoad('zh_CN');
+    fireEvent.change(search(), { target: { value: i18n.t('settings.sonioxSpeakerLabels') } });
+    expect(listed()).toEqual(['会话与音频']);
+  });
+
   it('a found category opens on click', async () => {
     await changeLanguageWithLoad('zh_CN');
     render(<SettingsPage onClose={vi.fn()} bodies={bodies} />);
