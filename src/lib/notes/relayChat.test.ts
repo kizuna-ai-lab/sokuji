@@ -34,7 +34,7 @@ describe('the notes through Kizuna AI', () => {
     expect(JSON.parse(init.body as string)).toEqual(ownBody);
     expect(init.headers).toMatchObject({
       Authorization: 'Bearer tok', 'X-Sokuji-Session': 'run-0001', 'X-Sokuji-Payer': 'personal',
-      'X-Sokuji-Prompt': 'live-update', 'X-Sokuji-Prompt-Version': '2',
+      'X-Sokuji-Prompt': 'live-update', 'X-Sokuji-Prompt-Version': '2', 'X-Sokuji-Notes-Fallback': '1',
     });
     expect(onBalance).toHaveBeenCalledWith(123);
   });

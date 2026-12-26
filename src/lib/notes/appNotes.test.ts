@@ -129,7 +129,7 @@ describe('the notes service from the stores', () => {
     vi.stubGlobal('fetch', fetch);
     try {
       const service = await notesChatFromStores('rec-1');
-      expect(service).toMatchObject({ model: 'gpt-6-luna', service: 'kizunaai_openai' });
+      expect(service).toMatchObject({ model: '', service: 'kizunaai_openai' });
       await service!.chat({ system: 'S', prompt: 'live-update', promptVersion: 2, user: {}, effort: 'none', maxTokens: 10, signal: new AbortController().signal });
       const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
       expect(url).toBe(`${getBackendUrl()}/api/openai/chat/completions`);

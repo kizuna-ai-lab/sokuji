@@ -15,6 +15,7 @@ import { englishLanguageName, languageLabel } from '../../lib/language/label';
 import { NOTES_SIGN_IN, type NotesLanguage } from '../../lib/notes/runner';
 import { currentAuth } from '../../app/currentAuth';
 import { isKizunaAIEnabled } from '../../utils/environment';
+import { KIZUNA_NOTES } from '../../lib/notes/notesService';
 import { readNotesBody, type NoteKind, type NotesPoint } from '../../lib/notes/write';
 import { ownerWord } from '../../lib/notes/exportNotes';
 import { formatDateTime } from './format';
@@ -345,9 +346,12 @@ export function RecordNotes(p: RecordNotesProps) {
           </div>
         )}
         {/* Who wrote them (text models, part C): kept with each version since it could be told; none before. */}
-        {p.notes.writtenBy.kind === 'sokuji' && p.notes.writtenBy.service && p.notes.writtenBy.model && (
+        {p.notes.writtenBy.kind === 'sokuji' && p.notes.writtenBy.service && (p.notes.writtenBy.model || p.notes.writtenBy.service === KIZUNA_NOTES) && (
           <p className="record-notes__by">
-            {t('history.notesWrittenBy', 'Written by {{service}} with {{model}}', { service: notesServiceName(t, p.notes.writtenBy.service), model: p.notes.writtenBy.model })}
+            {/* Which model Kizuna AI's service used is its own choice; records from before hold the one asked for. */}
+            {p.notes.writtenBy.service === KIZUNA_NOTES
+              ? t('history.notesWrittenByService', 'Written by {{service}}', { service: notesServiceName(t, p.notes.writtenBy.service) })
+              : t('history.notesWrittenBy', 'Written by {{service}} with {{model}}', { service: notesServiceName(t, p.notes.writtenBy.service), model: p.notes.writtenBy.model })}
           </p>
         )}
         {isEditing(OVERVIEW) ? editor(OVERVIEW, fieldWords.overview, body.overview.text) : body.overview.text && (

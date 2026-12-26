@@ -314,7 +314,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
   const notesOptions: ProviderOptionModel[] = [
     ...(kizunaOffered || kizunaChosen ? [{
       id: KIZUNA_NOTES, name: 'Kizuna AI', icon: KizunaOpenAIIcon,
-      description: t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance.'),
+      description: t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance. In regions OpenAI does not support, Cloudflare may process the text.'),
       ...notesNeeds(kizunaOffered && !auth.signedIn ? 'sign-in' : null),
     }] : []),
     ...ownKeyNotes.filter((o) => listedNote(o)).map((o) => ({

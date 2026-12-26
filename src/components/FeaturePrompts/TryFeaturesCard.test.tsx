@@ -162,7 +162,7 @@ describe('the Try these features card', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: 'kizunaai_openai' } } as never);
     open({ liveNotes: { on: false, explained: false, access: 'sign-in' } });
     render(<TryFeaturesCard />);
-    expect(screen.getByText('OpenAI writes the notes through Kizuna AI, paid from your balance.')).toBeTruthy();
+    expect(screen.getByText('OpenAI writes the notes through Kizuna AI, paid from your balance. In regions OpenAI does not support, Cloudflare may process the text.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Set up live notes' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
     expect(useSettingsStore.getState().authOverlay).toBe('sign-in');
