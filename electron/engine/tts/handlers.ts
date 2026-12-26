@@ -21,8 +21,8 @@ export interface TtsEngineLike extends Partial<VoicesEngine> {
   readonly streaming?: boolean;
   resolved?: Record<string, unknown> | null;
   init?(modelId: string | null, device: string, language: string, pin: string | null): Promise<number> | number;
-  setVoice?(audio: Float32Array, sampleRate: number, refText: string | null): Promise<void> | void;
-  setBuiltinVoice?(name: string): Promise<void> | void;
+  setVoice?(audio: Float32Array, sampleRate: number, refText: string | null, signal?: AbortSignal): Promise<void> | void;
+  setBuiltinVoice?(name: string, signal?: AbortSignal): Promise<void> | void;
   generate?(text: string, speed: number, signal?: AbortSignal): Promise<[Uint8Array, number]>;
   generateStream?(text: string, speed: number, send: (m: Record<string, unknown>, b?: Uint8Array | null) => Promise<void>, signal: AbortSignal | undefined, msgId: unknown): Promise<void>;
   cancelActive?(): void;
@@ -150,12 +150,26 @@ const initTts: Handler = async (state, msg, _binary, conn) => {
   return [{ type: 'ready', id: msg.id, sampleRate: eng.sampleRate, loadTimeMs: ms, ...(eng.resolved ?? {}) }, null];
 };
 
+/** Aborts the moment the connection's socket closes; one per connection. */
+function closeSignal(conn: Conn): AbortSignal {
+  let signal = conn.ctx.get('tts_close_signal') as AbortSignal | undefined;
+  if (!signal) {
+    const controller = new AbortController();
+    void conn.waitClosed().then(() => controller.abort());
+    signal = controller.signal;
+    conn.ctx.set('tts_close_signal', signal);
+  }
+  return signal;
+}
+
+// A first voice may warm the model up here, and the close's cleanups wait for the handler in flight: the signal stops it.
 export const setVoiceHandler: Handler = async (state, msg, binaryIn, conn) => {
   const eng = ttsEngineFor(state, conn);
   if (!eng) return [notOwner(msg.id, 'set_voice'), null];
   const name = msg.voice;
+  const signal = conn ? closeSignal(conn) : undefined;
   if (name) {
-    await eng.setBuiltinVoice!(String(name));
+    await eng.setBuiltinVoice!(String(name), signal);
   } else {
     let audio = new Float32Array(0);
     if (binaryIn && binaryIn.byteLength > 0) {
@@ -163,7 +177,7 @@ export const setVoiceHandler: Handler = async (state, msg, binaryIn, conn) => {
       audio = new Float32Array(binaryIn.slice().buffer);              // copied: the frame need not be 4-byte aligned
     }
     const sampleRate = typeof msg.sampleRate === 'number' ? msg.sampleRate : 24000;
-    await eng.setVoice!(audio, sampleRate, typeof msg.refText === 'string' ? msg.refText : null);
+    await eng.setVoice!(audio, sampleRate, typeof msg.refText === 'string' ? msg.refText : null, signal);
   }
   return [{ type: 'ok', id: msg.id }, null];
 };

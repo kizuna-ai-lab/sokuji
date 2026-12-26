@@ -167,12 +167,13 @@ export class NativeTtsBackend {
     this.rtf = rtf;
   }
 
-  private async warmUp(): Promise<void> {
+  private async warmUp(signal?: AbortSignal): Promise<void> {
     const t0 = performance.now();
     try {
       this.warming = true;
-      await this.generate(WARM_UP_TEXT);
+      await this.generate(WARM_UP_TEXT, 1.0, signal);
     } catch (e) {
+      if (signal?.aborted) return;                                     // stopped, not failed
       seams.log('warn', `native_tts: warm-up synth failed for family='${this.family}', continuing without it: ${message(e)}`);
       return;
     } finally {
@@ -283,25 +284,28 @@ export class NativeTtsBackend {
     this.calls.at(-1)?.controller.abort();
   }
 
-  /** The one door every voice clip takes to the library: leveled first (levelVoiceClip), its transcript as it is. */
-  async setVoice(audio: Float32Array, sampleRate: number, refText = ''): Promise<void> {
+  /**
+   * The one door every voice clip takes to the library: leveled first (levelVoiceClip), its transcript as it is.
+   * `signal` stops the warm-up a first voice starts (voiceIsSet).
+   */
+  async setVoice(audio: Float32Array, sampleRate: number, refText = '', signal?: AbortSignal): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');
     await this.model.setVoice(levelVoiceClip(audio), Math.trunc(sampleRate), refText || null);
-    await this.voiceIsSet();
+    await this.voiceIsSet(signal);
   }
 
-  async setBuiltinVoice(name: string): Promise<void> {
+  async setBuiltinVoice(name: string, signal?: AbortSignal): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');
     await this.model.setPreset(name);
-    await this.voiceIsSet();
+    await this.voiceIsSet(signal);
   }
 
   /** The model has a voice: the warm-up its load could not run runs now, once, before the first sentence. */
-  private async voiceIsSet(): Promise<void> {
+  private async voiceIsSet(signal?: AbortSignal): Promise<void> {
     this.voiceSet = true;
-    if (!this.warmUpDue) return;
+    if (!this.warmUpDue || signal?.aborted) return;
     this.warmUpDue = false;
-    await this.warmUp();
+    await this.warmUp(signal);
   }
 
   setLanguage(lang: string): void {

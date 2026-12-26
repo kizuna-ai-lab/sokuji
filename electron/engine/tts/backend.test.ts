@@ -535,6 +535,22 @@ describe('default voices and the warm-up', () => {
     expect(logs.some((l) => l.includes('warm-up synth failed') && l.includes('gpu pipeline compile wedged'))).toBe(true);
   });
 
+  it('the warm-up after a voice follows the caller\'s signal: not started once aborted, and no failure to log', async () => {
+    const { b, model } = await loaded('qwen3_tts', 'vulkan');
+    await b.setVoice(new Float32Array(2400), 24000, 'hello', AbortSignal.abort());
+    expect([synths(model), b.voiceSet, b.inFlight]).toEqual([[], true, 0]);
+    const running = await loaded('qwen3_tts', 'vulkan', {});
+    const stop = new AbortController();
+    const generate = vi.spyOn(running.b, 'generate').mockImplementation((_t, _s, signal) => new Promise((_r, reject) => {
+      signal!.addEventListener('abort', () => reject(new Error('sk_tts_synth: cancelled (status -5)')));
+    }));
+    const set = running.b.setBuiltinVoice('Alba', stop.signal);
+    await vi.waitFor(() => expect(generate).toHaveBeenCalled());
+    stop.abort();
+    await set;
+    expect(logs.some((l) => l.includes('warm-up synth failed'))).toBe(false);
+  });
+
   it('a failed warm-up does not fail the load, and says so', async () => {
     const { b } = await loaded('moss_tts_nano', 'vulkan', { synthError: 'gpu pipeline compile wedged' });
     expect([b.isLoaded, b.inFlight]).toEqual([true, 0]);
