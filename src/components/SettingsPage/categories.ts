@@ -19,7 +19,7 @@ export interface Category {
   wordsKey: string;
   /** English search words, used too when a locale has none. */
   words: readonly string[];
-  /** Translation keys of names that find this category too, as the interface shows them (a provider's name). */
+  /** Translation keys of names that find this category too, as the interface shows them (a provider's name, a switch's). */
   nameKeys?: () => readonly string[];
   desktopOnly?: true;
   /** During a session: everything locked, part of it, or nothing. */
@@ -34,7 +34,7 @@ const category = (c: Omit<Category, 'titleKey' | 'wordsKey'>): Category => ({
 
 export const CATEGORIES: readonly Category[] = [
   // One category for the session and its audio (owner, 2026-12-08): the line-up is locked during a session, the audio mostly not.
-  category({ id: 'lineup', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio', 'hallucination', 'silence', 'webgpu'], lockedInSession: 'partly', shown: () => true }),
+  category({ id: 'lineup', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio', 'hallucination', 'silence', 'webgpu', 'speaker labels'], nameKeys: () => ['settings.sonioxSpeakerLabels'], lockedInSession: 'partly', shown: () => true }),
   // The app's one word list and the session background (spec §9); the extension has it too.
   category({ id: 'words', words: ['word list', 'terms', 'glossary', 'background'], lockedInSession: 'locked', shown: () => true }),
   // Every provider by the name the interface gives it: their keys and sign-ins are on this page.
