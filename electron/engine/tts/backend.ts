@@ -5,7 +5,8 @@
  *
  * - Load stages the GGUF (and a card's preset assets), from the plan's revision, for audio.cpp's loader (see
  *   staging.ts), gives pocket_tts its first preset as the default voice, and on a GPU runs one discarded warm-up synth
- *   so the first utterance does not pay the one-time pipeline compile.
+ *   so the first utterance does not pay the one-time pipeline compile, nor the reading of the weights, which some
+ *   families leave to their first synth. A model that cannot speak before a voice is set warms up when it gets its first.
  * - qwen3_tts, omnivoice and index_tts2 have no usable default voice: synthesizing before a voice is set is refused
  *   here with a clear, family-named error rather than a native one.
  * - Every voice clip reaches the library at -20 dBFS RMS, its peak at most -1 dBFS (levelVoiceClip, dsp.ts).
@@ -89,12 +90,15 @@ export class NativeTtsBackend {
   /** Bumped by unload(): a load still awaiting the library sees it was unloaded meanwhile. */
   private epoch = 0;
 
+  /** Whether the loaded model cannot speak yet, for want of a voice. */
+  private needsAVoice(): boolean {
+    return this.family !== null && (VOICE_REQUIRED_FAMILIES.has(this.family) || NEEDS_A_VOICE_FAMILIES.has(this.family)) && !this.voiceSet;
+  }
+
   private ensureVoiceReady(): void {
     // A family that needs a voice (pocket_tts) and got no preset at load (its de/es/it/pt cards ship none) is refused
     // here too, with the same message, rather than by the library.
-    if (this.family !== null && (VOICE_REQUIRED_FAMILIES.has(this.family) || NEEDS_A_VOICE_FAMILIES.has(this.family)) && !this.voiceSet) {
-      throw new BackendLoadError(`${this.family} requires a voice clip before synthesis`);
-    }
+    if (this.needsAVoice()) throw new BackendLoadError(`${this.family} requires a voice clip before synthesis`);
   }
 
   async load(modelRef: string, device: string, _computeType: string, config?: TtsConfig): Promise<void> {
@@ -135,19 +139,25 @@ export class NativeTtsBackend {
       this.sampleRate = Math.trunc(caps.sampleRate);
       this.family = family;
       this.voiceSet = false;
+      this.warmUpDue = false;
       if (config?.sessionLanguage) this.language = config.sessionLanguage;
       if (DEFAULT_PRESET_FAMILIES.has(family)) {
         const presets = await model.presets();
         if (presets.length > 0) await this.setBuiltinVoice(presets[0]);
         else seams.log('warn', `native_tts: family='${family}' has no preset to use as its default voice; a bare synth will fail until a voice is set`);
       }
-      if (device !== 'cpu' && !VOICE_REQUIRED_FAMILIES.has(family) && (!NEEDS_A_VOICE_FAMILIES.has(family) || this.voiceSet)) await this.warmUp();
+      if (device !== 'cpu') {
+        if (this.needsAVoice()) this.warmUpDue = true;     // when it gets one (voiceIsSet)
+        else await this.warmUp();
+      }
     } catch (e) {
       await this.unload();
       throw e instanceof BackendLoadError ? e : new BackendLoadError(message(e));
     }
   }
 
+  /** A GPU load that could not warm up, for want of a voice. */
+  private warmUpDue = false;
   /** True during the warm-up synth, which absorbs the first GPU pipeline compile and gets the load deadline. */
   private warming = false;
   /** The rtf measured at load (TtsEngine), for the one-shot deadline; null until then. */
@@ -277,13 +287,21 @@ export class NativeTtsBackend {
   async setVoice(audio: Float32Array, sampleRate: number, refText = ''): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');
     await this.model.setVoice(levelVoiceClip(audio), Math.trunc(sampleRate), refText || null);
-    this.voiceSet = true;
+    await this.voiceIsSet();
   }
 
   async setBuiltinVoice(name: string): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');
     await this.model.setPreset(name);
+    await this.voiceIsSet();
+  }
+
+  /** The model has a voice: the warm-up its load could not run runs now, once, before the first sentence. */
+  private async voiceIsSet(): Promise<void> {
     this.voiceSet = true;
+    if (!this.warmUpDue) return;
+    this.warmUpDue = false;
+    await this.warmUp();
   }
 
   setLanguage(lang: string): void {

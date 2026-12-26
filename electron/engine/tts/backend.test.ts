@@ -499,6 +499,42 @@ describe('default voices and the warm-up', () => {
     expect([b.isLoaded, synths(model), b.voiceSet]).toEqual([true, [], false]);
   });
 
+  // Its first synth also reads the weights (longcat_audiodit2 on an M4: 32 s, then 5 s), which the first sentence of a
+  // session paid, past its deadline when it was short.
+  it.each(['qwen3_tts', 'longcat_audiodit2'])('%s on a GPU warms up once its first voice is set, and only then', async (family) => {
+    const { b, model } = await loaded(family, 'metal', undefined, { sessionLanguage: 'zh' });
+    expect(synths(model)).toEqual([]);
+    await b.setVoice(new Float32Array(2400), 24000, 'hello');
+    expect(synths(model)).toEqual([['synth', 'Warm-up.', 'zh', 1]]);
+    await b.setVoice(new Float32Array(4800), 24000, 'another');
+    expect(synths(model)).toHaveLength(1);
+  });
+
+  it('a family that needs a voice warms up after a built-in one too, and after a clip where its card has no preset', async () => {
+    const named = await loaded('qwen3_tts', 'vulkan');
+    await named.b.setBuiltinVoice('Alba');
+    expect(synths(named.model)).toHaveLength(1);
+    const bare = await loaded('pocket_tts', 'vulkan', { needsVoice: true, presets: [] });
+    await bare.b.setVoice(new Float32Array(2400), 24000, 'hallo');
+    expect(synths(bare.model)).toHaveLength(1);
+  });
+
+  it('setting a voice does not warm up a model that did at load, nor one on the CPU', async () => {
+    const warm = await loaded('moss_tts_nano', 'vulkan');
+    await warm.b.setVoice(new Float32Array(2400), 24000);
+    expect(synths(warm.model)).toHaveLength(1);
+    const cpu = await loaded('qwen3_tts', 'cpu');
+    await cpu.b.setVoice(new Float32Array(2400), 24000, 'hello');
+    expect(synths(cpu.model)).toEqual([]);
+  });
+
+  it('a failed warm-up after the voice leaves the voice set, and says so', async () => {
+    const { b } = await loaded('qwen3_tts', 'vulkan', { synthError: 'gpu pipeline compile wedged' });
+    await b.setVoice(new Float32Array(2400), 24000, 'hello');
+    expect([b.isLoaded, b.voiceSet, b.inFlight]).toEqual([true, true, 0]);
+    expect(logs.some((l) => l.includes('warm-up synth failed') && l.includes('gpu pipeline compile wedged'))).toBe(true);
+  });
+
   it('a failed warm-up does not fail the load, and says so', async () => {
     const { b } = await loaded('moss_tts_nano', 'vulkan', { synthError: 'gpu pipeline compile wedged' });
     expect([b.isLoaded, b.inFlight]).toEqual([true, 0]);
