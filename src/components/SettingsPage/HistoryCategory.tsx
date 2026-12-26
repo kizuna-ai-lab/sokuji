@@ -20,7 +20,6 @@ import type { CategoryBodyProps } from './SettingsPage';
 import { NOTES_SERVICE_NAMES, notesServiceName } from '../History/notesExplain';
 import { useNotesSwitches } from '../History/useNotesSwitches';
 import { KIZUNA_NOTES, notesServiceOf } from '../../lib/notes/notesService';
-import { RELAY_NOTES_MODEL } from '../../lib/notes/relayChat';
 
 function Row({ id, name, line, children }: { id?: string; name: string; line?: ReactNode; children: ReactNode }) {
   return (
@@ -108,10 +107,8 @@ export function HistoryCategory(_props: CategoryBodyProps) {
           <ToggleSwitch checked={liveNotes.on} onChange={liveNotes.flip} label="" ariaLabel={liveName} />
         </Row>
         {asking === 'live' && consent}
-        {service === KIZUNA_NOTES ? (
-          // Kizuna AI writes with the one model its relay allows: nothing to choose.
-          <Row name={modelName} line={t('history.notesModelKizuna', 'Kizuna AI writes the notes with {{model}}.', { model: RELAY_NOTES_MODEL })}>{null}</Row>
-        ) : (
+        {/* Kizuna AI picks the model itself, and may change it: nothing to choose or name. */}
+        {service !== KIZUNA_NOTES && (
           // With the user's own key the model, and its reasoning, are chosen per service on the line-up's Notes card.
           <Row name={modelName} line={t('history.notesModelLineUp', 'Chosen with the notes service, on the Notes card of Session and audio.')}>
             <button type="button" className="model-row__btn" onClick={() => navigateToSettings('lineup')}>

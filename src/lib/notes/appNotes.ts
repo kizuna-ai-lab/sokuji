@@ -34,7 +34,7 @@ import { useAccountStore } from '../../stores/accountStore';
 import { getBackendUrl } from '../../utils/environment';
 import { accountPayer } from '../session/payerChoice';
 import { ChatError, type ChatPort } from './chat';
-import { relayChat, RELAY_NOTES_MODEL } from './relayChat';
+import { relayChat } from './relayChat';
 import { createNotesRunner, type NotesLanguage, type NotesRunner } from './runner';
 import { textModelNotesChat } from './textModelChat';
 
@@ -151,7 +151,8 @@ export async function notesChatFromStores(
       payer: accountPayer(useAccountStore.getState().account),
       ...(o.onBalance ? { onBalance: o.onBalance } : {}),
     });
-    return { chat, model: RELAY_NOTES_MODEL, service };
+    // Which model writes them is the relay's choice, not known here: a record keeps none.
+    return { chat, model: '', service };
   }
   const { own, settings, credentials } = r;
   const apiKey = credentials.apiKey?.trim() || undefined;

@@ -131,15 +131,15 @@ describe('notes after the session', () => {
     expect(useSettingsStore.getState().notesAfterSession).toBe(false);
   });
 
-  it('with Kizuna AI, explains that the text goes through Kizuna AI to OpenAI and who pays, and names the one model', async () => {
+  it('with Kizuna AI, explains that the text goes through Kizuna AI to OpenAI or Cloudflare and who pays, and offers and names no model', async () => {
     useLineUpStore.setState({ lineUp: { ...soniox, summarisation: 'kizunaai_openai' }, stored: true });
     render(<HistoryCategory locked={false} />);
     await settle();
-    expect(within(row('Notes model')).queryByRole('combobox')).toBeNull();
-    expect(within(row('Notes model')).getByText('Kizuna AI writes the notes with gpt-6-luna.')).toBeInTheDocument();
+    expect(screen.queryByText('Notes model')).toBeNull();
+    expect(screen.queryByText(/gpt-6-luna/)).toBeNull();
     fireEvent.click(toggle());
     const explained = screen.getByRole('group', { name: 'Before notes are written' });
-    expect(within(explained).getByText(/go through Kizuna AI’s server to OpenAI/)).toBeInTheDocument();
+    expect(within(explained).getByText(/go through Kizuna AI’s server to OpenAI/)).toHaveTextContent('In regions OpenAI does not support, Cloudflare may process the text.');
     expect(within(explained).getByText(/the spellings in your word list/)).toBeInTheDocument();
     expect(within(explained).getByText(/paid from the balance that pays for your sessions/)).toBeInTheDocument();
     expect(within(explained).queryByText(/your own key/)).toBeNull();
@@ -236,7 +236,7 @@ describe('live notes during a session', () => {
     fireEvent.click(toggle());
     const explained = screen.getByRole('group', { name: 'Before live notes are written' });
     expect(within(explained).getByText(/every 20 seconds/)).toBeInTheDocument();
-    expect(within(explained).getByText(/go through Kizuna AI’s server to OpenAI/)).toBeInTheDocument();
+    expect(within(explained).getByText(/go through Kizuna AI’s server to OpenAI/)).toHaveTextContent('In regions OpenAI does not support, Cloudflare may process the text.');
     expect(within(explained).getByText(/paid from the balance that pays for your sessions/)).toBeInTheDocument();
   });
 
