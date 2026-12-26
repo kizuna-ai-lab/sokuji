@@ -19,7 +19,7 @@ export function notesServiceName(t: TFunction, service: string): string {
 /** How the notes service `service` writes the notes and who pays, as the line-up's notes card says it; '' for one it does not know. */
 export function notesServiceLine(t: TFunction, service: string): string {
   switch (service) {
-    case KIZUNA_NOTES: return t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance.');
+    case KIZUNA_NOTES: return t('settingsPage.lineup.notesKizunaLine', 'OpenAI writes the notes through Kizuna AI, paid from your balance. In regions OpenAI does not support, Cloudflare may process the text.');
     case OPENAI_NOTES: return t('settingsPage.lineup.notesOpenAiLine', 'Writes the notes with your own OpenAI key.');
     case GEMINI_NOTES: return t('settingsPage.lineup.notesGeminiLine', 'Writes the notes with your own Gemini key.');
     case COMPATIBLE_NOTES: return t('settingsPage.lineup.notesCompatibleLine', 'Writes the notes with the service at the address you enter.');
@@ -31,8 +31,8 @@ export function notesServiceLine(t: TFunction, service: string): string {
 export function notesExplanation(t: TFunction, service: string, which: 'after' | 'live'): string {
   if (service === KIZUNA_NOTES) {
     return which === 'live'
-      ? t('history.liveExplainKizuna', 'During a session, every 20 seconds the new sentences (their text, numbers, and which side and speaker said them), the notes so far and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.')
-      : t('history.notesExplainKizuna', 'For each session, the text of its sentences, their numbers, which side and speaker said them, and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation.');
+      ? t('history.liveExplainKizuna', 'During a session, every 20 seconds the new sentences (their text, numbers, and which side and speaker said them), the notes so far and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation. In regions OpenAI does not support, Cloudflare may process the text.')
+      : t('history.notesExplainKizuna', 'For each session, the text of its sentences, their numbers, which side and speaker said them, and the spellings in your word list go through Kizuna AI’s server to OpenAI, which writes the notes. Kizuna AI keeps none of it. It is paid from the balance that pays for your sessions. Never the audio or the translation. In regions OpenAI does not support, Cloudflare may process the text.');
   }
   const name = notesServiceName(t, service);
   return which === 'live'

@@ -2,12 +2,12 @@
 //
 // The notes written by Kizuna AI: the chat port over our relay (`POST <backend>/api/openai/chat/completions`). The body
 // is the one an own key sends (`chatBody`) with the system message left empty: the relay puts in its own copy of the
-// prompt the headers name. Only the address and the credential differ otherwise, and four headers say which meeting it
-// is for, who pays, and which prompt and version it is. The relay's own refusals come in OpenAI's error shape and are
-// read by their code.
+// prompt the headers name. Only the address and the credential differ otherwise, and headers say which meeting it is
+// for, who pays, which prompt and version it is, and that another service may write them where OpenAI does
+// not. The relay's own refusals come in OpenAI's error shape and are read by their code.
 import { abortError, answerOf, chatBody, ChatError, RATE_LIMIT_WAITS, refusalOf, wait, type ChatPort, type NotesUsage } from './chat';
 
-/** The one model the relay writes notes with. */
+/** The model asked for; where OpenAI refuses the region the relay may use another, which it does not name. */
 export const RELAY_NOTES_MODEL = 'gpt-6-luna';
 
 /** The relay's codes, as the notes name them; absent from the table: final, with the service's message. */
@@ -55,6 +55,8 @@ export function relayChat(o: RelayChatOptions): ChatPort {
       'X-Sokuji-Prompt-Version': String(r.promptVersion),
       ...(o.sessionRef ? { 'X-Sokuji-Session': o.sessionRef } : {}),
       ...(o.payer ? { 'X-Sokuji-Payer': o.payer } : {}),
+      // This version's texts say that Cloudflare may process the notes' text where OpenAI does not support the region.
+      'X-Sokuji-Notes-Fallback': '1',
     };
     for (let waited = 0; ; ) {
       const response = await send(url, { method: 'POST', headers, body, signal: r.signal });
