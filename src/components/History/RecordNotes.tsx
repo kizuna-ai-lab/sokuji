@@ -346,9 +346,9 @@ export function RecordNotes(p: RecordNotesProps) {
           </div>
         )}
         {/* Who wrote them (text models, part C): kept with each version since it could be told; none before. */}
-        {p.notes.writtenBy.kind === 'sokuji' && p.notes.writtenBy.service && p.notes.writtenBy.model && (
+        {p.notes.writtenBy.kind === 'sokuji' && p.notes.writtenBy.service && (p.notes.writtenBy.model || p.notes.writtenBy.service === KIZUNA_NOTES) && (
           <p className="record-notes__by">
-            {/* Which model Kizuna AI's service used is its own choice: the record holds only the one asked for. */}
+            {/* Which model Kizuna AI's service used is its own choice; records from before hold the one asked for. */}
             {p.notes.writtenBy.service === KIZUNA_NOTES
               ? t('history.notesWrittenByService', 'Written by {{service}}', { service: notesServiceName(t, p.notes.writtenBy.service) })
               : t('history.notesWrittenBy', 'Written by {{service}} with {{model}}', { service: notesServiceName(t, p.notes.writtenBy.service), model: p.notes.writtenBy.model })}

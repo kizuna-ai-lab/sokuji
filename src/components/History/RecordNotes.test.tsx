@@ -82,6 +82,9 @@ describe("a record's notes", () => {
     render(<RecordNotes {...props({ notes: by('kizunaai_openai', 'gpt-6-luna') })} />);
     expect(screen.getByText('Written by Kizuna AI')).toBeInTheDocument();
     cleanup();
+    render(<RecordNotes {...props({ notes: by('kizunaai_openai', '') })} />);
+    expect(screen.getByText('Written by Kizuna AI')).toBeInTheDocument();
+    cleanup();
     render(<RecordNotes {...props()} />);
     expect(screen.queryByText(/^Written by /)).toBeNull();
   });
