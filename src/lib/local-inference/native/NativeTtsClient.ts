@@ -129,12 +129,13 @@ export class NativeTtsClient {
     };
   }
 
-  /** Select a built-in voice by name (applies to subsequent generate calls). */
-  async setVoice(name: string): Promise<void> { await this.conn.request({ type: 'set_voice', voice: name }); }
+  /** Select a built-in voice by name (applies to subsequent generate calls). May take as long as a load: a model that
+   *  cannot speak without a voice is warmed up, its weights read, when it gets its first. */
+  async setVoice(name: string): Promise<void> { await this.conn.request({ type: 'set_voice', voice: name }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS }); }
 
   async setReferenceVoice(audio: Float32Array, sampleRate: number, refText?: string): Promise<void> {
     this.conn.sendBinary(audio);                         // binary frame precedes the control message; pass the view so a subarray isn't over-sent
-    await this.conn.request({ type: 'set_voice', sampleRate, ...(refText ? { refText } : {}) });
+    await this.conn.request({ type: 'set_voice', sampleRate, ...(refText ? { refText } : {}) }, { timeoutMs: INIT_REQUEST_TIMEOUT_MS });
   }
 
   /** How long this synthesis may take before the renderer stops waiting.

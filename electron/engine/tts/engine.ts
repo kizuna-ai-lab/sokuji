@@ -19,8 +19,8 @@ export interface TtsBackendLike {
   readonly CLONES?: boolean;
   generate(text: string, speed?: number, signal?: AbortSignal): Promise<[Float32Array, number, number, number?]>;
   generateStream?(text: string, speed: number, signal: AbortSignal | undefined, onChunk: OnChunk): Promise<void>;
-  setVoice?(audio: Float32Array, sampleRate: number, refText?: string): Promise<void> | void;
-  setBuiltinVoice?(name: string): Promise<void> | void;
+  setVoice?(audio: Float32Array, sampleRate: number, refText?: string, signal?: AbortSignal): Promise<void> | void;
+  setBuiltinVoice?(name: string, signal?: AbortSignal): Promise<void> | void;
   setLanguage?(lang: string): void;
   /** The rtf measured at load, so a one-shot synth's deadline fits the card's speed. */
   setRtf?(rtf: number | null): void;
@@ -84,12 +84,13 @@ export class TtsEngine {
     return Math.trunc(engineSeams.now() - t0);
   }
 
-  async setVoice(audio: Float32Array, sampleRate: number, refText: string | null = null): Promise<void> {
-    await this.backend!.setVoice!(audio, Math.trunc(sampleRate), refText || '');
+  /** `signal` cancels the warm-up a first voice may start. */
+  async setVoice(audio: Float32Array, sampleRate: number, refText: string | null = null, signal?: AbortSignal): Promise<void> {
+    await this.backend!.setVoice!(audio, Math.trunc(sampleRate), refText || '', signal);
   }
 
-  async setBuiltinVoice(name: string): Promise<void> {
-    await this.backend!.setBuiltinVoice!(name);
+  async setBuiltinVoice(name: string, signal?: AbortSignal): Promise<void> {
+    await this.backend!.setBuiltinVoice!(name, signal);
   }
 
   async listBuiltinVoices(): Promise<string[]> {

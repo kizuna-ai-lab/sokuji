@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { NativeTtsClient } from './NativeTtsClient';
 import { FakeSidecarConnection } from './SidecarConnection.fake';
-import { SidecarTimeoutError } from './SidecarConnection';
+import { INIT_REQUEST_TIMEOUT_MS, SidecarTimeoutError } from './SidecarConnection';
 import { createVirtualClock } from '../../contract/clock';
 
 async function initClient(conn: FakeSidecarConnection, streaming: boolean) {
@@ -181,6 +181,15 @@ describe('NativeTtsClient voice selection', () => {
     expect(setSent).toMatchObject({ type: 'set_voice', sampleRate: 24000, refText: 'hello' });
     conn.emit({ type: 'ok', id: setSent.id });
     await expect(p).resolves.toBeUndefined();
+  });
+
+  it('setting a voice may take as long as a load: the first one warms the model up on a GPU', async () => {
+    const conn = new FakeSidecarConnection();
+    const c = await initClient(conn, true);
+    const optsOf = (i: number) => conn.requestOpts[conn.sent.indexOf(conn.sent.filter((m) => m.type === 'set_voice')[i])];
+    void c.setReferenceVoice(new Float32Array([0.1]), 24000, 'hello');
+    void c.setVoice('Alba');
+    expect([optsOf(0)?.timeoutMs, optsOf(1)?.timeoutMs]).toEqual([INIT_REQUEST_TIMEOUT_MS, INIT_REQUEST_TIMEOUT_MS]);
   });
 
 });

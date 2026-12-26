@@ -157,6 +157,28 @@ describe('set_voice', () => {
     expect(calls).toEqual([['clip', 240, 24000, null], ['clip', 0, 24000, null]]);
   });
 
+  // The first voice of a model that needs one warms it up inside this request, and the close's cleanups wait for it.
+  it.each(['a name', 'a clip'])('%s: the socket closing aborts what the voice started, at once', async (kind) => {
+    let signal: AbortSignal | undefined;
+    const until = (s?: AbortSignal) => { signal = s; return new Promise<void>((r) => { s?.addEventListener('abort', () => r()); }); };
+    let closed = 0;
+    const state = stateWith(() => ({
+      sampleRate: 24000, resolved: null, init: async () => 1, close: () => { closed++; },
+      setBuiltinVoice: (_n: string, s?: AbortSignal) => until(s),
+      setVoice: (_a: Float32Array, _sr: number, _t: string | null, s?: AbortSignal) => until(s),
+    }));
+    const socket = new FakeSocket();
+    const h = attach(state, socket, () => {});
+    socket.message(JSON.stringify({ type: 'tts_init', id: 1 }));
+    await h.settled();
+    socket.message(JSON.stringify({ type: 'set_voice', id: 2, ...(kind === 'a name' ? { voice: 'Ava' } : { sampleRate: 24000 }) }));
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    expect(signal!.aborted).toBe(false);
+    socket.close();
+    await h.done;
+    expect([signal!.aborted, closed]).toEqual([true, 1]);
+  });
+
   it('a connection that never ran tts_init gets not_owner', async () => {
     const state = stateWith(() => ({ init: async () => 1, setBuiltinVoice() {} }));
     const [reply] = await call(state, { type: 'set_voice', id: 4, voice: 'Ava' }, connOf().conn);
