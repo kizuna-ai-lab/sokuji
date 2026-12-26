@@ -286,7 +286,7 @@ export class NativeTtsBackend {
 
   /**
    * The one door every voice clip takes to the library: leveled first (levelVoiceClip), its transcript as it is.
-   * `signal` stops the warm-up a first voice starts (voiceIsSet).
+   * `signal` cancels the warm-up a first voice starts (voiceIsSet), as it does any synth: an offline one runs to its end.
    */
   async setVoice(audio: Float32Array, sampleRate: number, refText = '', signal?: AbortSignal): Promise<void> {
     if (this.model === null) throw new BackendLoadError('native_tts not loaded');

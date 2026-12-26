@@ -162,7 +162,8 @@ function closeSignal(conn: Conn): AbortSignal {
   return signal;
 }
 
-// A first voice may warm the model up here, and the close's cleanups wait for the handler in flight: the signal stops it.
+// A first voice may warm the model up here, and the close's cleanups wait for the handler in flight, so the signal cancels
+// that warm-up: before it starts, or at a streaming synth's next chunk. An offline synth runs to its end (node/src/tts.cpp).
 export const setVoiceHandler: Handler = async (state, msg, binaryIn, conn) => {
   const eng = ttsEngineFor(state, conn);
   if (!eng) return [notOwner(msg.id, 'set_voice'), null];

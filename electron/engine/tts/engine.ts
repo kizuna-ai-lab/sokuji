@@ -84,7 +84,7 @@ export class TtsEngine {
     return Math.trunc(engineSeams.now() - t0);
   }
 
-  /** `signal` stops the warm-up a first voice may start. */
+  /** `signal` cancels the warm-up a first voice may start. */
   async setVoice(audio: Float32Array, sampleRate: number, refText: string | null = null, signal?: AbortSignal): Promise<void> {
     await this.backend!.setVoice!(audio, Math.trunc(sampleRate), refText || '', signal);
   }
