@@ -139,6 +139,25 @@ describe('compose', () => {
         expect(shape(compose(lineUp, given))).toEqual(expected);
       });
 
+      it('all on this device with the speech apart: its text unit and its voice, said to be apart; nothing else is cut', () => {
+        const plan = compose(all('local_inference'), { ...given, speechApart: true }) as RunPlan;
+        expect(shape(plan)).toEqual([['local_inference', 'whole', ['transcription', 'translation']], ['local_inference', 'speech', ['speech']]]);
+        expect(plan.speechApart).toBe(true);
+        for (const lineUp of [
+          { transcription: 'local_inference', translation: 'local_inference', speech: 'edge' },
+          { transcription: 'soniox', translation: 'local_inference', speech: 'local_inference' },
+          all('soniox'),
+        ]) expect(compose(lineUp, { ...given, speechApart: true }), JSON.stringify(lineUp)).toEqual(compose(lineUp, given));
+      });
+
+      it('a service that has no voice apart, or whose stages go together, keeps its one unit', () => {
+        const gemini = { ...on('gemini', [whole, text, voice]), speechApart: true };
+        expect(shape(compose(all('gemini'), gemini))).toEqual([['gemini', 'whole', RUN_STAGES]]);
+        const noVoice = compose(all('local_inference'), { ...on('local_inference', [whole, text]), speechApart: true }) as RunPlan;
+        expect(shape(noVoice)).toEqual([['local_inference', 'whole', RUN_STAGES]]);
+        expect(noVoice.speechApart).toBeUndefined();
+      });
+
       it('an all-local line-up is the plan of the provider alone, on the very unit it declares', () => {
         const plan = compose(all('local_inference'), given) as RunPlan;
         expect(plan.units).toHaveLength(1);

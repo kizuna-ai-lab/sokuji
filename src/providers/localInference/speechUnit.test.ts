@@ -670,6 +670,40 @@ describe("the local provider's speech unit", () => {
     });
   });
 
+  describe("the memory budget where the local provider's own text unit runs apart from its voice", () => {
+    const budget = (mb: number) => localStorage.setItem('debug:device-memory', String(mb / (0.75 * 1024)));
+    const refused = { refused: 'The models need more memory than this device has.', code: 'memory_exceeded' };
+    const built = (direction: SessionContext['direction'], speech: boolean, reversed = false) =>
+      localSpeechUnit.build(ctx(direction, speech), SETTINGS, { ...shared({ reversed }), speechApart: { legSpeaks: speech } }) as LocalSpeechConfig;
+
+    beforeEach(() => { mockSizes = { 'asr-ja': 400, 'asr-en': 400, mt: 300, 'tts-en': 100, 'tts-ja': 100 }; });
+
+    it('counts recognition and translation with the voice, on a silent leg too', () => {
+      const speaker = built(JA_EN, true);
+      expect(speaker).toMatchObject({ modelId: 'tts-en', beside: ['asr-ja', 'mt'] });
+      budget(800);
+      expect(admitLocalSpeech({ speaker }, [])).toBe(true);
+      budget(799);
+      expect(admitLocalSpeech({ speaker }, [])).toEqual(refused);
+      const silent = built(EN_JA, false, true);
+      expect(silent).toEqual({ off: true, beside: ['asr-en', 'mt'] });
+      budget(1500);
+      expect(admitLocalSpeech({ speaker, participant: silent }, [])).toBe(true);
+      budget(1499);
+      expect(admitLocalSpeech({ speaker, participant: silent }, [])).toEqual(refused);
+    });
+
+    it("over budget by the other side's voice alone, gives that one up and says so, as the one session does", () => {
+      const configs = { speaker: built(JA_EN, true), participant: built(EN_JA, true, true) };
+      budget(1600);
+      expect(admitLocalSpeech(configs, [])).toBe(true);
+      budget(1599);
+      expect(admitLocalSpeech(configs, [])).toEqual({ configs: { participant: { off: true, unavailable: 'participant_tts_over_budget', beside: ['asr-en', 'mt'] } } });
+      budget(1499);
+      expect(admitLocalSpeech(configs, [])).toEqual(refused);
+    });
+  });
+
   describe('row synthesis completion and ref-scoped synthesis failure', () => {
     it('emits tts_segment_lost with the ref and speechEnded when synthesis fails without producing audio', async () => {
       const t = await setup();

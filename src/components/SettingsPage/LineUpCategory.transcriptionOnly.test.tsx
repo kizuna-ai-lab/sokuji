@@ -64,8 +64,7 @@ afterEach(() => cleanup());
 describe('transcription only on the Line-up tab', () => {
   it('has no switch of its own: Translate on the drawing turns it on, and the cards follow', async () => {
     render(<LineUpCategory locked={false} />);
-    // Its one switch is the Translation card's own: it optimizes, it does not turn translation on.
-    expect(screen.getAllByRole('switch').map((e) => e.getAttribute('aria-label'))).toEqual(['Optimize translation before speaking']);
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByText(SOON)).toBeNull();
     await act(async () => { await useLineUpStore.getState().setTranscriptionOnly(true); });
     expect(screen.getAllByText(SOON)).toHaveLength(2);

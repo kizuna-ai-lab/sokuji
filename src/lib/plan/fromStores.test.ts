@@ -27,6 +27,7 @@ import { sonioxProvider } from '../../providers/soniox/provider';
 import { storedLocalStages, useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import useAudioStore from '../../stores/audioStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { planFromStores, usePlan, useStageUnit } from './fromStores';
 import { checkStagesOf, providersIn, transcriptionProvider } from './read';
@@ -47,6 +48,63 @@ beforeEach(() => {
   runsOn(null);
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, legs: ['speaker'] });
   useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null });
+});
+
+describe('an all-local line-up with my translation polished before it is spoken', () => {
+  const units = () => {
+    const found = planFromStores();
+    if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
+    return found.plan.units.map((u) => u.stages);
+  };
+  const ONE = [['transcription', 'translation', 'speech']];
+  const TWO = [['transcription', 'translation'], ['speech']];
+  const asked = { optimizeSpeechProvider: 'openai_text', reviewSpeech: true, textOnly: false };
+  const lineUp: LineUp = { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null };
+  beforeEach(() => {
+    useLineUpStore.setState({ lineUp, stored: true });
+    useAudioStore.setState({ mode: 'speaker' });
+    useProviderStore.setState({ entries: { local_inference: { settings: localInferenceProvider.settings.defaults, credentials: {}, pair } } });
+  });
+  afterEach(() => {
+    useSettingsStore.setState({ optimizeSpeechProvider: '', reviewSpeech: false, textOnly: false });
+    useAudioStore.setState({ mode: 'speaker' });
+  });
+
+  it('is two units while polishing applies, and one otherwise', () => {
+    expect(units()).toEqual(ONE);
+    useSettingsStore.setState(asked);
+    expect(units()).toEqual(TWO);
+    for (const off of [{ optimizeSpeechProvider: '' }, { reviewSpeech: false }, { textOnly: true }]) {
+      useSettingsStore.setState({ ...asked, ...off });
+      expect(units(), JSON.stringify(off)).toEqual(ONE);
+    }
+  });
+
+  it('is one unit where my side does not run or only transcribes: only my speech is polished', () => {
+    useSettingsStore.setState(asked);
+    useAudioStore.setState({ mode: 'participant' });
+    expect(units()).toEqual(ONE);
+    useAudioStore.setState({ mode: 'both' });
+    expect(units()).toEqual(TWO);
+    useLineUpStore.setState({ lineUp: withTranslateSides(lineUp, { speaker: false, participant: true }) });
+    expect(units()).toEqual(ONE);
+  });
+
+  it('is the same with no line-up stored yet', () => {
+    useLineUpStore.setState({ lineUp: null, stored: false });
+    runsOn('local_inference');
+    expect(units()).toEqual(ONE);
+    useSettingsStore.setState(asked);
+    expect(units()).toEqual(TWO);
+  });
+
+  it('a component that reads the plan hears the setting', () => {
+    const { result } = renderHook(() => usePlan());
+    const count = () => (result.current.state === 'ready' ? result.current.plan.units.length : 0);
+    expect(count()).toBe(1);
+    act(() => { useSettingsStore.setState(asked); });
+    expect(count()).toBe(2);
+  });
 });
 
 describe('planFromStores', () => {

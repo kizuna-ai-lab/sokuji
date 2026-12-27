@@ -34,7 +34,10 @@ vi.mock('../../utils/environment', () => ({
 const settings = { textOnly: false, navigate: vi.fn() };
 vi.mock('../../stores/settingsStore', () => ({
   useNavigateToSettings: () => settings.navigate,
-  useSettingsStore: (pick: (s: unknown) => unknown) => pick({ textOnly: settings.textOnly }),
+  useSettingsStore: Object.assign((pick: (s: unknown) => unknown) => pick({ textOnly: settings.textOnly }), {
+    getState: () => ({ textOnly: settings.textOnly, optimizeSpeechProvider: '', reviewSpeech: false }),
+    subscribe: () => () => {},
+  }),
 }));
 
 const store = {

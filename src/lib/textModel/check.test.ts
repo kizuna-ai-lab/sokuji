@@ -14,6 +14,7 @@ const KEY = 'test-key-0000';
 const CTX: CheckContext = { pair: { source: 'en', target: 'ja' }, legs: ['speaker'], stages: ['translation'] };
 const SETTINGS: TextModelStageSettings = {
   translationModel: DEFAULT_MODEL_CHOICE, translationReasoning: DEFAULT_REASONING_CHOICE, notesModel: DEFAULT_MODEL_CHOICE, notesReasoning: DEFAULT_NOTES_REASONING_CHOICE,
+  optimizeModel: DEFAULT_MODEL_CHOICE, optimizeReasoning: DEFAULT_REASONING_CHOICE,
 };
 
 type Reply = { status: number; body: unknown } | 'hang';

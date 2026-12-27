@@ -75,6 +75,11 @@ export interface SharedSettings {
    */
   sidesDiffer?: boolean;
   /**
+   * The provider's own speech is apart from its translation in this run (`RunPlanOf.speechApart`), and whether this
+   * leg speaks: the models of both units load together, so a builder counts the other's. Set by the run; absent: not apart.
+   */
+  speechApart?: { legSpeaks: boolean };
+  /**
    * The stored line-up as the run froze it at its start: the id each stage was given to. A builder whose provider
    * runs a stage in more than one way reads it here (the local provider: Bing or a local model, Edge or a local
    * voice). Absent: no stored line-up is what runs, or the caller is not a run.
@@ -185,6 +190,11 @@ export interface RunPlanOf<P> {
   /** In the order transcription, translation, speech; a unit that occupies several appears once. */
   units: readonly PlannedUnitOf<P>[];
   byStage: StageUnits<P>;
+  /**
+   * One unit would have translated and spoken; its provider speaks through a unit of its own here, so that something
+   * may come between (`ComposeInput.speechApart`). What that unit alone would have run still runs. Absent: no such cut.
+   */
+  speechApart?: true;
 }
 
 /** One global setting (D15). Push-to-talk and push-to-translate are the same to an adapter: manual turns. */

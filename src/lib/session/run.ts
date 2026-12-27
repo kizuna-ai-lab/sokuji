@@ -462,6 +462,7 @@ export class Run {
       // Which leg this is, told outright: a same-language pair (en → en) gives both legs one direction, which no direction test can tell apart.
       const built = buildPlan(planForLeg(shape, leg), contexts[leg]!, { accounts }, (unit): SharedSettings => ({
         ...sharedOf(unit),
+        ...(planForLeg(shape, leg).speechApart ? { speechApart: { legSpeaks: contexts[leg]!.speech } } : {}),
         reversed: () => leg === 'participant',
       }));
       if ('refused' in built) {

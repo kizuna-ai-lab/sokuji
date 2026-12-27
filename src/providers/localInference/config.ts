@@ -265,7 +265,7 @@ function readDebugNumber(key: string): number | null {
 }
 
 /** The models these configs load: every leg's ASR, its translation model when a real engine loads (AST shares the ASR engine, so no second model to count), and TTS where a leg speaks. */
-function modelIdsOf(configs: Partial<Record<LegName, LocalInferenceConfig>>): string[] {
+export function modelIdsOf(configs: Partial<Record<LegName, LocalInferenceConfig>>): string[] {
   const ids: string[] = [];
   for (const config of Object.values(configs)) {
     if (!config) continue;

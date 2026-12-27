@@ -2152,20 +2152,20 @@ describe('languages and line-up — the WebGPU recognition filter', () => {
   });
 });
 
-describe('Optimize translation before speaking', () => {
-  const LABEL = 'Optimize translation before speaking';
-  it('is on the Translation card itself, outside the service options, whichever service translates', () => {
+describe('polishing a translation', () => {
+  it('stands after the card that holds the translation, before the speech, and is no stage card while off', () => {
+    const after = (id: string) => document.getElementById(id)?.nextElementSibling?.id;
     useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
     runsOn('soniox');
     const { unmount } = render(<LineUpCategory locked={false} />);
-    const toggle = screen.getByRole('switch', { name: LABEL });
-    expect(toggle.closest('.lineup-stage')).toBe(document.getElementById('lineup-translation-section'));
-    expect(toggle.closest('.lineup-stage__options')).toBeNull();
+    expect(after('lineup-translation-section')).toBe('lineup-optimize-section');
+    expect(after('lineup-optimize-section')).toBe('lineup-speech-section');
+    expect(document.getElementById('lineup-optimize-section')).not.toHaveClass('lineup-stage');
     unmount();
 
-    // One service for the transcription and the translation: the translation's part of the shared card.
+    // One service for the transcription and the translation: after their shared card.
     useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null }, stored: true });
     render(<LineUpCategory locked={false} />);
-    expect(screen.getByRole('switch', { name: LABEL }).closest('.lineup-stage__part')).toBe(document.getElementById('lineup-translation-part-section'));
+    expect(after('lineup-transcription-section')).toBe('lineup-optimize-section');
   });
 });

@@ -27,8 +27,8 @@ export function textModelIds(service: TextModelService, ids: readonly string[]):
   return [...new Set(kept)];
 }
 
-/** The stages a text model serves: the translation, a run stage; the notes, which are not one. */
-export type TextModelStage = 'translation' | 'notes';
+/** What a text model serves: the translation, a run stage; the notes and polishing a translation, which are not one. */
+export type TextModelStage = 'translation' | 'notes' | 'optimize';
 
 /**
  * The models chosen when the user has chosen none, in order of preference: fast, cheap, and good enough for a

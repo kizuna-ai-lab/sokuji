@@ -166,6 +166,11 @@ export class SpeechOptimizer {
       if (existing.raw === raw && existing.pending) return;
       this.drop(existing);
     }
+    // Skipped or cleared while it was still being translated: nothing will speak it, so nothing is asked.
+    if (this.deps.canSpeak && !this.deps.canSpeak(leg, ref)) {
+      if (existing) this.deps.onChange();
+      return;
+    }
     const controller = new AbortController();
     const job: OptJob = {
       key, leg, ref, raw, spoken: raw, pending: true, seq: ++this.seq,

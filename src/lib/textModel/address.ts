@@ -54,6 +54,11 @@ export function sendsKeyInClear(baseUrl: string, apiKey: string): boolean {
   return apiKey.trim() !== '' && sendsInClear(baseUrl);
 }
 
+/** An address on this computer: what is sent to it does not leave it. */
+export function onThisComputer(baseUrl: string): boolean {
+  return compatibleAddressProblem(baseUrl) === null && LOCAL_HOSTS.has(new URL(normaliseBaseUrl(baseUrl)).hostname);
+}
+
 /** A usable plain-http address off this computer: whatever is sent to it, key or text, crosses the network unencrypted. */
 export function sendsInClear(baseUrl: string): boolean {
   if (compatibleAddressProblem(baseUrl) !== null) return false;

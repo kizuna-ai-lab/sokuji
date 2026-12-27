@@ -23,6 +23,11 @@ export interface ComposeInput {
    * option the app does not offer yet.
    */
   catalog?: readonly ProviderCaps[];
+  /**
+   * Something comes between the translation and the voice (the translation is polished before it is spoken): a host
+   * that would serve both with one unit serves them with two, where it has them. One that has not keeps its one unit.
+   */
+  speechApart?: boolean;
 }
 
 /**
@@ -122,6 +127,7 @@ export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, in
 
   const units: PlannedUnit[] = [];
   const byStage = {} as Record<RunStage, PlannedUnit>;
+  let speechApart = false;
   for (const [host, asked] of groups) {
     const provider = hosts.get(host)!;
     const s = input.settings(provider.id);
@@ -134,15 +140,25 @@ export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, in
       }
       return undefined;
     };
-    let planned: PlannedUnit[] | undefined;
-    for (const parts of sharings(asked, options)) {
-      const found = parts.map(serving);
-      if (found.every((unit): unit is PlannedUnit => unit !== undefined)) {
-        planned = found;
-        break;
+    /** The units of the first of these sharings that the host has a unit for each part of. */
+    const covering = (ways: RunStage[][][]): PlannedUnit[] | undefined => {
+      for (const parts of ways) {
+        const found = parts.map(serving);
+        if (found.every((unit): unit is PlannedUnit => unit !== undefined)) return found;
+      }
+      return undefined;
+    };
+    const joined = (parts: readonly (readonly RunStage[])[]) => parts.some((part) => part.includes('translation') && part.includes('speech'));
+    const ways = sharings(asked, options);
+    let planned = covering(ways);
+    if (!planned) return noUnit(asked, options);
+    if (input.speechApart && joined(planned.map((unit) => unit.stages))) {
+      const apart = covering(ways.filter((parts) => !joined(parts)));
+      if (apart) {
+        planned = apart;
+        speechApart = true;
       }
     }
-    if (!planned) return noUnit(asked, options);
     for (const unit of planned) {
       units.push(unit);
       for (const stage of unit.stages) byStage[stage] = unit;
@@ -155,5 +171,5 @@ export function compose(lineUp: Pick<LineUp, RunStage | 'transcriptionOnly'>, in
   // language the voice does not speak, face-to-face) is `checkPlan`'s, asked by the gate.
   const refusal = voiceRefusal(options) ?? twoManaged(units);
   if (refusal) return refusal;
-  return { units, byStage };
+  return { units, byStage, ...(speechApart ? { speechApart } : {}) };
 }

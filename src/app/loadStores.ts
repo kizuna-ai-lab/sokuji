@@ -14,6 +14,7 @@ import { optionFor } from '../lib/lineup/catalog';
 import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
+import { planFromStores } from '../lib/plan/fromStores';
 import { asSonioxRegion } from '../lib/soniox/regions';
 import { awaitsKeys, migrateAll } from '../lib/keys/migrate';
 import { isMissing, readCredentials } from '../lib/provider/credentials';
@@ -21,6 +22,7 @@ import type { Clock } from '../lib/contract/clock';
 import { realClock } from '../lib/contract/clock';
 import type { AuthContext } from '../lib/run/types';
 import { textModelList } from '../lib/textModel/modelList';
+import { optimizeAsked, optimizeBlockedBy } from '../lib/textModel/optimizeScope';
 import { rememberOptimizeModelIds, TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
 import { migrateTextModelSettings } from '../lib/textModel/unit';
 import { presentProviders, PROVIDERS } from '../providers/registry';
@@ -121,7 +123,7 @@ function boundedProviderLoad(p: AnyProvider, ms: number, clock: Clock, signal?: 
     };
     const onAbort = () => done();
     const cancel = clock.setTimeout(() => {
-      reportWarning('AppSession', `Loading ${p.id} for speech optimization timed out; continuing with other targets`, { dedupeKey: `load:optimize-timeout:${p.id}` });
+      reportWarning('AppSession', `Loading ${p.id} for speech optimization timed out; translations are spoken as they are`, { dedupeKey: `load:optimize-timeout:${p.id}` });
       done();
     }, ms);
     signal?.addEventListener('abort', onAbort, { once: true });
@@ -133,16 +135,20 @@ function boundedProviderLoad(p: AnyProvider, ms: number, clock: Clock, signal?: 
 }
 
 /**
- * Before a run's shape is frozen (`optimizeSpeech`): loads the text-model providers' entries and credentials (also
- * outside the line-up) and fetches the model list where `Automatic` needs one. Each failure is reported and left to
- * fall back to the other providers or to bypass optimization; it never blocks Start. Providers held up by a keychain
- * question are not awaited (`loadLineUpProviders` keysCanWait rule), and every other provider load is bounded on `clock`.
+ * Before a run's shape is frozen (`optimizeSpeechProvider`): loads the chosen provider's entry and credentials (also
+ * outside the line-up) and fetches its model list where `Automatic` needs one. A failure is reported and left to
+ * bypass optimization; it never blocks Start. Providers held up by a keychain
+ * question are not awaited (`loadLineUpProviders` keysCanWait rule), and any other load is bounded on `clock`.
  * `signal` (the start's abort signal) settles the whole wait promptly on Stop/abandon.
  */
 export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = realClock, signal?: AbortSignal): Promise<void> {
-  const { optimizeSpeech, reviewSpeech, textOnly } = useSettingsStore.getState();
-  if (!optimizeSpeech || !reviewSpeech || textOnly || signal?.aborted) return;
-  const offered = presentProviders().filter((p) => TEXT_MODEL_IDS[p.id] !== undefined);
+  const settings = useSettingsStore.getState();
+  const { optimizeSpeechProvider } = settings;
+  if (!optimizeAsked(settings) || signal?.aborted) return;
+  // A translation that is never optimized needs no text model: nothing to read or wait for.
+  const planned = planFromStores();
+  if (planned.state === 'ready' && optimizeBlockedBy(planned.plan) !== null) return;
+  const offered = presentProviders().filter((p) => p.id === optimizeSpeechProvider);
   await abortable(Promise.all(offered.map(async (p) => {
     if (useProviderStore.getState().entries[p.id]) return;
     if (awaitsKeys(p)) {
@@ -159,9 +165,8 @@ export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = re
     const entry = useProviderStore.getState().entries[p.id];
     if (!entry) return;
     const settings = migrateTextModelSettings(entry.settings as Record<string, unknown>);
-    const model = settings.translationModel;
+    const model = settings.optimizeModel;
     if (model.typed.trim() !== '' || model.listed !== '') return;
-    if ((useProviderStore.getState().models[p.id]?.length ?? 0) > 0) return;
     const read = readCredentials(p, settings, entry.credentials, auth);
     if (isMissing(read)) return;
     try {
@@ -172,7 +177,7 @@ export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = re
         signal,
       );
       if (signal?.aborted) return;
-      if (result?.ok) rememberOptimizeModelIds(p.id, result.ids);
+      if (result?.ok) rememberOptimizeModelIds(p.id, read.apiKey, result.ids);
     } catch (error) {
       reportWarning('AppSession', `Listing text models for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize-models:${p.id}` });
     }

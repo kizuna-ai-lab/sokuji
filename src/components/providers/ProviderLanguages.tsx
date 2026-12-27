@@ -62,19 +62,21 @@ export function ProviderLanguages({ providers, disabled, sentence, heading, rece
   // The plan's languages, each list from the provider that answers it.
   const offer = useMemo(() => (found.state === 'ready' ? planLanguages(found) : null), [found]);
   const voice = speechUnit?.capabilities;
+  // A voice apart only so that its provider's translation can be polished limits no language (`checkPlan`).
+  const anyLanguage = found.state === 'ready' && found.plan.speechApart === true;
   // A side whose Translate is off only transcribes: nothing of it is read aloud (spec 2026-12-12 per-side Translate).
   const mineTranslates = useTranslateSide('speaker');
   const theirsTranslates = useTranslateSide('participant');
   // What the voice reads, for each leg a start would open and read aloud. A unit that does not say reads whatever
   // its provider translates into. Asked on the capabilities themselves: a unit may read them through `this`.
   const spoken = useMemo((): SpokenBy | undefined => {
-    if (!voice?.speaks) return undefined;
+    if (!voice?.speaks || anyLanguage) return undefined;
     const reads = (language: string) => voice.speaks!(language);
     const by: SpokenBy = {};
     if (mineTranslates && legs.includes('speaker') && legSpeaks(voice, 'speaker', speech)) by.speaker = reads;
     if (theirsTranslates && legs.includes('participant') && legSpeaks(voice, 'participant', speech)) by.participant = reads;
     return by;
-  }, [voice, legs, speech, mineTranslates, theirsTranslates]);
+  }, [voice, anyLanguage, legs, speech, mineTranslates, theirsTranslates]);
   // The legs read aloud are among those whose side translates, as the Start gate's contexts read them (`contextsFor`).
   const translatingLegs = useMemo(
     () => legs.filter((leg) => (leg === 'speaker' ? mineTranslates : theirsTranslates)),

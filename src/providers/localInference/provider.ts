@@ -2,6 +2,7 @@ import { SP, TL, TR } from '../../lib/lineup/types';
 import { KizunaAIIcon } from '../../components/Icons/ProviderIcons';
 import { wholeUnitOf } from '../../lib/plan/wholeUnit';
 import type { Provider } from '../../lib/provider/types';
+import type { AdmittedConfigs, ProviderRefusal } from '../../lib/run/types';
 import { createLocalInferenceAdapter, type LocalCredentials } from './adapter';
 import { checkLocalInference } from './check';
 import { admitLocalInference, buildLocalInference, describeLocalInference, localModelsOf, type LocalInferenceConfig } from './config';
@@ -87,7 +88,8 @@ export const localInferenceProvider: Provider<LocalInferenceSettings, LocalCrede
     // Each budgets by this device's GPU features, read from the models the run hands it (`shared.localModels`).
     admit: (configs, shared) => {
       const features = localModelsOf(shared).deviceFeatures();
-      if (areLocalSpeechConfigs(configs)) return admitLocalSpeech(configs, features);
+      // A run asks per unit and hands the answer back to that unit: its own configs, whatever the hook's one type says.
+      if (areLocalSpeechConfigs(configs)) return admitLocalSpeech(configs, features) as true | ProviderRefusal | AdmittedConfigs<LocalInferenceConfig>;
       if (areLocalTranslationConfigs(configs)) return admitLocalTranslation(configs, features);
       if (areLocalTranscriptionConfigs(configs)) return admitLocalTranscription(configs, features);
       return admitLocalInference(configs, features);

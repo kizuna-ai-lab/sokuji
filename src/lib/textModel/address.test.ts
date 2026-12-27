@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { compatibleAddressProblem, normaliseBaseUrl, sendsInClear, sendsKeyInClear } from './address';
+import { compatibleAddressProblem, normaliseBaseUrl, onThisComputer, sendsInClear, sendsKeyInClear } from './address';
 
 describe("a compatible service's address", () => {
   it('is read without its trailing slashes, and without an endpoint the user pasted with it', () => {
@@ -63,5 +63,12 @@ describe('text sent in the clear', () => {
     for (const url of ['http://localhost:11434/v1', 'http://127.0.0.1:1234/v1', 'http://[::1]:8080', 'https://example.com/v1', 'http://example.com/v1?x=1', '']) {
       expect(sendsInClear(url), url).toBe(false);
     }
+  });
+});
+
+describe('an address on this computer', () => {
+  it('is localhost or a loopback address, over http or https', () => {
+    for (const url of ['http://localhost:11434/v1', 'https://127.0.0.1:1234/v1', 'http://[::1]:8080']) expect(onThisComputer(url), url).toBe(true);
+    for (const url of ['http://192.168.1.10:11434/v1', 'https://localhost.example.com/v1', '']) expect(onThisComputer(url), url).toBe(false);
   });
 });

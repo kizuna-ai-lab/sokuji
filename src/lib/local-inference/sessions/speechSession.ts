@@ -22,10 +22,13 @@ import { speakTranslation, type LocalTtsConfig, type TtsUnavailableCode, ttsLoad
  * The config of a leg that has no voice to start, which names no speech model; with `unavailable`, the leg should
  * speak and no speech model speaks its target (#619), said once when the session opens.
  */
-export interface LocalSpeechOff { off: true; unavailable?: TtsUnavailableCode }
+export interface LocalSpeechOff extends BesideModels { off: true; unavailable?: TtsUnavailableCode }
+
+/** `beside`: the models the provider's own text unit loads for this leg, where its speech is apart from it; `admit` counts them with the voice. */
+export interface BesideModels { beside?: readonly string[] }
 
 /** The unit's config: the leg's voice, or `LocalSpeechOff` for a leg built silent. */
-export type LocalSpeechConfig = LocalTtsConfig | LocalSpeechOff;
+export type LocalSpeechConfig = (LocalTtsConfig & BesideModels) | LocalSpeechOff;
 
 export const isOff = (config: LocalSpeechConfig): config is LocalSpeechOff => 'off' in config;
 

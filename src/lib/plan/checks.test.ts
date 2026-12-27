@@ -180,6 +180,9 @@ describe('the checks that need the run', () => {
     expect(checkPlan(speaking(onlyEnglish), { accounts, contexts })).toEqual(expected);
   });
 
+  it('a voice apart only for polishing refuses no language: the one unit would have run, text only', () =>
+    expect(checkPlan({ ...speaking(onlyEnglish), speechApart: true }, { accounts, contexts: { speaker: leg('en', 'ja') } })).toBeNull());
+
   it('a unit that does not say what it speaks is never refused: it speaks what its provider translates into', () => {
     expect(checkPlan(speaking(), { accounts, contexts: { speaker: leg('en', 'xx') } })).toBeNull();
     expect(checkPlan(wholePlan(stubProvider('openai')), { accounts: { openai: { settings: undefined } }, contexts: { speaker: leg('en', 'xx') } })).toBeNull();

@@ -10,12 +10,12 @@ import { localSpeechStagesOf } from '../../lib/lineup/localStages';
 import { getTtsModelsForLanguage } from '../../lib/local-inference/modelManifest';
 import { SP } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
-import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
+import type { AdmittedConfigs, ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import type { LocalCredentials } from './adapter';
-import { fitsBudget, localModelsOf, localTts, resolveLocal, ttsMissingCode } from './config';
+import { buildLocalInference, fitsBudget, localModelsOf, localTts, modelIdsOf, resolveLocal, ttsMissingCode } from './config';
 import { defaultEngines, type LocalEngines } from './engines';
 import type { LocalInferenceSettings } from './settings';
-import { isOff, startLocalSpeech, type LocalSpeechConfig } from '../../lib/local-inference/sessions/speechSession';
+import { isOff, startLocalSpeech, type BesideModels, type LocalSpeechConfig } from '../../lib/local-inference/sessions/speechSession';
 
 export type { LocalSpeechConfig, LocalSpeechOff } from '../../lib/local-inference/sessions/speechSession';
 
@@ -65,10 +65,16 @@ export function createLocalSpeechUnit(deps: LocalSpeechUnitDeps = {}): LocalSpee
       speaks: localSpeaks,
     }),
     build: (context, s, shared) => {
-      if (!context.speech) return { off: true };
+      const beside: BesideModels = {};
+      if (shared.speechApart) {
+        const text = buildLocalInference({ ...context, speech: false }, s, shared);
+        // A direction it cannot hear is the text unit's own refusal to make.
+        if (!('refused' in text)) beside.beside = modelIdsOf({ speaker: text });
+      }
+      if (!context.speech) return { off: true, ...beside };
       const { tts } = resolveLocal(context.direction, s, localSpeechStagesOf(shared.lineUp ?? null), localModelsOf(shared));
-      if (!tts) return { off: true, unavailable: ttsMissingCode(context.direction, shared) };
-      return localTts(context.direction, s, tts.modelId, shared);
+      if (!tts) return { off: true, unavailable: ttsMissingCode(context.direction, shared), ...beside };
+      return { ...localTts(context.direction, s, tts.modelId, shared), ...beside };
     },
     describe: (c) => (isOff(c) ? {} : { ttsModel: c.modelId }),
     startSpeech: (request, events) => startLocalSpeech(makeTts, request, events),
@@ -101,10 +107,17 @@ export function areLocalSpeechConfigs(configs: Partial<Record<LegName, unknown>>
 
 /**
  * The memory budget of a run in which the local provider only speaks: the voice models of the legs that speak,
- * and nothing else. Over budget, the start is refused.
+ * and nothing else. Over budget, the start is refused. Where the local provider also transcribes and translates in a
+ * unit apart (`beside`), its models are counted too, and as in its one session the other side's voice is the one given up.
  */
-export function admitLocalSpeech(configs: Partial<Record<LegName, LocalSpeechConfig>>, deviceFeatures: readonly string[]): true | ProviderRefusal {
-  const ids = Object.values(configs).flatMap((c) => (c && !isOff(c) ? [c.modelId] : []));
-  if (fitsBudget(ids, deviceFeatures)) return true;
+export function admitLocalSpeech(configs: Partial<Record<LegName, LocalSpeechConfig>>, deviceFeatures: readonly string[]): true | ProviderRefusal | AdmittedConfigs<LocalSpeechConfig> {
+  const idsOf = (of: Partial<Record<LegName, LocalSpeechConfig>>) =>
+    Object.values(of).flatMap((c) => (c ? [...(c.beside ?? []), ...(isOff(c) ? [] : [c.modelId])] : []));
+  if (fitsBudget(idsOf(configs), deviceFeatures)) return true;
+  const { participant } = configs;
+  if (participant?.beside && !isOff(participant)) {
+    const textOnly: LocalSpeechConfig = { off: true, unavailable: 'participant_tts_over_budget', beside: participant.beside };
+    if (fitsBudget(idsOf({ ...configs, participant: textOnly }), deviceFeatures)) return { configs: { participant: textOnly } };
+  }
   return { refused: 'The models need more memory than this device has.', code: 'memory_exceeded' };
 }

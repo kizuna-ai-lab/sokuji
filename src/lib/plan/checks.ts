@@ -108,8 +108,9 @@ function faceToFaceRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusa
   return { refused: 'lineup_face_to_face_apart', stage: 'translation', provider: context.lineUp?.transcription ?? plan.byStage.transcription.provider.id };
 }
 
-/** On a leg that speaks, the leg's target must be a language the speech unit has a voice for; a unit that does not say speaks whatever its provider translates into. */
+/** On a leg that speaks, the leg's target must be a language the speech unit has a voice for; a unit that does not say speaks whatever its provider translates into. A voice apart only so that its provider's translation can be polished refuses nothing: the one unit would have run, and said that the leg is text only. */
 function speechRefusal(plan: RunPlan, context: PlanCheckContext): PlanRefusal | null {
+  if (plan.speechApart) return null;
   const speaking = capabilitiesIn(plan, 'speech', context);
   const voice = plan.byStage.speech;
   if (!speaking?.speaks || !voice) return null;

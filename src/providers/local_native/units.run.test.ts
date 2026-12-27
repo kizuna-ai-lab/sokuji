@@ -27,6 +27,7 @@ import { createFakeSource } from '../fake/source';
 import { FAKE_TRANSCRIBER_DEFAULTS, fakeTranscriberProvider } from '../fake/transcriber';
 import { FAKE_TRANSLATOR_DEFAULTS, fakeTranslatorProvider } from '../fake/translator';
 import { fakeVoiceProvider } from '../fake/voice';
+import { createLocalNativeAdapter } from './adapter';
 import { createFakeNativeEngines } from './fakeEngines';
 import { localNativeProvider } from './provider';
 import { LOCAL_NATIVE_DEFAULTS } from './settings';
@@ -349,5 +350,121 @@ describe('(a) through the runner', () => {
     expect(h.runner.conversation.info).toMatchObject({ transcribedOnlySides: [off], models: { translationModel: 'fake-translator', ttsModel: 'fake-voice' } });
     await h.runner.stop();
     expect(h.fakes.asrs.map((a) => a.disposes)).toEqual([1, 1]);
+  });
+});
+
+describe('(e) Local Native on every stage, my translation polished before it is spoken', () => {
+  const LINE_UP: StageIds = { transcription: 'local_native', translation: 'local_native', speech: 'local_native' };
+
+  function run(polish: boolean, legs: LegName[] = ['speaker']) {
+    const fakes = createFakeNativeEngines({ perLeg: true });
+    const clock = createVirtualClock(0);
+    const native = nativeOver(fakes);
+    const [whole, ...rest] = native.units;
+    const provider = { ...native, units: [{ ...whole, start: createLocalNativeAdapter(fakes.engines).start }, ...rest] } as AnyProvider;
+    const plan = compose(LINE_UP, { providers: [provider], settings: (id) => SETTINGS[id], catalog: CATALOG, speechApart: polish });
+    if (isRefusal(plan)) throw new Error(`refused: ${plan.refused}`);
+    const asked: string[] = [];
+    const shape: RunShape = {
+      plan,
+      accounts: { local_native: { settings: LOCAL_NATIVE_DEFAULTS, credentials: {} } },
+      lineUp: LINE_UP,
+      lineUpStored: true,
+      pair: { source: 'en', target: 'ja' },
+      legs,
+      turnMode: 'auto',
+      textOnly: false,
+      reviewSpeech: polish,
+      optimizeSpeech: polish,
+      ...(polish ? {
+        optimizeModel: {
+          service: 'openai', model: 'polisher', apiKey: 'k', reasoning: 'lowest', maxTokens: 100,
+          transport: async (_url, init) => { asked.push(String(init.body)); return { status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: 'polished' }, finish_reason: 'stop' }] }) }; },
+        },
+      } : {}),
+      participantSpeech: true,
+      keepReplayAudio: true,
+      shared: { pauses: { sourceSeconds: 1, translationSeconds: 1 }, reversed: () => false, segmentation: { mode: 'off', sentencesPerRow: 0 } },
+      auth: { signedIn: false, getToken: async () => null },
+    };
+    const played: LegName[] = [];
+    let waiting: ReadonlyArray<{ leg: LegName; ref: number; ready: boolean }> = [];
+    const runner = createRunner({
+      clock,
+      platform: 'electron',
+      readShape: () => shape,
+      ensureReady: async () => ({ state: 'ready', models: [] }),
+      persistIfUnchanged: () => {},
+      openSource: async () => createFakeSource(clock),
+      speechReview: { update: (items) => { waiting = items; }, clear: () => { waiting = []; }, outcome: () => {} },
+      playback: { audio: (leg) => { played.push(leg); return []; }, held: () => {}, clear: () => {}, live: () => {} },
+      analytics: { track: () => {} },
+      nativeModels: facts,
+      newSessionId: () => 'run1',
+      timeoutMs: 1000,
+    });
+    const start = async () => {
+      let done = false;
+      const starting = runner.start().finally(() => { done = true; });
+      while (!done) {
+        for (const list of [fakes.asrs, fakes.translations, fakes.ttss, fakes.turnsList]) for (const engine of list) engine.ready();
+        await flush();
+      }
+      await starting;
+    };
+    const settle = async () => { for (let i = 0; i < 5; i++) { await flush(); clock.advance(1); } };
+    return { runner, fakes, plan, asked, played, start, settle, waiting: () => waiting };
+  }
+  const loads = (h: ReturnType<typeof run>) => ({ asr: h.fakes.asrs.flatMap((e) => e.inits).length, translation: h.fakes.translations.flatMap((e) => e.inits).length, tts: h.fakes.ttss.flatMap((e) => e.inits).length });
+
+  it('runs its text and its voice apart: the voice loads once, is counted with the translation, and reads the polished text', async () => {
+    const h = run(true);
+    expect(h.plan.units.map((u) => u.stages)).toEqual([['transcription', 'translation'], ['speech']]);
+    await h.start();
+    expect(h.runner.state.getState()).toMatchObject({ phase: 'running', legs: { speaker: 'live' } });
+    expect(loads(h)).toEqual({ asr: 1, translation: 1, tts: 1 });
+    expect(h.fakes.translation.inits[0]).toMatchObject({ asrModel: 'asr-en', ttsModel: 'tts-ja' });
+    expect(h.runner.conversation.info).toMatchObject({ provider: 'local_native', models: { asrModel: 'asr-en', translationModel: 'mt-en-ja', ttsModel: 'tts-ja' } });
+    h.fakes.asr.final('Hello.');
+    await h.settle();
+    h.fakes.translation.answer('raw');
+    await h.settle();
+    expect(h.asked).toHaveLength(1);
+    expect(h.fakes.tts.spoken).toEqual(['polished']);
+    // Captions and records keep the translation as it was made.
+    expect(h.runner.conversation.snapshot()[0].segments.map((s) => s.text)).toEqual(['Hello.', 'raw']);
+    h.fakes.tts.say();
+    await h.settle();
+    expect(h.played).toEqual([]);
+    const [item] = h.waiting();
+    expect(item).toMatchObject({ leg: 'speaker', ready: true });
+    h.runner.approveSpeech('speaker', item.ref);
+    expect(h.played).toEqual(['speaker']);
+    await h.runner.stop();
+    expect([h.fakes.asr.disposes, h.fakes.translation.disposes, h.fakes.tts.disposes].every((n) => n > 0)).toBe(true);
+  });
+
+  it("with both sides, polishes mine alone: the other side's translation is read as it was made, each voice loaded once", async () => {
+    const h = run(true, ['speaker', 'participant']);
+    await h.start();
+    expect(loads(h)).toEqual({ asr: 2, translation: 2, tts: 2 });
+    expect(h.fakes.translations.map((t) => t.inits[0].ttsModel).sort()).toEqual(['tts-en', 'tts-ja']);
+    const at = h.fakes.asrs.findIndex((a) => a.inits[0].modelId === 'asr-ja');
+    h.fakes.asrs[at].final('こんにちは。');
+    await h.settle();
+    h.fakes.translations.find((t) => t.inits[0].modelId === 'mt-ja-en')!.answer('raw');
+    await h.settle();
+    expect(h.asked).toEqual([]);
+    expect(h.fakes.ttss.find((t) => t.inits[0].modelId === 'tts-en')!.spoken).toEqual(['raw']);
+    await h.runner.stop();
+  });
+
+  it('without polishing is one unit, whose own session loads the voice', async () => {
+    const h = run(false);
+    expect(h.plan.units).toHaveLength(1);
+    await h.start();
+    expect(loads(h)).toEqual({ asr: 1, translation: 1, tts: 1 });
+    expect(h.fakes.translation.inits[0]).toMatchObject({ ttsModel: 'tts-ja' });
+    await h.runner.stop();
   });
 });

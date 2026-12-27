@@ -33,7 +33,9 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
-import { forgetOptimizeModelIds, rememberOptimizeModelIds, optimizeTargetFromStore } from '../../lib/textModel/optimizeTarget';
+import { forgetOptimizeModelIds, rememberOptimizeModelIds } from '../../lib/textModel/optimizeTarget';
+import { TEXT_MODEL_DEFAULTS } from '../../lib/textModel/unit';
+import { presentProviders } from '../../providers/registry';
 import { REALTIME_DEFAULTS } from '../../providers/openai/settings';
 import { SONIOX_DEFAULTS } from '../../providers/soniox/settings';
 import { OPTIMIZE_PROMPT_DEBOUNCE_MS, OptimizeSpeech } from './OptimizeSpeech';
@@ -56,18 +58,26 @@ beforeEach(() => {
 });
 
 const mount = (locked = false) => render(<OptimizeSpeech locked={locked} />);
-const row = (label: string) => screen.getByText(label, { selector: '.setting-row__label' }).closest('.setting-row') as HTMLElement;
-const sw = (label: string) => screen.getByRole('switch', { name: label });
-const greyed = (label: string) => row(label).classList.contains('setting-row--greyed');
+const unfold = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const entry = (credentials: object, model = '') => ({ settings: { ...TEXT_MODEL_DEFAULTS, optimizeModel: { listed: '', typed: model } }, credentials, pair: { source: 'ja', target: 'en' } });
+const set = (entries: object) => act(() => { useProviderStore.setState((s) => ({ entries: { ...s.entries, ...entries } }) as never); });
+/** Soniox hears, `translation` translates, Edge speaks. */
+const translatedBy = (translation: string) => {
+  set(Object.fromEntries(['soniox', translation, 'edge'].map((id) => {
+    const p = presentProviders().find((x) => x.id === id)!;
+    return [id, { settings: p.settings.defaults, credentials: {}, pair: { source: 'ja', target: 'en' } }];
+  })));
+  act(() => { useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation, speech: 'edge', summarisation: null }, stored: true }); });
+};
 
 describe('OptimizeSpeech', () => {
-  const LABEL = 'Optimize translation before speaking';
+  const ADD = 'Optimize translation before speaking (optional)';
   const PROMPT = 'Optimization instructions';
   const originalLoad = useProviderStore.getState().load;
 
   beforeEach(async () => {
     useSettingsStore.setState({
-      reviewSpeech: false, optimizeSpeech: false, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION,
+      reviewSpeech: false, optimizeSpeechProvider: '', optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION,
     });
     useProviderStore.setState({ load: vi.fn(async () => {}) } as never);
   });
@@ -75,68 +85,96 @@ describe('OptimizeSpeech', () => {
   afterEach(() => {
     vi.useRealTimers();
     useProviderStore.setState({ load: originalLoad } as never);
-    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: false, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
+    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeechProvider: '', optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
   });
 
-  it('is off by default and dims/disabled with its reason when Review before speaking is off, keeping its stored value', () => {
-    expect(useSettingsStore.getState().optimizeSpeech).toBe(false);
-    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: true });
+  it('is one line that adds it while off; added, it is a card with the first service that has a key; removed, a line again', async () => {
+    useSettingsStore.setState({ reviewSpeech: true });
     mount();
-    expect(greyed(LABEL)).toBe(true);
-    expect(row(LABEL).getAttribute('title')).toBe('Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.');
-    expect(sw(LABEL)).toHaveAttribute('aria-checked', 'false');
-    expect(sw(LABEL)).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(sw(LABEL));
-    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
-    expect(screen.getByText('Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.')).toBeInTheDocument();
+    set({ openai_text: entry({}), gemini_text: entry({ apiKey: 'gk' }, 'gemini-polish') });
+    expect(screen.queryByRole('combobox')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ADD })); });
+    expect(useSettingsStore.getState().optimizeSpeechProvider).toBe('gemini_text');
+    const select = screen.getByRole('combobox', { name: 'Polish' });
+    expect(select).toHaveValue('gemini_text');
+    expect(select).toHaveFocus();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove: Polish' })); });
+    expect(useSettingsStore.getState().optimizeSpeechProvider).toBe('');
+    expect(screen.getByRole('button', { name: ADD })).toHaveFocus();
+    // The service's own model stays for the next time.
+    expect((useProviderStore.getState().entries.gemini_text!.settings as typeof TEXT_MODEL_DEFAULTS).optimizeModel.typed).toBe('gemini-polish');
   });
 
-  it('leads to Review before speaking while that is off, and says the reason review itself cannot run', () => {
-    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: true });
+  it('is not offered where a run never optimizes; added before, it is greyed with the reason and can only be removed', () => {
+    useSettingsStore.setState({ reviewSpeech: true });
     mount();
-    fireEvent.click(screen.getByRole('button', { name: 'Review before speaking' }));
-    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('speech-review');
-    act(() => { useSettingsStore.setState({ reviewSpeech: true, textOnly: true }); });
-    expect(greyed(LABEL)).toBe(true);
-    expect(row(LABEL).getAttribute('title')).not.toMatch(/Turn on Review/);
+    for (const [put, words] of [[() => act(() => pick('openai', REALTIME_DEFAULTS)), /translates and speaks in one step/], [() => { act(() => pick('soniox')); translatedBy('gemini_text'); }, /is a text model itself/]] as const) {
+      act(() => { useSettingsStore.setState({ optimizeSpeechProvider: '' }); });
+      put();
+      expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+      act(() => { useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text' }); });
+      expect(screen.getByText(words)).toBeInTheDocument();
+      expect(screen.getByRole('combobox')).toBeDisabled();
+      expect(screen.queryByRole('button', { name: PROMPT })).toBeNull();
+      expect(screen.queryByText(/are sent to/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Remove: Polish' })).toBeEnabled();
+    }
   });
 
-  it('is greyed with its reason when one service translates and speaks in one step: a run never optimizes there', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
-    pick('openai', REALTIME_DEFAULTS);
+  it('says it waits for Review before speaking and turns that on; where nothing is spoken, it says that', async () => {
+    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeechProvider: 'openai_text' });
     mount();
-    expect(greyed(LABEL)).toBe(true);
-    expect(row(LABEL).getAttribute('title')).toMatch(/translates and speaks in one step/);
-    expect(sw(LABEL)).toHaveAttribute('aria-checked', 'false');
-    expect(screen.queryByRole('textbox', { name: PROMPT })).toBeNull();
-    expect(screen.queryByText(/are sent to/)).toBeNull();
-    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+    expect(screen.getByText(/Turn on Review before speaking to optimize/)).toBeInTheDocument();
+    expect(screen.queryByText(/Not ready yet/)).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on' })); });
+    expect(useSettingsStore.getState().reviewSpeech).toBe(true);
+    expect(screen.queryByText(/Turn on Review before speaking to optimize/)).toBeNull();
+    act(() => { useSettingsStore.setState({ textOnly: true }); });
+    expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
+    expect(screen.getByRole('combobox')).toBeDisabled();
   });
 
-  it('is enabled and persists flips when Review before speaking is on', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: false });
-    mount();
-    expect(greyed(LABEL)).toBe(false);
-    fireEvent.click(sw(LABEL));
-    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
-    expect(sw(LABEL)).toHaveAttribute('aria-checked', 'true');
-  });
-
-  it('is locked during a session like Review before speaking', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+  it('is locked during a session', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     mount(true);
-    expect(sw(LABEL)).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(sw(LABEL));
-    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+    expect(screen.getByRole('combobox')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Remove: Polish' })).toBeDisabled();
+    unfold(PROMPT);
     expect(screen.getByRole('textbox', { name: PROMPT })).toBeDisabled();
   });
 
-  it('prefills the default instruction, accepts edits, restores default from the button or a cleared box, and hints when no text model is set', async () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+  it('folds the options and the instructions, and keeps who receives the text in sight', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     mount();
+    set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getByText(/are sent to openai_text \(gpt-polish\)/)).toBeInTheDocument();
+    unfold('openai_text options');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Or type a model name' }), { target: { value: 'gpt-other' } });
+    const settings = useProviderStore.getState().entries.openai_text!.settings as typeof TEXT_MODEL_DEFAULTS;
+    expect(settings.optimizeModel.typed).toBe('gpt-other');
+    expect(settings.translationModel.typed).toBe('');
+  });
+
+  it('opens the options of a compatible service once chosen: its model has to be named', async () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
+    mount();
+    set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish'), openai_compatible: entry({ baseUrl: '' }) });
+    await act(async () => { fireEvent.change(screen.getByRole('combobox', { name: 'Polish' }), { target: { value: 'openai_compatible' } }); });
+    expect(screen.getByRole('textbox', { name: 'Or type a model name' })).toBeInTheDocument();
+    // The one chosen is not ready: said, and no other service takes its place.
+    expect(screen.getByText(/Not ready yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/are sent to/)).toBeNull();
+  });
+
+  it('prefills the default instruction, accepts edits, restores default from the button or a cleared box, and hints when no text model is set', async () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
+    mount();
+    unfold(PROMPT);
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
-    expect(screen.getByText(/Choose or enter a text model in Accounts and keys/)).toBeInTheDocument();
+    expect(screen.getByText(/Not ready yet, so translations are spoken as they are/)).toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: 'Keep it very short' } });
     expect(box.value).toBe('Keep it very short');
@@ -157,9 +195,10 @@ describe('OptimizeSpeech', () => {
 
   it('coalesces keystrokes into one debounced write, flushes on blur and unmount, and keeps draft on a failed save', async () => {
     vi.useFakeTimers();
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     const promptWrites = () => settingsWrites.setSetting.mock.calls.filter(([key]) => key === 'settings.common.optimizeSpeechPrompt');
     const view = mount();
+    unfold(PROMPT);
     settingsWrites.setSetting.mockClear();
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
 
@@ -186,6 +225,7 @@ describe('OptimizeSpeech', () => {
     // A failed persistence rolls the store back, never the in-progress draft in the box; blur retries it.
     settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
     const again = mount();
+    unfold(PROMPT);
     const box2 = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     fireEvent.change(box2, { target: { value: 'Keep typing me' } });
     fireEvent.blur(box2);
@@ -201,9 +241,10 @@ describe('OptimizeSpeech', () => {
 
   it('retries a failed debounced save on unmount so typed text is never lost', async () => {
     vi.useFakeTimers();
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: 'Stored prompt' });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text', optimizeSpeechPrompt: 'Stored prompt' });
     settingsWrites.setSetting.mockClear();
     const view = mount();
+    unfold(PROMPT);
     settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Unsaved draft' } });
@@ -220,8 +261,9 @@ describe('OptimizeSpeech', () => {
   });
 
   it('accepts an external preset restoring the default after a local custom save settled', async () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text', optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
     mount();
+    unfold(PROMPT);
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: 'Local custom prompt' } });
     fireEvent.blur(box);
@@ -236,8 +278,9 @@ describe('OptimizeSpeech', () => {
 
   it('keeps a blank prompt blank in the focused box across debounce and normalizes it to default on blur', async () => {
     vi.useFakeTimers();
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: 'Before blank' });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text', optimizeSpeechPrompt: 'Before blank' });
     mount();
+    unfold(PROMPT);
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     fireEvent.change(box, { target: { value: '' } });
     await act(async () => { vi.advanceTimersByTime(OPTIMIZE_PROMPT_DEBOUNCE_MS); });
@@ -253,160 +296,60 @@ describe('OptimizeSpeech', () => {
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
   });
 
-  it('re-resolves the disclosed Automatic recipient when a model list arrives after initial render, matching Start', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+  it('names the model once the list for this key arrives, as Start resolves it', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     mount();
-    const prevUnstored = useLineUpStore.getState().unstoredProvider;
-    try {
-      act(() => {
-        forgetOptimizeModelIds();
-        useProviderStore.setState({
-          entries: {
-            ...useProviderStore.getState().entries,
-            openai_text: {
-              settings: { translationModel: { listed: '', typed: '' } }, // Automatic: needs a model list
-              credentials: { apiKey: 'sk-openai' },
-              pair: { source: 'en', target: 'ja' },
-            } as never,
-            gemini_text: {
-              settings: { translationModel: { listed: '', typed: 'gemini-typed-model' } },
-              credentials: { apiKey: 'gk-gemini' },
-              pair: { source: 'en', target: 'ja' },
-            } as never,
-          },
-        });
-        useLineUpStore.setState({
-          lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null },
-          stored: true,
-        });
-      });
-      // Before OpenAI's model list arrives, Automatic cannot resolve -> Gemini is the only usable target.
-      expect(screen.getByText(/sent to gemini_text \(gemini-typed-model\)/)).toBeInTheDocument();
-      expect(screen.queryByText(/sent to openai_text/)).toBeNull();
-
-      // OpenAI's model list lands (as prepareSpeechOptimize fetches it at Start or on mount): hint updates to OpenAI.
-      act(() => { rememberOptimizeModelIds('openai_text', ['gpt-4.1-mini']); });
-      const expected = optimizeTargetFromStore({ signedIn: false, getToken: async () => null }, useProviderStore.getState().entries, useProviderStore.getState().models);
-      expect(expected?.providerId).toBe('openai_text');
-      expect(screen.getByText(new RegExp(`sent to openai_text \\(${expected!.model}\\)`))).toBeInTheDocument();
-      expect(screen.queryByText(/sent to gemini_text/)).toBeNull();
-    } finally {
-      act(() => {
-        forgetOptimizeModelIds();
-        useLineUpStore.setState({ lineUp: null, stored: false });
-        runsOn(prevUnstored);
-      });
-    }
+    set({ openai_text: entry({ apiKey: 'sk-new' }) });
+    act(() => { rememberOptimizeModelIds('openai_text', 'sk-old', ['gpt-old']); });
+    expect(screen.getByText(/Not ready yet/)).toBeInTheDocument();
+    act(() => { rememberOptimizeModelIds('openai_text', 'sk-new', ['gpt-4.1-mini']); });
+    expect(screen.getByText(/sent to openai_text \(gpt-4\.1-mini\)/)).toBeInTheDocument();
   });
 
   it('warns when the recipient is a plain-http address off this computer, with no key too', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_compatible' });
     mount();
-    const prevUnstored = useLineUpStore.getState().unstoredProvider;
     const WARNING = /your conversation is sent as plain text/;
-    const at = (baseUrl: string) => act(() => {
-      useProviderStore.setState({
-        entries: {
-          ...useProviderStore.getState().entries,
-          openai_compatible: {
-            settings: { translationModel: { listed: '', typed: 'qwen' } },
-            credentials: { baseUrl, apiKey: '' },
-            pair: { source: 'en', target: 'ja' },
-          } as never,
-        },
-      });
-      useLineUpStore.setState({
-        lineUp: { transcription: 'soniox', translation: 'openai_compatible', speech: 'soniox', summarisation: null },
-        stored: true,
-      });
-    });
-    try {
-      at('http://192.168.1.10:11434/v1');
-      expect(screen.getByText(/192\.168\.1\.10:11434\/v1\) \(qwen\)/)).toBeInTheDocument();
-      expect(screen.getByText(WARNING)).toBeInTheDocument();
-      at('http://localhost:11434/v1');
-      expect(screen.getByText(/localhost:11434\/v1\) \(qwen\)/)).toBeInTheDocument();
-      expect(screen.queryByText(WARNING)).toBeNull();
-      at('https://192.168.1.10/v1');
-      expect(screen.queryByText(WARNING)).toBeNull();
-    } finally {
-      act(() => {
-        useLineUpStore.setState({ lineUp: null, stored: false });
-        runsOn(prevUnstored);
-      });
-    }
+    set({ openai_compatible: entry({ baseUrl: 'http://192.168.1.10:11434/v1' }, 'qwen') });
+    expect(screen.getByText(/192\.168\.1\.10:11434\/v1\) \(qwen\)/)).toBeInTheDocument();
+    expect(screen.getByText(WARNING)).toBeInTheDocument();
+    set({ openai_compatible: entry({ baseUrl: 'http://localhost:11434/v1' }, 'qwen') });
+    expect(screen.queryByText(WARNING)).toBeNull();
+    set({ openai_compatible: entry({ baseUrl: 'https://192.168.1.10/v1' }, 'qwen') });
+    expect(screen.queryByText(WARNING)).toBeNull();
   });
 
-  it('names the same translation-priority recipient as Start when OpenAI and Gemini are both usable', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+  it('is offered when this device runs every stage, and stays usable once added', async () => {
+    useSettingsStore.setState({ reviewSpeech: true });
     mount();
-    const prevUnstored = useLineUpStore.getState().unstoredProvider;
-    try {
-      act(() => {
-        useProviderStore.setState({
-          entries: {
-            ...useProviderStore.getState().entries,
-            openai_text: {
-              settings: { translationModel: { listed: '', typed: 'gpt-openai-pick' } },
-              credentials: { apiKey: 'sk-openai' },
-              pair: { source: 'en', target: 'ja' },
-            } as never,
-            gemini_text: {
-              settings: { translationModel: { listed: '', typed: 'gemini-google-pick' } },
-              credentials: { apiKey: 'gk-gemini' },
-              pair: { source: 'en', target: 'ja' },
-            } as never,
-          },
-        });
-        useLineUpStore.setState({
-          lineUp: { transcription: 'soniox', translation: 'gemini_text', speech: 'soniox', summarisation: null },
-          stored: true,
-        });
-      });
-      expect(screen.getByText(/sent to gemini_text \(gemini-google-pick\) to polish each sentence/)).toBeInTheDocument();
-      expect(screen.queryByText(/sent to openai_text/)).toBeNull();
-
-      // Switching the line-up's translation provider updates the disclosed recipient and model.
-      act(() => {
-        useLineUpStore.setState({
-          lineUp: { transcription: 'soniox', translation: 'openai_text', speech: 'soniox', summarisation: null },
-          stored: true,
-        });
-      });
-      expect(screen.getByText(/sent to openai_text \(gpt-openai-pick\) to polish each sentence/)).toBeInTheDocument();
-      expect(screen.queryByText(/sent to gemini_text/)).toBeNull();
-    } finally {
-      act(() => {
-        useLineUpStore.setState({ lineUp: null, stored: false });
-        runsOn(prevUnstored);
-      });
-    }
+    const p = presentProviders().find((x) => x.id === 'local_inference')!;
+    set({ local_inference: { settings: p.settings.defaults, credentials: {}, pair: { source: 'ja', target: 'en' } }, openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
+    act(() => { useLineUpStore.setState({ lineUp: { transcription: 'local_inference', translation: 'local_inference', speech: 'local_inference', summarisation: null }, stored: true }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ADD })); });
+    expect(screen.getByRole('combobox', { name: 'Polish' })).toBeEnabled();
+    expect(screen.queryByText(/translates and speaks in one step/)).toBeNull();
+    expect(screen.getByText(/are sent to/)).toBeInTheDocument();
   });
 
-  it('hides the text-model hint once a configured text model with a key and model is in the store', () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+  it('says before it is added that the words leave this device, unless they go to an address on it', () => {
+    useSettingsStore.setState({ reviewSpeech: true });
     mount();
-    expect(screen.getByText(/Choose or enter a text model in Accounts and keys/)).toBeInTheDocument();
-    act(() => {
-      useProviderStore.setState({
-        entries: {
-          ...useProviderStore.getState().entries,
-          openai_text: {
-            settings: { translationModel: { listed: 'gpt-4.1-mini', typed: '' } },
-            credentials: { apiKey: 'sk-test' },
-            pair: { source: 'en', target: 'ja' },
-          } as never,
-        },
-      });
-    });
-    expect(screen.queryByText(/Choose or enter a text model in Accounts and keys/)).toBeNull();
-    expect(screen.getByText(/gpt-4\.1-mini.*before you choose Send/)).toBeInTheDocument();
+    const LEAVES = /leave this computer/;
+    expect(screen.queryByText(LEAVES)).toBeNull();
+    translatedBy('local_inference');
+    expect(screen.getByRole('button', { name: ADD })).toBeInTheDocument();
+    expect(screen.getByText(LEAVES)).toBeInTheDocument();
+    act(() => { useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text' }); });
+    expect(screen.getByText(LEAVES)).toBeInTheDocument();
+    set({ openai_compatible: entry({ baseUrl: 'http://localhost:11434/v1' }, 'qwen') });
+    act(() => { useSettingsStore.setState({ optimizeSpeechProvider: 'openai_compatible' }); });
+    expect(screen.queryByText(LEAVES)).toBeNull();
   });
 });
 
 describe('optimize recipient preparation cancellation', () => {
   it('passes an AbortSignal to prepareSpeechOptimize and aborts it on credential change or unmount', async () => {
-    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     const view = mount();
     await act(async () => { await Promise.resolve(); });
     const signals = () => optimizePrepMock.prepare.mock.calls.map((c) => c[2]).filter((s): s is AbortSignal => s instanceof AbortSignal);

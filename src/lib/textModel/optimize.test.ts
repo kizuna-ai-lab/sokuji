@@ -1,5 +1,13 @@
 // src/lib/textModel/optimize.test.ts
 import { describe, expect, it, vi } from 'vitest';
+
+// The text models are offered on the desktop app.
+vi.mock('../../utils/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/environment')>()),
+  getEnvironment: () => 'electron' as const,
+  isElectron: () => true,
+}));
+
 import { createVirtualClock } from '../contract/clock';
 import type { SessionWords } from '../run/types';
 import { type TextModelAnswer, type TextModelTransport } from './client';
@@ -7,7 +15,8 @@ import {
   DEFAULT_OPTIMIZE_INSTRUCTION, OPTIMIZE_TIMEOUT_MS, SpeechOptimizer,
   optimizeMessages, optimizeSystemPrompt, polishedOf, type TextModelOptimizeTarget,
 } from './optimize';
-import { resolveOptimizeTarget } from './optimizeTarget';
+import { optimizeBlockedBy, optimizesOn } from './optimizeScope';
+import { optimizeTargetFromStore } from './optimizeTarget';
 import { TEXT_MODEL_DEFAULTS } from './unit';
 
 const chatBody = (content: string) => JSON.stringify({ choices: [{ message: { content } }] });
@@ -76,33 +85,70 @@ describe('optimizeSystemPrompt', () => {
   });
 });
 
-describe('resolveOptimizeTarget', () => {
-  const settings = (over = {}) => ({ ...TEXT_MODEL_DEFAULTS, ...over });
+describe('optimizeTargetFromStore', () => {
+  const auth = { signedIn: false, getToken: async () => null };
+  const entry = (credentials: object, settings: object = {}) => ({ settings: { ...TEXT_MODEL_DEFAULTS, ...settings }, credentials, pair: { source: 'en', target: 'ja' } }) as never;
+  const typed = (name: string) => ({ listed: '', typed: name });
 
-  it('resolves a chosen model, key and reasoning, and returns null when key or model is missing', () => {
-    const openai = resolveOptimizeTarget([{
-      service: 'openai',
-      settings: settings({ translationModel: { listed: 'gpt-4.1-mini', typed: '' } }),
-      credentials: { apiKey: 'sk-live' },
-      modelIds: [],
-    }]);
-    expect(openai).toMatchObject({ service: 'openai', model: 'gpt-4.1-mini', apiKey: 'sk-live' });
+  it("asks the chosen service with polishing's own model and reasoning, not the translation's", () => {
+    const entries = {
+      openai_text: entry({ apiKey: 'sk-live' }, { translationModel: typed('gpt-translate'), optimizeModel: typed('gpt-polish'), optimizeReasoning: { level: 'low', typed: '' } }),
+      gemini_text: entry({ apiKey: 'gk' }, { optimizeModel: typed('gemini-polish') }),
+    };
+    expect(optimizeTargetFromStore(auth, entries, 'openai_text')).toMatchObject({ service: 'openai', providerId: 'openai_text', model: 'gpt-polish', apiKey: 'sk-live', reasoning: { exact: 'low' } });
+    expect(optimizeTargetFromStore(auth, entries, 'gemini_text')).toMatchObject({ service: 'gemini', model: 'gemini-polish' });
+  });
 
-    expect(resolveOptimizeTarget([{
-      service: 'openai', settings: settings({ translationModel: { listed: 'gpt-4.1-mini', typed: '' } }),
-      credentials: {}, modelIds: [],
-    }])).toBeNull();
-    expect(resolveOptimizeTarget([{
-      service: 'compatible', settings: settings(), credentials: { baseUrl: 'http://127.0.0.1:11434/v1' }, modelIds: [],
-    }])).toBeNull();
-    expect(resolveOptimizeTarget([{
-      service: 'compatible', settings: settings({ translationModel: { listed: '', typed: 'local-qwen' } }),
-      credentials: { baseUrl: 'http://127.0.0.1:11434/v1' }, modelIds: [],
-    }])).toMatchObject({ service: 'compatible', model: 'local-qwen', baseUrl: 'http://127.0.0.1:11434/v1' });
+  it('is none, never another service, when the chosen one lacks a key, an address or a model', () => {
+    const usable = { gemini_text: entry({ apiKey: 'gk' }, { optimizeModel: typed('gemini-polish') }) };
+    const local = 'http://127.0.0.1:11434/v1';
+    expect(optimizeTargetFromStore(auth, { ...usable, openai_text: entry({}, { optimizeModel: typed('gpt-polish') }) }, 'openai_text')).toBeNull();
+    expect(optimizeTargetFromStore(auth, { ...usable, openai_compatible: entry({ baseUrl: '' }, { optimizeModel: typed('qwen') }) }, 'openai_compatible')).toBeNull();
+    expect(optimizeTargetFromStore(auth, { ...usable, openai_compatible: entry({ baseUrl: local }, { translationModel: typed('qwen') }) }, 'openai_compatible')).toBeNull();
+    expect(optimizeTargetFromStore(auth, usable, 'openai_text')).toBeNull();
+    expect(optimizeTargetFromStore(auth, usable, '')).toBeNull();
+    expect(optimizeTargetFromStore(auth, { openai_compatible: entry({ baseUrl: local }, { optimizeModel: typed('qwen') }) }, 'openai_compatible')).toMatchObject({ service: 'compatible', model: 'qwen', baseUrl: local });
+  });
+});
+
+describe('optimizeBlockedBy', () => {
+  const occupying = (...stages: string[]) => ({ occupies: (_s: unknown, want: ReadonlySet<string>) => (want.size === stages.length && stages.every((st) => want.has(st)) ? stages : null) });
+  const unit = (id: string, units: object[] = []) => ({ provider: { id, units } });
+  const plan = (translation: object | undefined, speech: object | undefined) => ({ byStage: { translation, speech } }) as never;
+  it('blocks one unit for both and a text model that translates, and nothing else', () => {
+    const one = unit('openai');
+    expect(optimizeBlockedBy(plan(one, one))).toBe('one_service');
+    for (const id of ['openai_text', 'gemini_text', 'openai_compatible']) expect(optimizeBlockedBy(plan(unit(id), unit('edge')))).toBe('text_model');
+    for (const id of ['soniox', 'bing', 'local_native', 'local_inference']) expect(optimizeBlockedBy(plan(unit(id), unit('edge')))).toBeNull();
+  });
+  it('does not block one unit whose provider also has a text unit and a voice; such a run optimizes only once they are apart', () => {
+    const local = unit('local_native', [occupying('transcription', 'translation'), occupying('speech')]);
+    expect(optimizeBlockedBy(plan(local, local))).toBeNull();
+    expect(optimizesOn(plan(local, local))).toBe(false);
+    expect(optimizesOn(plan(local, unit('local_native')))).toBe(true);
+    const noVoice = unit('openai', [occupying('transcription', 'translation')]);
+    expect(optimizeBlockedBy(plan(noVoice, noVoice))).toBe('one_service');
   });
 });
 
 describe('SpeechOptimizer', () => {
+  it('sends no request for a sentence skipped or cleared before its translation closed', async () => {
+    const transport = vi.fn<TextModelTransport>(async () => okAnswer('Polished.'));
+    const deliver = vi.fn();
+    const optimizer = new SpeechOptimizer({
+      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'ja', target: 'en' },
+      target: targetOf(transport), onChange: vi.fn(), canSpeak: (_leg, ref) => ref !== 2,
+    });
+    optimizer.start('speaker', 2, 'Cleared.', deliver);
+    await flush();
+    expect(transport).not.toHaveBeenCalled();
+    expect(deliver).not.toHaveBeenCalled();
+    expect(optimizer.itemFor('speaker', 2)).toBeUndefined();
+    optimizer.start('speaker', 4, 'Next.', deliver);
+    await flush();
+    expect(deliver).toHaveBeenCalledWith('Polished.');
+  });
+
   it('applies only to the speaker leg and resolves a polished, think-stripped answer once', async () => {
     const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
     const transport: TextModelTransport = async (url, init) => {
@@ -238,7 +284,6 @@ describe('SpeechOptimizer', () => {
     const optimizer = new SpeechOptimizer({
       clock: createVirtualClock(0), signal: runAbort.signal, direction: { source: 'en', target: 'ja' },
       target: targetOf(transport), onChange: () => {},
-      canSpeak: () => false,
     });
     optimizer.start('speaker', 6, 'Text', deliver);
     runAbort.abort(new Error('stop'));
@@ -249,12 +294,14 @@ describe('SpeechOptimizer', () => {
     expect(seenSignals).toHaveLength(1);
 
     // A job that finishes while canSpeak() says no (skipped meanwhile) is dropped, not spoken.
+    let speakable = true;
     const quick = new SpeechOptimizer({
       clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(async () => okAnswer('Should not speak')), onChange: () => {}, canSpeak: () => false,
+      target: targetOf(async () => okAnswer('Should not speak')), onChange: () => {}, canSpeak: () => speakable,
     });
     const noSpeak = vi.fn();
     quick.start('speaker', 8, 'Original', noSpeak);
+    speakable = false;
     await flush();
     expect(noSpeak).not.toHaveBeenCalled();
     expect(quick.reviewRefs()).toEqual([]);

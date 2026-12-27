@@ -18,6 +18,9 @@ import { optimizeTargetFromStore, forgetOptimizeModelIds } from '../lib/textMode
 import { TEXT_MODEL_DEFAULTS } from '../lib/textModel/unit';
 import { useProviderStore } from '../stores/providerStore';
 import useSettingsStore from '../stores/settingsStore';
+import { useLineUpStore } from '../stores/lineUpStore';
+import { planFromStores } from '../lib/plan/fromStores';
+import { presentProviders } from '../providers/registry';
 import { runsOn } from '../stores/lineUpStore.testing';
 import { OPTIMIZE_MODEL_LIST_TIMEOUT_MS, OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS, prepareSpeechOptimize } from './loadStores';
 import { createVirtualClock } from '../lib/contract/clock';
@@ -32,7 +35,7 @@ describe('prepareSpeechOptimize', () => {
     forgetOptimizeModelIds();
     awaitsKeysMock.mockReturnValue(false);
     runsOn('soniox');
-    useSettingsStore.setState({ optimizeSpeech: true, reviewSpeech: true, textOnly: false });
+    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: true, textOnly: false });
     useProviderStore.setState({ entries: {}, models: {}, load: originalLoad });
   });
 
@@ -49,13 +52,13 @@ describe('prepareSpeechOptimize', () => {
     useProviderStore.setState({ load: load as never });
     textModelList.mockResolvedValue({ ok: true, ids: ['gpt-4.1-mini', 'gpt-6-luna'] });
 
-    expect(optimizeTargetFromStore(auth, {}, {})).toBeNull();
+    expect(optimizeTargetFromStore(auth, {}, 'openai_text')).toBeNull();
     await prepareSpeechOptimize(auth);
 
-    expect(load.mock.calls.map(([p]) => p.id)).toEqual(expect.arrayContaining(['openai_text', 'gemini_text', 'openai_compatible']));
+    expect(load.mock.calls.map(([p]) => p.id)).toEqual(['openai_text']);
     expect(textModelList).toHaveBeenCalledTimes(1);
     expect(textModelList).toHaveBeenCalledWith({ service: 'openai', apiKey: 'sk-cold' }, false, expect.anything());
-    const target = optimizeTargetFromStore(auth, useProviderStore.getState().entries, useProviderStore.getState().models, []);
+    const target = optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text');
     expect(target).toMatchObject({ providerId: 'openai_text', service: 'openai', model: 'gpt-6-luna', apiKey: 'sk-cold' });
   });
 
@@ -77,11 +80,31 @@ describe('prepareSpeechOptimize', () => {
     textModelList.mockRejectedValue(new Error('offline'));
 
     await expect(prepareSpeechOptimize(auth)).resolves.toBeUndefined();
-    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, useProviderStore.getState().models)).toBeNull();
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text')).toBeNull();
+  });
+
+  it('neither reads a key nor lists models for a translation a run never optimizes', async () => {
+    const load = vi.fn(async () => {});
+    const entries = Object.fromEntries(['openai', 'openai_compatible', 'local_inference', 'edge'].map((id) => {
+      const p = presentProviders().find((x) => x.id === id)!;
+      return [id, { settings: p.settings.defaults, credentials: {}, pair: { source: 'en', target: 'ja' } }];
+    }));
+    for (const lineUp of [
+      { transcription: 'openai', translation: 'openai', speech: 'openai', summarisation: null },
+      { transcription: 'local_inference', translation: 'openai_compatible', speech: 'edge', summarisation: null },
+    ]) {
+      useProviderStore.setState({ load: load as never, entries: entries as never });
+      useLineUpStore.setState({ lineUp, stored: true });
+      expect(planFromStores().state, lineUp.translation).toBe('ready');
+      await prepareSpeechOptimize(auth);
+    }
+    useLineUpStore.setState({ lineUp: null, stored: false });
+    expect(load).not.toHaveBeenCalled();
+    expect(textModelList).not.toHaveBeenCalled();
   });
 
   it('does nothing when optimization, review or speech is off', async () => {
-    useSettingsStore.setState({ optimizeSpeech: true, reviewSpeech: false });
+    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: false });
     const load = vi.fn(async () => {});
     useProviderStore.setState({ load: load as never });
     await prepareSpeechOptimize(auth);
@@ -89,40 +112,22 @@ describe('prepareSpeechOptimize', () => {
     expect(textModelList).not.toHaveBeenCalled();
   });
 
-  it('bounds a hanging optional provider load on the clock and still resolves an already usable target', async () => {
+  it('bounds a hanging load of the chosen service on the clock, then goes on without it', async () => {
     const clock = createVirtualClock(0);
-    let geminiLoaded = 0;
-    useProviderStore.setState({
-      load: vi.fn(async (p: { id: string }) => {
-        if (p.id === 'gemini_text') {
-          geminiLoaded += 1;
-          return new Promise<void>(() => {}); // keychain/vault hang with no prompt answer
-        }
-        if (p.id === 'openai_text') {
-          useProviderStore.setState({
-            entries: {
-              ...useProviderStore.getState().entries,
-              openai_text: { settings: { translationModel: { listed: 'gpt-4.1-mini', typed: '' } }, credentials: { apiKey: 'sk-fast' }, pair: { source: 'en', target: 'ja' } } as never,
-            },
-          });
-        }
-      }) as never,
-    });
-
+    useProviderStore.setState({ load: vi.fn(() => new Promise<void>(() => {})) as never });
     let done = false;
     const work = prepareSpeechOptimize(auth, clock).then(() => { done = true; });
     for (let i = 0; i < 10; i++) await Promise.resolve();
-    expect(done).toBe(false); // still within the provider-load bound
-    expect(geminiLoaded).toBe(1);
-
+    expect(done).toBe(false);
     clock.advance(OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS);
     await work;
-    expect(done).toBe(true);
-    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, {})).toMatchObject({ providerId: 'openai_text', model: 'gpt-4.1-mini' });
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text')).toBeNull();
   });
 
   it('never awaits a provider load held by a keychain question (awaitsKeys rule)', async () => {
     awaitsKeysMock.mockReturnValue(true);
+    // Not the service of the test above, whose load still hangs and would be joined.
+    useSettingsStore.setState({ optimizeSpeechProvider: 'gemini_text' });
     const started: string[] = [];
     useProviderStore.setState({
       load: vi.fn(async (p: { id: string }) => {
@@ -132,7 +137,7 @@ describe('prepareSpeechOptimize', () => {
     });
     const clock = createVirtualClock(0);
     await prepareSpeechOptimize(auth, clock); // resolves without advancing the clock
-    expect(started).toEqual(expect.arrayContaining(['openai_text', 'openai_compatible']));
+    expect(started).toEqual(['gemini_text']);
     expect(clock.now()).toBe(0);
   });
 });
@@ -143,7 +148,7 @@ describe('prepareSpeechOptimize model-list clock deadline and supersession', () 
     forgetOptimizeModelIds();
     awaitsKeysMock.mockReturnValue(false);
     runsOn('soniox');
-    useSettingsStore.setState({ optimizeSpeech: true, reviewSpeech: true, textOnly: false });
+    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: true, textOnly: false });
     useProviderStore.setState({ entries: {}, models: {} });
   });
 
@@ -211,7 +216,21 @@ describe('prepareSpeechOptimize model-list clock deadline and supersession', () 
     resolve1({ ok: true, ids: ['gpt-from-key-A'] });
     for (let i = 0; i < 10; i++) await Promise.resolve();
 
-    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, useProviderStore.getState().models, ['gpt-from-key-B']))
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text'))
       .toMatchObject({ providerId: 'openai_text', apiKey: 'sk-B', model: 'gpt-from-key-B' });
+  });
+
+  it("never picks a model from another key's list, nor from an earlier check's", async () => {
+    withAutomaticOpenAI('sk-old');
+    textModelList.mockResolvedValueOnce({ ok: true, ids: ['gpt-only-old'] });
+    await prepareSpeechOptimize(auth);
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text')?.model).toBe('gpt-only-old');
+
+    withAutomaticOpenAI('sk-new');
+    useProviderStore.setState({ models: { openai_text: [{ id: 'gpt-only-old' }] } as never });
+    textModelList.mockResolvedValueOnce({ ok: false, failure: { code: 'network', message: 'offline' } });
+    await prepareSpeechOptimize(auth);
+    expect(textModelList).toHaveBeenCalledTimes(2);
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, 'openai_text')).toBeNull();
   });
 });

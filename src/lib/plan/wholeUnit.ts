@@ -101,17 +101,30 @@ function unitServing(p: AnyProvider, stages: readonly RunStage[]): PlannedUnit |
   return null;
 }
 
+/** A provider's text unit and its speech unit, when it has both: a run on it alone may then speak apart from its translation. */
+function textAndSpeechOf(p: AnyProvider): { text: PlannedUnit; speech: PlannedUnit } | null {
+  const text = unitServing(p, TR_TL);
+  const speech = unitServing(p, SP);
+  return text && speech ? { text, speech } : null;
+}
+
+/** Whether a provider can speak its own translation through a unit apart from the one that translates it. */
+export function speaksApart(p: AnyProvider): boolean {
+  return textAndSpeechOf(p) !== null;
+}
+
 /**
  * The plan of a run on one provider alone: the unit of it that serves all three stages, or, when no single unit
  * does, its unit for transcription and translation beside its unit for speech. A provider with neither (one that
- * only speaks) gets its first unit on all three stages, as a provider with one unit always did.
+ * only speaks) gets its first unit on all three stages, as a provider with one unit always did. `speechApart`: as
+ * `ComposeInput.speechApart`, the two units where it has them.
  */
-export function wholePlan(p: AnyProvider): RunPlan {
+export function wholePlan(p: AnyProvider, speechApart = false): RunPlan {
   const whole = unitServing(p, RUN_STAGES);
-  if (!whole) {
-    const text = unitServing(p, TR_TL);
-    const speech = unitServing(p, SP);
-    if (text && speech) return { units: [text, speech], byStage: { transcription: text, translation: text, speech } };
+  const two = !whole || speechApart ? textAndSpeechOf(p) : null;
+  if (two) {
+    const { text, speech } = two;
+    return { units: [text, speech], byStage: { transcription: text, translation: text, speech }, ...(whole ? { speechApart: true } : {}) };
   }
   const u: PlannedUnit = whole ?? { provider: p, unit: unitsOf(p)[0], stages: RUN_STAGES };
   return { units: [u], byStage: { transcription: u, translation: u, speech: u } };
