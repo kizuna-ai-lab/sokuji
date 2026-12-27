@@ -521,7 +521,7 @@ describe('runner — optimize translation before review', () => {
     const polished = '磨いた半';
     await fresh.model!.respond(0, polished);
     expect(fresh.voiceSpeaks()[0]).toEqual(['voice.speak', 'speaker', 2, polished, [0, polished.length], 'ja', undefined]);
-    expect(fresh.waiting()[0]).toMatchObject({ translation: polished, originalTranslation: '半', ready: true });
+    expect(fresh.waiting()[0]).toMatchObject({ translation: polished, originalTranslation: '半分の', ready: true });
 
     // Abandoned row's timeout fallback also speaks and reviews only its stable prefix.
     e.segmentOpened({ ref: 4, side: 'translation', origin: 'b' });
@@ -531,7 +531,8 @@ describe('runner — optimize translation before review', () => {
     await flush();
     expect(fresh.voiceSpeaks()[1]).toEqual(['voice.speak', 'speaker', 4, '甲', [0, 1], 'ja', undefined]);
     expect(fresh.waiting().find((i) => i.ref === 4)).toMatchObject({ translation: '甲', ready: true });
-    expect(fresh.waiting().find((i) => i.ref === 4)?.originalTranslation).toBeUndefined();
+    // The row still shows the whole translation: the review says that only its start will be spoken.
+    expect(fresh.waiting().find((i) => i.ref === 4)?.originalTranslation).toBe('甲乙丙');
 
     // A row that never stated a stable length still optimizes its whole closed text.
     e.segmentOpened({ ref: 6, side: 'translation', origin: 'c' });

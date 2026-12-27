@@ -65,7 +65,7 @@ export interface SpeechReviewItem {
   source: string;
   /** What will be spoken: the optimized text once polish finishes (or the original on fallback), else the translation. */
   translation: string;
-  /** The raw translation before optimization, when polish changed it: shown alongside for comparison. */
+  /** The row's whole translation, once polish finished, when what will be spoken differs: shown alongside for comparison. */
   originalTranslation?: string;
   /** The translation is complete (closed) and nonempty, and any polish finished: Send may approve it. */
   ready: boolean;

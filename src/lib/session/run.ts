@@ -1144,13 +1144,15 @@ export class Run {
         const raw = translation?.text ?? '';
         const baseReady = translation?.side === 'translation' && translation.final && raw.trim().length > 0;
         const opt = this.speechOptimizer?.itemFor(leg, ref);
+        const original = translation?.side === 'translation' ? raw : opt?.raw ?? raw;
         return {
           leg,
           ref,
           ...(translation?.side === 'translation' ? { id: translation.id } : {}),
           source: sourceOf(translation)?.text ?? '',
           translation: opt ? opt.text : raw,
-          ...(opt && opt.raw !== opt.text ? { originalTranslation: opt.raw } : {}),
+          // Against the whole row, which may be longer than the part that was polished.
+          ...(opt && !opt.pending && original !== opt.text ? { originalTranslation: original } : {}),
           ...(opt ? { optimized: true } : {}),
           ready: opt?.pending ? false : baseReady && (!opt || (opt.text.trim().length > 0 && (!this.terminalTtsVoices.has(leg) || this.reviewHeld.has(reviewKey(leg, ref)) || this.reviewDeferred.has(reviewKey(leg, ref))))),
           ...(opt?.pending ? { optimizing: true } : {}),
