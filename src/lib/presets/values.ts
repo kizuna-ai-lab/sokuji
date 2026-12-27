@@ -56,7 +56,8 @@ export function sameValue(a: unknown, b: unknown): boolean {
 
 /**
  * What applying `values` writes: each preset key it holds whose value differs from the one in effect. A key it does
- * not hold (a setting added later) keeps its current value; a key that is no longer a preset key is not written.
+ * not hold (a setting added later) keeps its current value, or takes its fallback where it is `offWhenAbsent`; a key
+ * that is no longer a preset key is not written.
  */
 export function changedValues(
   values: Readonly<Record<string, unknown>>,
@@ -64,8 +65,11 @@ export function changedValues(
   keys: readonly PresetKey[],
 ): Record<string, unknown> {
   const changed: Record<string, unknown> = {};
-  for (const { key } of keys) {
-    if (has(values, key) && !sameValue(values[key], inEffect[key])) changed[key] = values[key];
+  for (const { key, fallback, offWhenAbsent } of keys) {
+    const held = has(values, key);
+    if (!held && !offWhenAbsent) continue;
+    const value = held ? values[key] : fallback;
+    if (!sameValue(value, inEffect[key])) changed[key] = value;
   }
   return changed;
 }

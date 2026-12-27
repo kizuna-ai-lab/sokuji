@@ -17,7 +17,7 @@ import {
 } from './optimize';
 import { optimizeBlockedBy, optimizesOn } from './optimizeScope';
 import { optimizeTargetFromStore } from './optimizeTarget';
-import { TEXT_MODEL_DEFAULTS } from './unit';
+import { buildTextModelTranslation, TEXT_MODEL_DEFAULTS, type TextModelSettings } from './unit';
 
 const chatBody = (content: string) => JSON.stringify({ choices: [{ message: { content } }] });
 const okAnswer = (text: string) => ({ status: 200, text: async () => chatBody(text) });
@@ -97,6 +97,24 @@ describe('optimizeTargetFromStore', () => {
     };
     expect(optimizeTargetFromStore(auth, entries, 'openai_text')).toMatchObject({ service: 'openai', providerId: 'openai_text', model: 'gpt-polish', apiKey: 'sk-live', reasoning: { exact: 'low' } });
     expect(optimizeTargetFromStore(auth, entries, 'gemini_text')).toMatchObject({ service: 'gemini', model: 'gemini-polish' });
+  });
+
+  it("with one service for both, changing the translation's model or reasoning leaves polishing's alone, and the other way round", () => {
+    const level = (l: string) => ({ level: l, typed: '' });
+    const before = { ...TEXT_MODEL_DEFAULTS, translationModel: typed('gpt-4.1'), translationReasoning: level('low'), optimizeModel: typed('gpt-4o'), optimizeReasoning: level('high') } as TextModelSettings;
+    const context = { direction: { source: 'en', target: 'ja' } } as never;
+    const translation = (s: TextModelSettings) => buildTextModelTranslation('openai', context, s, { models: [], words: { entries: [], background: '' } } as never);
+    const polish = (s: TextModelSettings) => optimizeTargetFromStore(auth, { openai_text: entry({ apiKey: 'sk-live' }, s) }, 'openai_text');
+    expect(translation(before)).toMatchObject({ model: 'gpt-4.1', reasoning: { exact: 'low' } });
+    expect(polish(before)).toMatchObject({ model: 'gpt-4o', reasoning: { exact: 'high' } });
+
+    const otherTranslation = { ...before, translationModel: typed('gpt-5'), translationReasoning: level('medium') } as TextModelSettings;
+    expect(translation(otherTranslation)).toMatchObject({ model: 'gpt-5', reasoning: { exact: 'medium' } });
+    expect(polish(otherTranslation)).toEqual(polish(before));
+
+    const otherPolish = { ...before, optimizeModel: typed('gpt-5'), optimizeReasoning: level('medium') } as TextModelSettings;
+    expect(polish(otherPolish)).toMatchObject({ model: 'gpt-5', reasoning: { exact: 'medium' } });
+    expect(translation(otherPolish)).toEqual(translation(before));
   });
 
   it('is none, never another service, when the chosen one lacks a key, an address or a model', () => {

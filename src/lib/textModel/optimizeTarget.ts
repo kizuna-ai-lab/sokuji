@@ -9,8 +9,9 @@ import type { ProviderEntry } from '../../stores/providerStore';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AuthContext } from '../run/types';
 import { fingerprint } from './fingerprint';
-import { maxTokensFor, modelToUse, reasoningAskOf, translationTemperature } from './choice';
+import { maxTokensFor, modelToUse, optimizeTemperature, reasoningAskOf } from './choice';
 import { textModelIds } from './models';
+import { OPTIMIZE_ANSWER_TOKENS } from './optimizeDefaults';
 import type { TextModelService } from './service';
 import { migrateTextModelSettings } from './unit';
 import type { TextModelOptimizeTarget } from './optimizeTypes';
@@ -71,12 +72,12 @@ export function optimizeTargetFromStore(
   const model = modelToUse(service, settings.optimizeModel, textModelIds(service, ids), 'optimize');
   if (model === null) return null;
   const reasoning = reasoningAskOf(settings.optimizeReasoning);
-  const temperature = translationTemperature(service, model);
+  const temperature = optimizeTemperature(service, model);
   return {
     service,
     model,
     reasoning,
-    maxTokens: maxTokensFor(service, model, reasoning),
+    maxTokens: maxTokensFor(service, model, reasoning, OPTIMIZE_ANSWER_TOKENS),
     providerId,
     ...(temperature !== undefined ? { temperature } : {}),
     ...(credentials.baseUrl !== undefined ? { baseUrl: credentials.baseUrl } : {}),

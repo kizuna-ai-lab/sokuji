@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { baseStorage, mainAction, type Sokuji } from '../support/app';
+import { baseStorage, forgetSecrets, mainAction, newUserData, type Sokuji } from '../support/app';
 import { readHistory, type StoredRecord } from '../support/history';
 import { downloadNative } from '../support/native';
 import { clip, PAUSES_MS, say, SENTENCES } from '../support/speech';
@@ -12,7 +12,9 @@ import { expect, test } from '../support/test';
 //   1. all three stages on the native engine (Japanese → English): what is said is heard, translated and read aloud,
 //      with the engine kept off the network (HF_HUB_OFFLINE) once its models are on disk;
 //   2. another service transcribes (the E2E build's fake transcriber, English), the native engine translates into
-//      Japanese and reads it aloud: the engine's translation and speech beside another service's transcription.
+//      Japanese and reads it aloud: the engine's translation and speech beside another service's transcription;
+//   3. all three stages on the native engine with my translation polished by Gemini before it is spoken (E2E_GEMINI_KEY):
+//      each sentence waits for Send with the polished words beside the engine's own translation, then is read aloud.
 // Small models keep it quick: Whisper base, Qwen 2.5 0.5B, Pocket TTS (English) and MOSS-TTS-Nano (about 1.2 GB).
 //
 // Environment:
@@ -189,4 +191,64 @@ test("@real native session: the native engine translates and reads aloud another
   // "Hello. How are you today?" and "I am fine, thank you.", told by a word a small model keeps.
   expect(japanese.map((s) => s.text).join('\n'), 'the translation says what was said').toMatch(/こんにちは|今日|元気/);
   expect(sokuji.errors).toEqual([]);
+});
+
+test('@real native session: all three stages on the native engine, each translation polished by a text model before it is read aloud', async ({ launchApp }) => {
+  const key = process.env.E2E_GEMINI_KEY ?? '';
+  test.skip(PREPARE, 'E2E_NATIVE_PREPARE=1: the download test runs instead');
+  test.skip(!PROFILE, 'E2E_NATIVE_PROFILE is not set');
+  test.skip(!key, 'E2E_GEMINI_KEY is not set');
+  test.setTimeout(10 * 60_000);
+  // A directory of its own, so that the key never enters the kept profile: the models are linked from it, not copied.
+  const userData = newUserData();
+  fs.symlinkSync(path.join(profileDir(), 'hf-cache'), path.join(userData, 'hf-cache'));
+  const sokuji = await launchApp({
+    userData,
+    env: { HF_HUB_OFFLINE: '1' },
+    seed: { storage: { ...allNative, 'settings.common.reviewSpeech': 'true', 'settings.common.optimizeSpeechProvider': 'gemini_text' } },
+  });
+  const { page } = sokuji;
+  try {
+    await page.locator('[data-tour="settings-button"]').click();
+    await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
+    const account = page.getByRole('group', { name: 'Google Gemini', exact: true });
+    await account.getByRole('button', { name: 'Add key' }).click();
+    await account.getByLabel('API key', { exact: true }).fill(key);
+    await account.getByRole('button', { name: 'Validate' }).click();
+    await page.keyboard.press('Escape');
+
+    await expect(mainAction(page)).toBeEnabled({ timeout: 2 * 60_000 });
+    await mainAction(page).click();
+    await expect(mainAction(page)).toContainText(/End session/i, { timeout: 3 * 60_000 });
+    const pairs: string[] = [];
+    // Not `door`, whose clip ends with a stray sound heard as a sentence of its own.
+    const said = SENTENCES.filter(({ file }) => ['umbrella', 'meeting', 'book'].includes(file));
+    const send = page.locator('[data-review-oldest]').getByRole('button', { name: 'Send', exact: true });
+    for (const sentence of said) {
+      await say(page, clip(sentence.file));
+      await expect(send, `${sentence.file} waits for Send`).toBeEnabled({ timeout: 60_000 });
+      const words = page.locator('[data-review-oldest] .row-review__speech .speech-review__words');
+      pairs.push(await words.count() > 0 ? await words.first().innerText() : '');
+      await send.click();
+      await expect(send).toHaveCount(0, { timeout: 30_000 });
+    }
+    const spoken = page.getByRole('button', { name: "Play this item's audio", disabled: false });
+    await expect.poll(() => spoken.count(), { message: 'what was sent is read aloud', timeout: 60_000 }).toBeGreaterThanOrEqual(said.length);
+    await mainAction(page).click();
+    await expect(mainAction(page)).toBeEnabled({ timeout: 60_000 });
+    await sokuji.close();
+
+    const [record] = readHistory(userData);
+    // What was kept (the engine's own translations), then what was spoken in their place.
+    const kept = side(record, 'translation').map((s) => s.text);
+    test.info().annotations.push({ type: 'polished', description: `${kept.join(' | ')} => ${pairs.join(' | ')}` });
+    const services = JSON.parse(record.services) as { stages?: Record<string, string> };
+    expect(services.stages).toEqual({ transcription: 'local_native', translation: 'local_native', speech: 'local_native' });
+    expect(pairs.filter((words) => words !== '').length, 'polished words are shown under the translation').toBeGreaterThanOrEqual(1);
+    for (const words of pairs) if (words !== '') expect(kept, 'the record keeps the translation, not the polished words').not.toContain(words);
+    expect(sokuji.errors).toEqual([]);
+  } finally {
+    await sokuji.kill();
+    forgetSecrets(userData);
+  }
 });

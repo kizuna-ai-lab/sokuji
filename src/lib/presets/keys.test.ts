@@ -62,6 +62,10 @@ describe('presetKeys', () => {
     expect(isPresetKey('settings.localNative.systemPrompt')).toBe(true);
   });
 
+  it("only polishing's service is turned off by a preset that does not hold it", () => {
+    expect(presetKeys().filter((k) => k.offWhenAbsent).map((k) => k.key)).toEqual(['settings.common.optimizeSpeechProvider']);
+  });
+
   it('covers a provider added later without touching this module', () => {
     const extra = { ...PROVIDERS[0], id: 'later', settings: { ...PROVIDERS[0].settings, key: 'later', defaults: { speed: 1 } }, credentials: { keys: ['apiKey'] } } as unknown as AnyProvider;
     expect(presetKeys([...PROVIDERS, extra]).some((k) => k.key === 'settings.later.speed' && k.fallback === 1)).toBe(true);

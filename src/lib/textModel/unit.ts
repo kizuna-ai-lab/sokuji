@@ -18,6 +18,7 @@ import type { TextModelStageSettings } from './check';
 import { TEXT_MODEL_UNSET } from './check';
 import { textModelTranslates } from './languages';
 import { textModelIds } from './models';
+import { DEFAULT_OPTIMIZE_REASONING_CHOICE } from './optimizeDefaults';
 import { translationSystemPrompt } from './prompt';
 import type { TextModelCredentials, TextModelTranslationConfig } from './translation';
 
@@ -34,7 +35,7 @@ export const TEXT_MODEL_DEFAULTS: TextModelSettings = {
   notesModel: DEFAULT_MODEL_CHOICE,
   notesReasoning: DEFAULT_NOTES_REASONING_CHOICE,
   optimizeModel: DEFAULT_MODEL_CHOICE,
-  optimizeReasoning: DEFAULT_REASONING_CHOICE,
+  optimizeReasoning: DEFAULT_OPTIMIZE_REASONING_CHOICE,
 };
 
 /** What was stored, made valid field by field. */
@@ -45,7 +46,7 @@ export function migrateTextModelSettings(stored: Readonly<Record<string, unknown
     notesModel: modelChoiceOf(stored.notesModel),
     notesReasoning: reasoningChoiceOf(stored.notesReasoning, DEFAULT_NOTES_REASONING_CHOICE),
     optimizeModel: modelChoiceOf(stored.optimizeModel),
-    optimizeReasoning: reasoningChoiceOf(stored.optimizeReasoning),
+    optimizeReasoning: reasoningChoiceOf(stored.optimizeReasoning, DEFAULT_OPTIMIZE_REASONING_CHOICE),
   };
 }
 

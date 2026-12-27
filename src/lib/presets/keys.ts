@@ -30,6 +30,11 @@ export interface PresetKey {
   fallback: unknown;
   /** Set on provider keys: the value is read through the provider's own `migrate`. */
   owner?: { provider: AnyProvider; field: string };
+  /**
+   * Set where a preset made before the setting existed must not keep the one in effect: a switch to it applies `fallback`.
+   * For what sends the words to one more service, which such a preset never asked for.
+   */
+  offWhenAbsent?: true;
 }
 
 /** Provider fields drawn on other pages (Engines, Accounts), by provider id: not in a preset. */
@@ -51,7 +56,7 @@ function fixedKeys(): PresetKey[] {
     { key: PROVIDER_KEY, fallback: '' },
     { key: 'settings.common.textOnly', fallback: c.textOnly },
     { key: 'settings.common.reviewSpeech', fallback: c.reviewSpeech },
-    { key: 'settings.common.optimizeSpeechProvider', fallback: c.optimizeSpeechProvider },
+    { key: 'settings.common.optimizeSpeechProvider', fallback: c.optimizeSpeechProvider, offWhenAbsent: true },
     { key: 'settings.common.optimizeSpeechPrompt', fallback: c.optimizeSpeechPrompt },
     { key: PARTICIPANT_SPEECH, fallback: null },
     { key: TURN_MODE_KEY, fallback: 'auto' },

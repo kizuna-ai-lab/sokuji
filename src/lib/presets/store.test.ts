@@ -600,6 +600,67 @@ describe('the round trip, with the real stores', () => {
     expect(useAudioStore.getState().noiseSuppressionMode).toBe('off');
     expect(presetOf('B').values).toMatchObject({ 'audio.isRealVoicePassthroughEnabled': false, 'audio.noiseSuppressionMode': 'enhanced' });
   });
+
+  it("brings back polishing's service, model, reasoning and instructions, apart from the translation's with the same service", async () => {
+    const openai = PROVIDERS.find((p) => p.id === 'openai_text')!;
+    const typed = (name: string) => ({ listed: '', typed: name });
+    const level = (l: string) => ({ level: l, typed: '' });
+    const polishing = () => {
+      const { optimizeSpeechProvider, optimizeSpeechPrompt, reviewSpeech } = useSettingsStore.getState();
+      return { optimizeSpeechProvider, optimizeSpeechPrompt, reviewSpeech, ...(useProviderStore.getState().entries.openai_text.settings as object) };
+    };
+    const set = async (provider: string, prompt: string, review: boolean, settings: Record<string, unknown>) => {
+      const s = useSettingsStore.getState();
+      await s.setOptimizeSpeechProvider(provider);
+      await s.setOptimizeSpeechPrompt(prompt);
+      await s.setReviewSpeech(review);
+      useProviderStore.getState().updateSettings(openai, settings);
+      await useProviderStore.getState().flush(openai);
+      await flushRecording();
+    };
+    const a = { translationModel: typed('gpt-a'), translationReasoning: level('low'), optimizeModel: typed('gpt-a-polish'), optimizeReasoning: level('high') };
+    const b = { translationModel: typed('gpt-b'), translationReasoning: level('medium'), optimizeModel: typed('gpt-b-polish'), optimizeReasoning: level('low') };
+    const wantA = { optimizeSpeechProvider: 'openai_text', optimizeSpeechPrompt: 'Keep it short.', reviewSpeech: true, ...a };
+    const wantB = { optimizeSpeechProvider: 'gemini_text', optimizeSpeechPrompt: 'Be formal.', reviewSpeech: false, ...b };
+
+    await useProviderStore.getState().load(openai);
+    await set('openai_text', 'Keep it short.', true, a);
+    expect(await presets().create('A')).toBe('done');
+    expect(await presets().create('B')).toBe('done'); // B is current: what follows is recorded into it
+    await set('gemini_text', 'Be formal.', false, b);
+    expect(polishing()).toMatchObject(wantB);
+
+    expect(await presets().switchTo(idOf('A'), 'settings')).toBe('done');
+    expect(polishing()).toMatchObject(wantA);
+    expect(await presets().switchTo(idOf('B'), 'settings')).toBe('done');
+    expect(polishing()).toMatchObject(wantB);
+  });
+});
+
+describe('a preset made before polishing existed', () => {
+  it('does not polish when switched to, whatever the one before did, until it is added there', async () => {
+    const actual = await vi.importActual<typeof import('../../app/loadStores')>('../../app/loadStores');
+    reload.mockImplementation(actual.reloadSessionStores);
+    const provider = () => useSettingsStore.getState().optimizeSpeechProvider;
+    stored.set(PRESETS_KEY, { version: 1, current: 'new', presets: [
+      { id: 'old', name: 'old', values: { 'audio.mode': 'both' } },
+      { id: 'new', name: 'new', values: { 'settings.common.optimizeSpeechProvider': 'openai_text' } },
+    ] });
+    usePresetStore.setState({ loaded: false });
+    await presets().load();
+    await useSettingsStore.getState().setOptimizeSpeechProvider('openai_text');
+
+    expect(await presets().switchTo('old', 'settings')).toBe('done');
+    expect(provider()).toBe('');
+    expect(await presets().switchTo('new', 'settings')).toBe('done');
+    expect(provider()).toBe('openai_text');
+
+    expect(await presets().switchTo('old', 'settings')).toBe('done');
+    await useSettingsStore.getState().setOptimizeSpeechProvider('gemini_text');
+    expect(await presets().switchTo('new', 'settings')).toBe('done');
+    expect(await presets().switchTo('old', 'settings')).toBe('done');
+    expect(provider()).toBe('gemini_text');
+  });
 });
 
 describe('the key a preset uses', () => {
