@@ -10,9 +10,13 @@ import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
 import { createSpeechFeed, type SpeechFeed } from './speechFeed';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
+import type { SpeechOptimizer } from '../textModel/optimize';
 
 /** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
-export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown>;
+export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> & {
+  /** Post-translation polish before this leg's voice speaks (`optimizeSpeech`); absent: speak as translated. */
+  speechOptimizer?: SpeechOptimizer;
+};
 
 /**
  * The two units of a plan this wiring runs: a text unit that serves transcription and translation, started through
@@ -62,6 +66,10 @@ export class CompositeLeg {
   private ended = false;
   private unexpectedAudio = false;
   private readonly feed: SpeechFeed;
+  /** Present when this leg's closed translations are polished before TTS (speaker leg, speech on). */
+  private readonly optimizer?: SpeechOptimizer;
+  /** Open translation text while optimizing: the feed's stable-stretch slicing is replaced by one closed-sentence pass. */
+  private readonly optimizingRows = new Map<Ref, { text: string; language?: string }>();
 
   constructor(
     readonly name: LegName,
@@ -71,19 +79,43 @@ export class CompositeLeg {
     private readonly events: AdapterEvents,
     private readonly voices: Voices = OWN_VOICE,
   ) {
+    this.optimizer = request.context.speech && request.speechOptimizer?.affects(this.name) ? request.speechOptimizer : undefined;
+    const optimizer = this.optimizer;
     this.feed = createSpeechFeed({
       speak: (ref, stretch, span, language) => voices.speak(this, ref, stretch, span, language),
       end: (ref) => voices.end(this, ref),
     }, () => this.target);
     // The segment goes on first: a voice that answers at once speaks of text the leg already has.
     this.textEvents = {
-      segmentOpened: (e) => { events.segmentOpened(e); if (!this.ended) this.feed.opened(e); },
-      segmentText: (e) => { events.segmentText(e); if (!this.ended) this.feed.text(e); },
-      segmentClosed: (e) => { events.segmentClosed(e); if (!this.ended) this.feed.closed(e); },
-      // Text that came after its segment closed: read as any stretch, by the voice that reads the row, and its
-      // utterance ended again. It is not passed on: nothing above the contract takes it.
-      lateSpeech: (e) => {
+      segmentOpened: (e) => {
+        events.segmentOpened(e);
         if (this.ended) return;
+        if (optimizer) {
+          if (e.side === 'translation') this.optimizingRows.set(e.ref, { text: '' });
+        } else this.feed.opened(e);
+      },
+      segmentText: (e) => {
+        events.segmentText(e);
+        if (this.ended) return;
+        if (optimizer) {
+          const row = this.optimizingRows.get(e.ref);
+          if (row) {
+            row.text = e.text;
+            if (e.language !== undefined) row.language = e.language;
+          }
+        } else this.feed.text(e);
+      },
+      segmentClosed: (e) => {
+        events.segmentClosed(e);
+        if (this.ended) return;
+        if (optimizer) this.closeOptimized(e.ref, optimizer);
+        else this.feed.closed(e);
+      },
+      // Text that came after its segment closed: read as any stretch, by the voice that reads the row, and its
+      // utterance ended again. It is not passed on: nothing above the contract takes it. When optimizing, the one
+      // closed-sentence polish already speaks exactly what review shows; a late tail is not read behind it.
+      lateSpeech: (e) => {
+        if (this.ended || optimizer) return;
         voices.speak(this, e.ref, e.text, e.span, e.language);
         voices.end(this, e.ref);
       },
@@ -177,6 +209,24 @@ export class CompositeLeg {
   cut(): void {
     this.ended = true;
     this.feed.reset();
+    this.optimizingRows.clear();
+    this.optimizer?.cancelLeg(this.name);
+  }
+
+  /** A translation closed under polish: synthesize its polished text once (or its original on fallback), with review bound to it. */
+  private closeOptimized(ref: Ref, optimizer: SpeechOptimizer): void {
+    const row = this.optimizingRows.get(ref);
+    this.optimizingRows.delete(ref);
+    if (!row || !row.text.trim()) {
+      this.voices.end(this, ref);
+      return;
+    }
+    const language = row.language ?? this.target;
+    optimizer.start(this.name, ref, row.text, (spoken) => {
+      if (this.ended) return;
+      this.voices.speak(this, ref, spoken, [0, spoken.length], language);
+      this.voices.end(this, ref);
+    });
   }
 
   /** Closes the voice, once. `graceful`: a stop, whose own last frames still pass on while it closes. */

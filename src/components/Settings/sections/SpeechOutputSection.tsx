@@ -1,5 +1,5 @@
 // src/components/Settings/sections/SpeechOutputSection.tsx
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo } from 'react';
 import { Info, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
@@ -18,7 +18,10 @@ import { providerNameKey } from '../../../providers/nameKey';
 import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
+import { useKeepReplayAudio, useNavigateToSettings, useOptimizeSpeech, useOptimizeSpeechPrompt, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetOptimizeSpeech, useSetOptimizeSpeechPrompt, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
+import { useProviderStore } from '../../../stores/providerStore';
+import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
+import { optimizeTargetFromStore } from '../../../lib/textModel/optimizeTarget';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -86,6 +89,8 @@ function VoiceLine({ leg, locked }: { leg: LegName; locked: boolean }) {
  * own output. Every row reads and writes the stores slice 1 taught the
  * model to read, so what the page shows is what the routing does.
  */
+const SIGNED_OUT_AUTH = { signedIn: false, getToken: async () => null };
+
 const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActive, className = '' }) => {
   const { t } = useTranslation();
   const { trackEvent } = useAnalytics();
@@ -127,6 +132,25 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const { myLegRuns, theirLegRuns, recaptured, otherOn, themOn } = hearing;
   // The switches' rules (on, locked, greyed, the reason) are the one set the drawing and the list read too.
   const { switches } = useSessionSwitches(isSessionActive);
+  const optimizeSpeech = useOptimizeSpeech();
+  const setOptimizeSpeech = useSetOptimizeSpeech();
+  const optimizePrompt = useOptimizeSpeechPrompt();
+  const setOptimizePrompt = useSetOptimizeSpeechPrompt();
+  const providerEntries = useProviderStore((s) => s.entries);
+  const providerModels = useProviderStore((s) => s.models);
+  // Text-model entries load lazily; with optimize on, read their saved keys and models before a run starts.
+  useEffect(() => {
+    if (!optimizeSpeech) return;
+    for (const p of presentProviders()) {
+      if ((p.id === 'openai_text' || p.id === 'gemini_text' || p.id === 'openai_compatible') && !useProviderStore.getState().entries[p.id]) {
+        void useProviderStore.getState().load(p);
+      }
+    }
+  }, [optimizeSpeech]);
+  const optimizeTarget = useMemo(
+    () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels),
+    [providerEntries, providerModels],
+  );
   // A row takes a switch's rule: a dim switch greys the row for its reason; a locked one says why in its title.
   const rowSwitch = (sw: SessionSwitch, describedBy?: string) => ({
     checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.row.title ?? undefined, describedBy,
@@ -140,6 +164,11 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
 
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
   const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
+  const reviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
+  const optimizeDimReason = reviewOn
+    ? undefined
+    : t('simpleConfig.optimizeSpeechNeedsReview', 'Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.');
+  const optimizeReasonId = `${reasonId}-optimize`;
 
   const previewOn = (outlet: OutletName) => {
     void getAppAudio()
@@ -249,6 +278,62 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         greyed={greyedFor(switches.reviewSpeech)}
         switch={rowSwitch(switches.reviewSpeech)}
       />
+
+      <SettingRow
+        id="speech-optimize-section"
+        layout="inline"
+        label={t('simpleConfig.optimizeSpeech', 'Optimize translation before speaking')}
+        tooltip={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translated speech natural and fix obvious word errors before speaking. Needs Review before speaking.')}
+        sub
+        greyed={optimizeDimReason}
+        switch={{
+          checked: optimizeSpeech,
+          onChange: () => { void setOptimizeSpeech(!optimizeSpeech); },
+          disabled: isSessionActive || optimizeDimReason !== undefined,
+          title: isSessionActive ? lockedByRun : undefined,
+          describedBy: optimizeDimReason ? optimizeReasonId : undefined,
+        }}
+      />
+      {optimizeDimReason && (
+        <p className="setting-description setting-row__reason" id={optimizeReasonId}>
+          <Info size={14} aria-hidden="true" />
+          <span>{optimizeDimReason}</span>
+        </p>
+      )}
+      {optimizeSpeech && !optimizeDimReason && (
+        <SettingRow
+          id="speech-optimize-prompt-section"
+          layout="stacked"
+          label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}
+          tooltip={t('simpleConfig.optimizeSpeechPromptAid', 'How the text model should polish each translation. Leave blank to use the default instruction.')}
+          sub
+          footer={(
+            <>
+              <button
+                type="button"
+                className="preview-toggle"
+                disabled={isSessionActive || optimizePrompt === DEFAULT_OPTIMIZE_INSTRUCTION}
+                onClick={() => { void setOptimizePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
+              >
+                {t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}
+              </button>
+              {!optimizeTarget && (
+                <p className="setting-description">{t('simpleConfig.optimizeSpeechNeedsTextModel', 'Choose or enter a text model in Accounts and keys (OpenAI, Gemini, or a compatible service) to optimize translations.')}</p>
+              )}
+            </>
+          )}
+        >
+          <textarea
+            className="system-instructions"
+            aria-label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}
+            rows={4}
+            value={optimizePrompt}
+            onChange={(e) => { void setOptimizePrompt(e.target.value); }}
+            onBlur={() => { if (!optimizePrompt.trim()) void setOptimizePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
+            disabled={isSessionActive}
+          />
+        </SettingRow>
+      )}
 
       {switches.meToo && (
         <SettingRow

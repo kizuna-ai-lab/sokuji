@@ -29,6 +29,7 @@ import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps, SpeechReviewItem } from './ports';
 import { SpeechOutcomes } from './speechOutcomes';
+import { SpeechOptimizer } from '../textModel/optimize';
 import { createPairCache, DEFAULT_PAIRING } from '../projection/pair';
 import { FLAP_WINDOW_MS } from './reconnect';
 import { reconnectClient } from './reconnectEvents';
@@ -83,7 +84,8 @@ const isSilence = (pcm: Int16Array): boolean => {
 };
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 const sameReviewItem = (a: SpeechReviewItem, b: SpeechReviewItem): boolean =>
-  a.leg === b.leg && a.ref === b.ref && a.id === b.id && a.source === b.source && a.translation === b.translation && a.ready === b.ready;
+  a.leg === b.leg && a.ref === b.ref && a.id === b.id && a.source === b.source && a.translation === b.translation
+  && a.originalTranslation === b.originalTranslation && a.ready === b.ready && a.optimizing === b.optimizing;
 /** Pending review audio ceiling: L1's replay retention ceiling, so waiting clips cannot outgrow it. */
 export const MAX_PENDING_REVIEW_BYTES = DEFAULT_RETENTION.maxPcmBytes;
 
@@ -229,6 +231,8 @@ export class Run {
   private readonly speed: PlaybackSpeed;
   /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
   private readonly reviewSpeech: boolean;
+  /** Post-translation polish before speaker TTS and Send; present only with review and a configured text model. */
+  private readonly speechOptimizer?: SpeechOptimizer;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
   /** Per leg: speaker clips no sentence owns, until the leg's next translation takes them (`takeUnowned`) or none came in time (`settleUnowned`). */
@@ -316,6 +320,18 @@ export class Run {
       }
     })();
     this.reviewSpeech = shape.reviewSpeech === true && deps.speechReview !== undefined;
+    this.speechOptimizer = this.reviewSpeech && shape.optimizeSpeech === true && !shape.textOnly && shape.optimizeModel !== undefined
+      ? new SpeechOptimizer({
+          clock: deps.clock,
+          signal: this.signal,
+          direction: shape.pair,
+          target: shape.optimizeModel,
+          ...(shape.shared.words ? { words: shape.shared.words } : {}),
+          ...(shape.optimizePrompt !== undefined ? { customPrompt: shape.optimizePrompt } : {}),
+          canSpeak: (leg, ref) => !this.ending && !this.reviewSkipped.has(reviewKey(leg, ref)),
+          onChange: () => { if (!this.ending) this.publishReview(); },
+        })
+      : undefined;
     this.reviewOutcomes = new SpeechOutcomes(deps.clock, (id, outcome) => deps.speechReview?.outcome?.(id, outcome));
     // The speech unit's own ceiling for fixed speed, read once with the speed (the shape is frozen at start).
     const { speedLimit } = capabilitiesOf(shape, 'speech');
@@ -517,7 +533,7 @@ export class Run {
       });
       this.conversations.set(leg, conversation);
       // Punctuation fill-in changes L1 without another adapter event: keep the waiting review text in step.
-      const offReviewText = conversation.subscribe(() => { if (this.reviewHeld.size > 0) this.publishReview(); });
+      const offReviewText = conversation.subscribe(() => { if (this.reviewHeld.size > 0 || this.speechOptimizer) this.publishReview(); });
       this.stack.defer('review text watch', offReviewText);
     }
     for (const notice of notices) this.conversations.get(shape.legs[0])!.notice({ severity: 'warning', ...notice });
@@ -629,7 +645,10 @@ export class Run {
       ...(shape.frames ? { frames: shape.frames } : {}),
     });
 
-    const planRequest = (leg: LegName) => request(leg, configs[leg]!, (unit: PlannedUnit) => legKeys.get(leg)!.get(unit.provider.id));
+    const planRequest = (leg: LegName) => ({
+      ...request(leg, configs[leg]!, (unit: PlannedUnit) => legKeys.get(leg)!.get(unit.provider.id)),
+      ...(this.speechOptimizer ? { speechOptimizer: this.speechOptimizer } : {}),
+    });
     if (together) {
       const events = { speaker: this.eventsFor('speaker'), participant: this.eventsFor('participant') };
       let sessions: Record<LegName, AdapterSession>;
@@ -1064,13 +1083,18 @@ export class Run {
     return {
       item: (ref) => {
         const translation = translations.get(ref) ?? others.get(ref);
+        const raw = translation?.text ?? '';
+        const baseReady = translation?.side === 'translation' && translation.final && raw.trim().length > 0;
+        const opt = this.speechOptimizer?.itemFor(leg, ref);
         return {
           leg,
           ref,
           ...(translation?.side === 'translation' ? { id: translation.id } : {}),
           source: sourceOf(translation)?.text ?? '',
-          translation: translation?.text ?? '',
-          ready: translation?.side === 'translation' && translation.final && translation.text.trim().length > 0,
+          translation: opt ? opt.text : raw,
+          ...(opt && opt.raw !== opt.text ? { originalTranslation: opt.raw } : {}),
+          ready: opt?.pending ? false : baseReady && (!opt || opt.text.trim().length > 0),
+          ...(opt?.pending ? { optimizing: true } : {}),
         };
       },
       saidSince: (ref) => {
@@ -1085,9 +1109,21 @@ export class Run {
   /** Publishes the waiting speaker sentences, with the latest source and translation text from each row's L1, when that changed. */
   private publishReview(): void {
     const port = this.deps.speechReview;
-    if (!port) return;
+    if (!port || (this.speechOptimizer && this.ending)) return;
     const views = new Map<LegName, ReviewView>();
-    const items = [...this.reviewHeld.values()].map(({ leg, ref }) => {
+    let refs: Array<{ leg: LegName; ref: number }> = [...this.reviewHeld.values()];
+    if (this.speechOptimizer) {
+      // A sentence being polished has no TTS clips yet; list it from its optimization too, oldest ref first per leg.
+      const merged = new Map<string, { leg: LegName; ref: number }>();
+      for (const { leg, ref } of refs) merged.set(reviewKey(leg, ref), { leg, ref });
+      for (const { leg, ref } of this.speechOptimizer.reviewRefs()) {
+        const key = reviewKey(leg, ref);
+        if (this.reviewSkipped.has(key) || this.reviewApproved.has(key)) continue;
+        merged.set(key, { leg, ref });
+      }
+      refs = [...merged.values()].sort((a, b) => (a.leg === b.leg ? a.ref - b.ref : 0));
+    }
+    const items = refs.map(({ leg, ref }) => {
       const view = views.get(leg) ?? this.reviewView(leg);
       views.set(leg, view);
       return view.item(ref);
@@ -1139,6 +1175,7 @@ export class Run {
     const key = reviewKey(leg, ref);
     const pending = this.reviewHeld.get(key);
     this.markSkipped(key);
+    this.speechOptimizer?.cancel(leg, ref);
     this.reviewHeld.delete(key);
     if (pending) {
       this.reviewPendingBytes -= pending.bytes;
@@ -1151,6 +1188,8 @@ export class Run {
 
   /** Live Clear: drops waiting clips and remembers their rows as skipped, so later clips stay discarded. */
   clearWaitingReview(): void {
+    for (const { leg, ref } of this.speechOptimizer?.reviewRefs() ?? []) this.markSkipped(reviewKey(leg, ref));
+    this.speechOptimizer?.cancelAll();
     for (const key of this.reviewHeld.keys()) this.markSkipped(key);
     if (this.reviewSpeech) {
       // A translation already closed may not have a clip yet: mark its ref too, so a late clip cannot recreate the bar with no text.
@@ -1165,6 +1204,7 @@ export class Run {
 
   /** Teardown: drops everything waiting. What was sent stays known, for the clips that still arrive while the run stops (`onAudio`). */
   private endSpeechReview(): void {
+    this.speechOptimizer?.close();
     this.dropWaitingReview();
     this.reviewOutcomes.close();
     this.reviewRanges.clear();

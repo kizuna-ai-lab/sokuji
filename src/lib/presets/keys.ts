@@ -51,6 +51,8 @@ function fixedKeys(): PresetKey[] {
     { key: PROVIDER_KEY, fallback: '' },
     { key: 'settings.common.textOnly', fallback: c.textOnly },
     { key: 'settings.common.reviewSpeech', fallback: c.reviewSpeech },
+    { key: 'settings.common.optimizeSpeech', fallback: c.optimizeSpeech },
+    { key: 'settings.common.optimizeSpeechPrompt', fallback: c.optimizeSpeechPrompt },
     { key: PARTICIPANT_SPEECH, fallback: null },
     { key: TURN_MODE_KEY, fallback: 'auto' },
     { key: PUSH_KEY, fallback: DEFAULT_PUSH_KEY },

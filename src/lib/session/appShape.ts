@@ -30,6 +30,7 @@ import { useRoutingStore } from '../../stores/routingStore';
 import { getEnvironment } from '../../utils/environment';
 import { buildSharedSettings } from './shared';
 import { useTurnDetectionStore } from '../../stores/turnDetectionStore';
+import { optimizeTargetFromStore } from '../textModel/optimizeTarget';
 import { gate, participantSpeechInput, planRefusalFor, speakFor, type GateInput, type Refusal, type Speaking, type SpeechInputs } from './shape';
 import { translateSidesOf, type SideTranslates } from '../lineup/translateSides';
 import type { RunShape } from './types';
@@ -229,6 +230,15 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
   // A stored line-up is what runs, and names the run's stages; until one is stored, so is the line-up shown where this
   // device runs, and the provider that runs names them elsewhere.
   const { lineUp, stored } = lineUpThatRuns();
+  const optimizeOn = st.optimizeSpeech === true && st.reviewSpeech === true && !st.textOnly;
+  const optimizeModel = optimizeOn
+    ? optimizeTargetFromStore(
+        auth,
+        useProviderStore.getState().entries,
+        useProviderStore.getState().models,
+        plan.units.filter((u) => u.stages.includes('translation')).map((u) => u.provider.id),
+      ) ?? undefined
+    : undefined;
   return {
     plan,
     legPlans,
@@ -241,6 +251,8 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
     turnMode: useTurnModeStore.getState().turnMode,
     textOnly: st.textOnly,
     reviewSpeech: st.reviewSpeech === true,
+    optimizeSpeech: optimizeOn,
+    ...(optimizeModel ? { optimizeModel, optimizePrompt: st.optimizeSpeechPrompt } : {}),
     participantSpeech: speechFromStores(capabilitiesOf(found, 'speech')).them,
     faceToFace,
     ...(faceToFaceAskedFromStores() ? { faceToFaceAsked: true } : {}),

@@ -57,6 +57,30 @@ describe('SpeechReviewBar', () => {
     expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
   });
 
+  it('shows Optimizing translation while polish runs, Send disabled, and the optimized and original texts once ready', () => {
+    const store = useSpeechReviewStore.getState();
+    store.update([{ leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Raw text', ready: false, optimizing: true }]);
+    render(<>{[<SpeechReviewLine key="line" id="s1" controls={reviewControls} />, <SpeechReviewBar key="bar" />]}</>);
+    expect(screen.getAllByText('Optimizing translation').length).toBeGreaterThanOrEqual(2);
+    for (const send of screen.getAllByRole('button', { name: 'Send' })) {
+      expect(send).toBeDisabled();
+      expect(send).toHaveAccessibleDescription('Optimizing translation');
+    }
+    fireEvent.click(screen.getAllByRole('button', { name: 'Send' })[0]);
+    expect(approveSpeech).not.toHaveBeenCalled();
+
+    act(() => {
+      useSpeechReviewStore.getState().update([{
+        leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Polished text', originalTranslation: 'Raw text', ready: true,
+      }]);
+    });
+    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
+    expect(screen.getByText('Polished text')).toBeInTheDocument();
+    expect(screen.getByText('Original translation')).toBeInTheDocument();
+    expect(screen.getByText('Raw text')).toBeInTheDocument();
+    expect(screen.getAllByText('Waiting for your OK').length).toBeGreaterThan(0);
+  });
+
   describe('after a keyboard decision', () => {
     const item = (n: number, id?: string) => ({ leg: 'speaker' as const, ref: n, id, source: '', translation: `t${n}`, ready: true });
     /** As the main panel: the hint's place is empty while the oldest sentence has a row. */

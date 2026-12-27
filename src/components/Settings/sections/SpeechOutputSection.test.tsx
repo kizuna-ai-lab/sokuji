@@ -57,6 +57,7 @@ import { useProviderStore } from '../../../stores/providerStore';
 import { runsOn } from '../../../stores/lineUpStore.testing';
 import { useRoutingStore } from '../../../stores/routingStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
+import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { SONIOX_DEFAULTS } from '../../../providers/soniox/settings';
 import { LOCAL_INFERENCE_DEFAULTS } from '../../../providers/localInference/settings';
@@ -110,8 +111,8 @@ describe('SpeechOutputSection — the rows', () => {
     expect(document.getElementById('speech-section')).not.toBeNull();
     expect(screen.getByRole('heading', { name: /Speech/ })).toBeInTheDocument();
     const labels = Array.from(document.querySelectorAll('.setting-row__label')).map((el) => el.textContent);
-    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'Review before speaking', 'I hear it too', 'Passthrough', 'Translation I hear', 'Speed of the translated speech', 'Keep spoken translations for replay']);
-    expect(document.querySelectorAll('.setting-row--inline .setting-row__desc')).toHaveLength(8);
+    expect(labels).toEqual(['Default playback device', 'Translation the other side hears', 'Review before speaking', 'Optimize translation before speaking', 'I hear it too', 'Passthrough', 'Translation I hear', 'Speed of the translated speech', 'Keep spoken translations for replay']);
+    expect(document.querySelectorAll('.setting-row--inline .setting-row__desc')).toHaveLength(9);
     expect(document.querySelectorAll('.tooltip-trigger')).toHaveLength(0);
   });
 
@@ -709,7 +710,7 @@ describe('SpeechOutputSection — as the mock draws it', () => {
   it('puts the rows in one card, under the captions for my speech, the other side\'s and replay', () => {
     mount();
     const card = document.querySelector('.speech-card')!;
-    expect(card.querySelectorAll('.setting-row')).toHaveLength(8);
+    expect(card.querySelectorAll('.setting-row')).toHaveLength(9);
     expect(Array.from(card.querySelectorAll('.speech-section__caption')).map((c) => c.textContent))
       .toEqual(['What I say, as speech', 'What the other side says, as speech', 'Playback speed', 'Replay']);
   });
@@ -737,5 +738,92 @@ describe('SpeechOutputSection — anchors', () => {
     expect(document.getElementById('speech-passthrough-section')).toBe(row('Passthrough'));
     expect(document.getElementById('speech-i-hear-section')).toBe(row('Translation I hear'));
     expect(document.getElementById('speech-playback-section')).toBe(row('Default playback device'));
+  });
+});
+
+describe('SpeechOutputSection — optimize translation before review', () => {
+  const LABEL = 'Optimize translation before speaking';
+  const PROMPT = 'Optimization instructions';
+  const originalLoad = useProviderStore.getState().load;
+
+  beforeEach(async () => {
+    useSettingsStore.setState({
+      reviewSpeech: false, optimizeSpeech: false, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION,
+    });
+    useProviderStore.setState({ load: vi.fn(async () => {}) } as never);
+  });
+
+  afterEach(() => {
+    useProviderStore.setState({ load: originalLoad } as never);
+    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: false, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
+  });
+
+  it('is off by default and dims/disabled with its reason when Review before speaking is off, keeping its stored value', () => {
+    expect(useSettingsStore.getState().optimizeSpeech).toBe(false);
+    useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: true });
+    mount();
+    expect(greyed(LABEL)).toBe(true);
+    expect(row(LABEL).getAttribute('title')).toBe('Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.');
+    expect(sw(LABEL)).toHaveAttribute('aria-checked', 'false');
+    expect(sw(LABEL)).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sw(LABEL));
+    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+    expect(screen.getByText('Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.')).toBeInTheDocument();
+  });
+
+  it('is enabled and persists flips when Review before speaking is on', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: false });
+    mount();
+    expect(greyed(LABEL)).toBe(false);
+    fireEvent.click(sw(LABEL));
+    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+    expect(sw(LABEL)).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('is locked during a session like Review before speaking', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount(true);
+    expect(sw(LABEL)).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(sw(LABEL));
+    expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+    expect(screen.getByRole('textbox', { name: PROMPT })).toBeDisabled();
+  });
+
+  it('prefills the default instruction, accepts edits, restores default from the button or a cleared box, and hints when no text model is set', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount();
+    const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+    expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    expect(screen.getByText(/Choose or enter a text model in Accounts and keys/)).toBeInTheDocument();
+
+    fireEvent.change(box, { target: { value: 'Keep it very short' } });
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Keep it very short');
+    const reset = screen.getByRole('button', { name: 'Restore default' });
+    expect(reset).toBeEnabled();
+    fireEvent.click(reset);
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+
+    fireEvent.change(box, { target: { value: '   ' } });
+    fireEvent.blur(box);
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+  });
+
+  it('hides the text-model hint once a configured text model with a key and model is in the store', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount();
+    expect(screen.getByText(/Choose or enter a text model in Accounts and keys/)).toBeInTheDocument();
+    act(() => {
+      useProviderStore.setState({
+        entries: {
+          ...useProviderStore.getState().entries,
+          openai_text: {
+            settings: { translationModel: { listed: 'gpt-4.1-mini', typed: '' } },
+            credentials: { apiKey: 'sk-test' },
+            pair: { source: 'en', target: 'ja' },
+          } as never,
+        },
+      });
+    });
+    expect(screen.queryByText(/Choose or enter a text model in Accounts and keys/)).toBeNull();
   });
 });

@@ -30,7 +30,10 @@ vi.mock('../services/ServiceFactory', () => ({
 const {
   default: useSettingsStore,
   clampChunkSentences,
+  defaultCommonSettings,
 } = await import('./settingsStore');
+
+const defaultCommonSettingsPrompt = () => defaultCommonSettings.optimizeSpeechPrompt;
 
 describe('settingsStore', () => {
   beforeEach(() => {
@@ -263,6 +266,33 @@ describe('settingsStore', () => {
       resolveSecond({ success: false });
       await Promise.all([savingTrue, savingFalse]);
       expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    });
+  });
+
+  describe('optimizeSpeech', () => {
+    it('defaults off with the default instruction, and loads stored values', async () => {
+      useSettingsStore.setState({ optimizeSpeech: true, optimizeSpeechPrompt: 'Custom' });
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().optimizeSpeech).toBe(false);
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(defaultCommonSettingsPrompt());
+
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) =>
+        key === 'settings.common.optimizeSpeech' ? true : key === 'settings.common.optimizeSpeechPrompt' ? 'Polish briefly' : fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Polish briefly');
+    });
+
+    it('persists the switch and the custom instruction', async () => {
+      useSettingsStore.setState({ optimizeSpeech: false, optimizeSpeechPrompt: 'Default' });
+      mockSetSetting.mockResolvedValue({ success: true });
+      await useSettingsStore.getState().setOptimizeSpeech(true);
+      await useSettingsStore.getState().setOptimizeSpeechPrompt('Shorter, natural');
+      expect(useSettingsStore.getState().optimizeSpeech).toBe(true);
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Shorter, natural');
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.optimizeSpeech', true);
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.optimizeSpeechPrompt', 'Shorter, natural');
     });
   });
 

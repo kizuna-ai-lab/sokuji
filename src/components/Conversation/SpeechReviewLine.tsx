@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SegmentId } from '../../lib/conversation/types';
-import { useSpeechReviewMark } from '../../stores/speechReviewStore';
+import { useSpeechReviewMark, useSpeechReviewStore } from '../../stores/speechReviewStore';
 import { SpeechReviewActions, type SpeechReviewControls } from './SpeechReviewActions';
 import { SpeechReviewState } from './SpeechReviewState';
 import { carryReviewFocus, useCarriedReviewFocus } from './reviewFocus';
@@ -21,6 +21,7 @@ export function SpeechReviewLine({ id, controls, text }: {
 }) {
   const { t } = useTranslation();
   const mark = useSpeechReviewMark(id);
+  const optimizing = useSpeechReviewStore((s) => s.items.some((item) => item.id === id && item.optimizing === true));
   const labelId = useId();
   const line = useRef<HTMLDivElement>(null);
   const oldest = mark === 'ready' || mark === 'open';
@@ -28,7 +29,9 @@ export function SpeechReviewLine({ id, controls, text }: {
   if (mark === undefined) return null;
   const label = {
     ready: () => t('simpleConfig.reviewSpeechPending', 'Waiting for your OK'),
-    open: () => t('simpleConfig.reviewSpeechTranslating', 'Still translating'),
+    open: () => optimizing
+      ? t('simpleConfig.reviewSpeechOptimizing', 'Optimizing translation')
+      : t('simpleConfig.reviewSpeechTranslating', 'Still translating'),
     behind: () => t('simpleConfig.reviewSpeechBehind', 'Waiting for the sentence before'),
     // Also while it plays: nothing here says when that starts.
     queued: () => t('simpleConfig.reviewSpeechSent', 'Sent'),

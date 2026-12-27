@@ -15,6 +15,7 @@ import type { LocalModels } from '../local-inference/selection/types';
 import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { WordEntry } from '../words/list';
 import type { TurnDetectionSettings } from '../turn/turnDetectionSettings';
+import type { TextModelOptimizeTarget } from '../textModel/optimize';
 
 export interface LanguagePair { source: string; target: string }
 
@@ -254,6 +255,15 @@ export interface RunShapeOf<P> {
   textOnly: boolean;
   /** Hold the speaker's translated speech, with its source text, until the user sends or skips it. Absent: false. */
   reviewSpeech?: boolean;
+  /**
+   * Polish the speaker's closed translations with `optimizeModel` before TTS and before Send (`reviewSpeech` must
+   * be on too). Active only on composite legs with a `SpeechSession`; ignored on end-to-end direct-audio legs.
+   */
+  optimizeSpeech?: boolean;
+  /** The text model `optimizeSpeech` asks; absent (unconfigured): optimization is bypassed cleanly. */
+  optimizeModel?: TextModelOptimizeTarget;
+  /** The user's custom polish instruction; absent or blank: the default instruction. */
+  optimizePrompt?: string;
   /** Translation I hear: the other's translation is spoken to me (the switch, the provider's flags and the recapture rule applied — `speakFor`). */
   participantSpeech: boolean;
   /** Both with the other side beside me, under a provider that offers it (spec 2026-10-08, slice 3). Absent: false. */
