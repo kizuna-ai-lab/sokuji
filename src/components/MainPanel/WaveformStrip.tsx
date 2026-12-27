@@ -23,6 +23,11 @@ interface WaveformStripProps {
   /** Read the current spectrum frame each animation frame; `null` draws flat. */
   read: () => Float32Array | null;
   /**
+   * Whether a session runs. The strip redraws on every frame only then: a loop
+   * left running keeps the GPU process busy, and Windows' timer at 1 ms (#1000).
+   */
+  active: boolean;
+  /**
    * The bars' colour, as the name of a theme token (`--sk-waveform-…`). A
    * canvas cannot read a custom property, so the strip resolves it from the
    * computed style, once and again after every scheme apply: a scheme change
@@ -52,9 +57,10 @@ const DEFAULT_LABELS: Record<WaveformStripProps['kind'], string> = {
  * own: mounting `WaveformStrip` starts it against this canvas, unmounting
  * cancels its pending frame and stops it for good, so a strip that mounts
  * again later gets a brand-new canvas and a brand-new loop rather than
- * inheriting a stale context from the one that was removed.
+ * inheriting a stale context from the one that was removed. While not
+ * `active` the strip clears its bars once and asks for no frame.
  */
-function useWaveform(read: () => Float32Array | null, colorToken: string): React.RefObject<HTMLCanvasElement | null> {
+function useWaveform(read: () => Float32Array | null, colorToken: string, active: boolean): React.RefObject<HTMLCanvasElement | null> {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const readRef = useRef(read);
   useLayoutEffect(() => {
@@ -84,10 +90,10 @@ function useWaveform(read: () => Float32Array | null, colorToken: string): React
         if (ctx) {
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           if (colour === null) colour = getComputedStyle(canvas).getPropertyValue(colorToken).trim();
-          WavRenderer.drawBars(canvas, ctx, readRef.current() ?? FLAT, colour, 10, 0, barSpacing(canvas.width));
+          WavRenderer.drawBars(canvas, ctx, (active ? readRef.current() : null) ?? FLAT, colour, 10, 0, barSpacing(canvas.width));
         }
       }
-      frame = requestAnimationFrame(draw);
+      if (active) frame = requestAnimationFrame(draw);
     };
     draw();
     return () => {
@@ -95,13 +101,13 @@ function useWaveform(read: () => Float32Array | null, colorToken: string): React
       unsubscribe();
       cancelAnimationFrame(frame);
     };
-  }, [colorToken]);
+  }, [colorToken, active]);
 
   return canvasRef;
 }
 
-const WaveformStrip: React.FC<WaveformStripProps> = ({ kind, read, colorToken, width = 'full', label, title }) => {
-  const canvasRef = useWaveform(read, colorToken);
+const WaveformStrip: React.FC<WaveformStripProps> = ({ kind, read, active, colorToken, width = 'full', label, title }) => {
+  const canvasRef = useWaveform(read, colorToken, active);
   const cls = `waveform-strip waveform-strip--${kind} waveform-strip--${width}`;
   return (
     <div className={cls} title={title} data-color-token={colorToken}>

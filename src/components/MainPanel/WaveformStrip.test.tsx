@@ -49,7 +49,7 @@ describe('WaveformStrip colour', () => {
     const source = themeSource('dark');
     const uninstall = installTheme({ source, matchMedia: media, storage: null });
     const draw = vi.spyOn(WavRenderer, 'drawBars').mockImplementation(() => {});
-    render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
     expect(draw).toHaveBeenCalled();
     const colourOf = (call: unknown[]) => call[3];
     const last = () => colourOf(draw.mock.calls[draw.mock.calls.length - 1]);
@@ -64,7 +64,7 @@ describe('WaveformStrip colour', () => {
 
   it('reads its token once, not on every animation frame', () => {
     vi.spyOn(WavRenderer, 'drawBars').mockImplementation(() => {});
-    render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
     runFrame();
     runFrame();
     runFrame();
@@ -72,8 +72,34 @@ describe('WaveformStrip colour', () => {
   });
 
   it('names its token on the element', () => {
-    const { container } = render(<WaveformStrip kind="output" read={() => null} colorToken="--sk-waveform-output" />);
+    const { container } = render(<WaveformStrip active kind="output" read={() => null} colorToken="--sk-waveform-output" />);
     expect(container.querySelector('.waveform-strip--output')?.getAttribute('data-color-token')).toBe('--sk-waveform-output');
+  });
+});
+
+describe('WaveformStrip drawing', () => {
+  const strip = (active: boolean, read: () => Float32Array | null = () => new Float32Array([0.5])) => (
+    <WaveformStrip active={active} kind="mic" read={read} colorToken="--sk-waveform-speaker" />
+  );
+
+  // A frame asked for on every refresh keeps Windows' timer at 1 ms and the GPU process busy (#1000).
+  it('asks for no animation frame while no session runs', () => {
+    render(strip(false));
+    expect(frameQueue).toHaveLength(0);
+  });
+
+  it('draws every frame while a session runs, and clears its bars and stops when it ends', () => {
+    const draw = vi.spyOn(WavRenderer, 'drawBars').mockImplementation(() => {});
+    vi.stubGlobal('cancelAnimationFrame', () => { frameQueue = []; });
+    const { rerender } = render(strip(false));
+    rerender(strip(true));
+    expect(frameQueue).toHaveLength(1);
+    runFrame();
+    expect(frameQueue).toHaveLength(1);
+    expect(draw.mock.lastCall?.[2]).toEqual(new Float32Array([0.5]));
+    rerender(strip(false));
+    expect(frameQueue).toHaveLength(0);
+    expect(draw.mock.lastCall?.[2]).toEqual(new Float32Array([0]));
   });
 });
 
@@ -83,7 +109,7 @@ describe('WaveformStrip bars', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), fillRect } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(14);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
-    render(<WaveformStrip kind="mic" width="half" read={() => new Float32Array([0.5, 0.5, 0.5, 0.5])} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" width="half" read={() => new Float32Array([0.5, 0.5, 0.5, 0.5])} colorToken="--sk-waveform-speaker" />);
     expect(fillRect).toHaveBeenCalled();
     for (const [x, , width] of fillRect.mock.calls) {
       expect(x).toBeGreaterThanOrEqual(0);
@@ -96,7 +122,7 @@ describe('WaveformStrip bars', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
     const spacingAt = (width: number) => {
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width);
-      render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+      render(<WaveformStrip active kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
       return draw.mock.calls[draw.mock.calls.length - 1][6] as number;
     };
     expect(spacingAt(110)).toBeCloseTo((110 * 8) / 300, 5);
@@ -110,7 +136,7 @@ describe('WaveformStrip bars', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect: vi.fn(), fillRect } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
-    render(<WaveformStrip kind="mic" read={() => new Float32Array(10).fill(0.5)} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" read={() => new Float32Array(10).fill(0.5)} colorToken="--sk-waveform-speaker" />);
     expect(fillRect).toHaveBeenCalledTimes(10);
     const calls = fillRect.mock.calls;
     const gap = (110 * 8) / 300;
@@ -128,7 +154,7 @@ describe('WaveformStrip bars', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect, fillRect } as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
-    render(<WaveformStrip kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" read={() => null} colorToken="--sk-waveform-speaker" />);
     expect(clearRect).toHaveBeenCalled();
     expect(fillRect).not.toHaveBeenCalled();
   });
@@ -139,7 +165,7 @@ describe('WaveformStrip bars', () => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(110);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(28);
     // 0.01 of 28px is 0.28px: no bar; 0.5 is 14px: drawn.
-    render(<WaveformStrip kind="mic" read={() => new Float32Array([0, 0, 0, 0.01, 0.01, 0, 0, 0, 0, 0.5])} colorToken="--sk-waveform-speaker" />);
+    render(<WaveformStrip active kind="mic" read={() => new Float32Array([0, 0, 0, 0.01, 0.01, 0, 0, 0, 0, 0.5])} colorToken="--sk-waveform-speaker" />);
     expect(fillRect).toHaveBeenCalledTimes(1);
     expect(fillRect.mock.calls[0][3]).toBe(14);
   });

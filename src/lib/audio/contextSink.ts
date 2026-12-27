@@ -45,6 +45,12 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
   let switching = 0;
   /** `pause()` was asked: this 'suspended' is ours, not a wedge. */
   let resting = false;
+  /**
+   * A suspend asked and not yet landed. A start waits for it: the context's
+   * state changes only once it lands, so a start made before then would be
+   * undone by it.
+   */
+  let suspending: Promise<void> | null = null;
   /** Rebuilds since a context last ran. */
   let rebuilds = 0;
   /** The cap was reached and said so, once. */
@@ -61,6 +67,13 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
 
   /** A wedged context may never settle its close() (#246): it is abandoned, never awaited. */
   const abandon = (ctx: AudioContext) => { void ctx.close().catch(() => {}); };
+
+  const rest = (ctx: AudioContext) => {
+    const landing: Promise<void> = ctx.suspend().catch(() => {}).then(() => {
+      if (suspending === landing) suspending = null;
+    });
+    suspending = landing;
+  };
 
   const openOn = async (id: string): Promise<AudioContext> => {
     if (pending) abandon(pending);
@@ -123,6 +136,8 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
     next.addEventListener('statechange', onState);
     source = current ? connect(next, current) : null;
     abandon(old);
+    // A new context starts by itself; a sink at rest stays at rest on its new device.
+    if (resting) rest(next);
     // It may have started before the listener, so no event will say so.
     if (next.state === 'running') onState();
   };
@@ -164,6 +179,7 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
       return;
     }
     adopt(next, device);
+    if (resting) return;
     void next.resume().catch(() => {});
     armDeadline();
   };
@@ -214,8 +230,9 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
       pending = null;
     },
 
+    /** As an element's: true as soon as `pause()` is asked, before the suspend lands. */
     get paused() {
-      return context.state !== 'running';
+      return resting || context.state !== 'running';
     },
 
     /**
@@ -266,8 +283,17 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
       resting = false;
       let cancel = () => {};
       const deadline = new Promise<void>((resolve) => { cancel = clock.setTimeout(resolve, RESUME_DEADLINE_MS); });
+      const start = async () => {
+        // A context that ran and will not start again is wedged, as one that
+        // stops: the deadline rebuilds it. One that never ran waits for a gesture.
+        if (ran) armDeadline();
+        if (suspending) await suspending;
+        // A pause() asked meanwhile is newer than this start.
+        if (resting) return;
+        await context.resume();
+      };
       try {
-        await Promise.race([context.resume(), deadline]);
+        await Promise.race([start(), deadline]);
         if (context.state === 'running') ran = true;
       } finally {
         cancel();
@@ -277,7 +303,7 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
     pause() {
       resting = true;
       clearWatch();
-      void context.suspend().catch(() => {});
+      rest(context);
     },
   };
 }

@@ -192,6 +192,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     replayQueue.clear();
     passthroughStream.clear();
     stopPreview();
+    // The new context runs from the start: it rests like the first one.
+    if (quiet()) restLater();
   });
 
   return {
@@ -233,7 +235,10 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
 
     live(on) {
       live = on;
-      if (!on) {
+      if (on) {
+        // Awake before the first clip, which would otherwise wait for the outputs to start.
+        void graph.resume();
+      } else {
         // A manual turn's key already gates this route (the routing's `gate`);
         // ending a run must drop whatever the microphone still had in flight too.
         passthroughStream.clear();
