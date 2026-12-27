@@ -533,6 +533,7 @@
     "optimizeSpeechPrompt": "Optimization instructions",
     "optimizeSpeechPromptAid": "How the text model should polish each translation. Leave blank to use the default instruction.",
     "optimizeSpeechResetPrompt": "Restore default",
+    "optimizeSpeechRecipient": "Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.",
     "reviewSpeechOptimizing": "Optimizing translation",
     "reviewSpeechOriginal": "Original translation",
     "reviewSpeechAid": "Tahan pertuturan terjemahan saya dan tunjukkan apa yang didengar dan apa yang akan dituturkan. Saya memilih Hantar atau Langkau bagi setiap ayat sebelum mesyuarat mendengarnya.",

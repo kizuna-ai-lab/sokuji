@@ -289,6 +289,18 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
+  &__speech {
+    margin-block: 1px 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 18px;
+    color: vars.$text-primary;
+
+    .speech-review__label { color: vars.$text-secondary; font-size: 11px; }
+  }
 }
 
 // "Dim what I said" does not dim a sentence that waits for the reader.

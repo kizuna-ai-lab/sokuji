@@ -533,6 +533,7 @@
     "optimizeSpeechPrompt": "Optimization instructions",
     "optimizeSpeechPromptAid": "How the text model should polish each translation. Leave blank to use the default instruction.",
     "optimizeSpeechResetPrompt": "Restore default",
+    "optimizeSpeechRecipient": "Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.",
     "reviewSpeechOptimizing": "Optimizing translation",
     "reviewSpeechOriginal": "Original translation",
     "reviewSpeechAid": "Giữ lại lời nói đã dịch của tôi và hiển thị nội dung nghe được cùng nội dung sẽ nói. Tôi chọn Gửi hoặc Bỏ qua cho từng câu trước khi cuộc họp nghe thấy.",

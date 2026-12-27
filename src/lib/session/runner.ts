@@ -92,6 +92,9 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
    * finished, so two runs never hold the microphone at once.
    */
   let lingering: { run: Run; done: Promise<void> } | null = null;
+  /** Guards an async shape preparation: a second Start joins it, and Stop or abandon while it runs cancels that start. */
+  let starting: Promise<void> | null = null;
+  let startEpoch = 0;
 
   const set = (next: RunState) => { state.setState(next, true); };
   const legs = (run: Run) => Object.fromEntries(run.legStates) as Partial<Record<LegName, LegState>>;
@@ -225,7 +228,7 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     end: (result) => { void end(run, result); },
   });
 
-  const start = async (method: ControlMethod = 'button'): Promise<void> => {
+  const startInner = async (method: ControlMethod): Promise<void> => {
     if (state.getState().phase !== 'idle') return;
     deps.analytics.track('session_control_clicked', { action: 'start', method });
     if (lingering) {
@@ -233,6 +236,15 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       set({ phase: 'idle', lastEnd: { reason: 'refused', notice: { code: 'still_stopping' satisfies RunNoticeCode, message: 'The last session is still stopping.' } } });
       return;
     }
+    const epoch = startEpoch;
+    if (deps.prepareShape) {
+      try {
+        await deps.prepareShape();
+      } catch (error) {
+        reportWarning('SessionRunner', `Preparing session settings before start failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'prepareShape' });
+      }
+    }
+    if (epoch !== startEpoch || state.getState().phase !== 'idle') return;
     const shape = deps.readShape();
     if (!shape) {
       // A line-up that cannot run says why itself; otherwise nothing is chosen, or it has not loaded.
@@ -311,7 +323,15 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     }
   };
 
+  const start = (method: ControlMethod = 'button'): Promise<void> => {
+    if (starting) return starting;
+    const promise = startInner(method).finally(() => { if (starting === promise) starting = null; });
+    starting = promise;
+    return promise;
+  };
+
   const stop = (method: ControlMethod = 'button'): Promise<void> => {
+    startEpoch += 1;
     const run = current;
     if (!run) return Promise.resolve();
     if (!ending) {
@@ -331,6 +351,7 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       for (let wait = ending ?? lingering?.done; wait; wait = ending ?? lingering?.done) await wait;
     },
     abandon: () => {
+      startEpoch += 1;
       // The current run, or an ending still unwinding past its bound — never
       // both, since a start is refused while one lingers.
       const run = current ?? lingering?.run;

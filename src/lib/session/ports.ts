@@ -71,6 +71,8 @@ export interface SpeechReviewItem {
   ready: boolean;
   /** Polish is still running on this sentence: Send stays off and the row reads "Optimizing translation". */
   optimizing?: boolean;
+  /** This sentence went through `optimizeSpeech`: once polish finished, `translation` is what TTS was asked to speak. */
+  optimized?: boolean;
 }
 
 /** Where a run publishes held outgoing speech for review, and when it clears. */
@@ -120,6 +122,8 @@ export interface NetworkPort {
 export interface RunnerDeps {
   clock: Clock;
   platform: Platform;
+  /** Loads optimizer provider entries and model lists before `readShape` freezes a run. Never rejects. */
+  prepareShape?(): Promise<void>;
   /** Everything a run freezes; null when no provider is chosen or it has not loaded. */
   readShape(): RunShape | null;
   /** Why `readShape` has none, when the line-up is why: the composer's refusal, as a notice. Absent or null: no provider is chosen, or it has not loaded. */

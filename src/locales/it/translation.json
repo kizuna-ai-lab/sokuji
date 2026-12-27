@@ -533,6 +533,7 @@
     "optimizeSpeechPrompt": "Optimization instructions",
     "optimizeSpeechPromptAid": "How the text model should polish each translation. Leave blank to use the default instruction.",
     "optimizeSpeechResetPrompt": "Restore default",
+    "optimizeSpeechRecipient": "Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.",
     "reviewSpeechOptimizing": "Optimizing translation",
     "reviewSpeechOriginal": "Original translation",
     "reviewSpeechAid": "Trattiene il mio parlato tradotto e mostra ciò che è stato sentito e ciò che verrà detto. Scelgo Invia o Salta per ogni frase prima che la riunione la senta.",

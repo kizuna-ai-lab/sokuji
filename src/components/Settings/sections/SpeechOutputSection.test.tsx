@@ -18,8 +18,9 @@ vi.mock('react-i18next', async (importOriginal) => ({
   }),
 }));
 vi.mock('../../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
+const settingsWrites = vi.hoisted(() => ({ setSetting: vi.fn(async (_key: string, _value: unknown) => ({ success: true })) }));
 vi.mock('../../../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
+  ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: settingsWrites.setSetting }) },
 }));
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
@@ -58,6 +59,7 @@ import { runsOn } from '../../../stores/lineUpStore.testing';
 import { useRoutingStore } from '../../../stores/routingStore';
 import { useSettingsStore } from '../../../stores/settingsStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
+import { OPTIMIZE_PROMPT_DEBOUNCE_MS } from './SpeechOutputSection';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { SONIOX_DEFAULTS } from '../../../providers/soniox/settings';
 import { LOCAL_INFERENCE_DEFAULTS } from '../../../providers/localInference/settings';
@@ -85,6 +87,8 @@ beforeEach(() => {
   env.platform = 'electron';
   env.os = 'mac';
   preview.mockClear();
+  settingsWrites.setSetting.mockReset();
+  settingsWrites.setSetting.mockImplementation(async () => ({ success: true }));
   useLineUpStore.setState({ lineUp: null, stored: false });
   pick('soniox');
   useAudioStore.setState({
@@ -754,6 +758,7 @@ describe('SpeechOutputSection — optimize translation before review', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     useProviderStore.setState({ load: originalLoad } as never);
     useSettingsStore.setState({ reviewSpeech: false, optimizeSpeech: false, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
   });
@@ -789,7 +794,7 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     expect(screen.getByRole('textbox', { name: PROMPT })).toBeDisabled();
   });
 
-  it('prefills the default instruction, accepts edits, restores default from the button or a cleared box, and hints when no text model is set', () => {
+  it('prefills the default instruction, accepts edits, restores default from the button or a cleared box, and hints when no text model is set', async () => {
     useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
     mount();
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
@@ -797,15 +802,60 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     expect(screen.getByText(/Choose or enter a text model in Accounts and keys/)).toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: 'Keep it very short' } });
+    expect(box.value).toBe('Keep it very short');
+    fireEvent.blur(box);
+    await act(async () => { await Promise.resolve(); });
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Keep it very short');
     const reset = screen.getByRole('button', { name: 'Restore default' });
     expect(reset).toBeEnabled();
-    fireEvent.click(reset);
+    await act(async () => { fireEvent.click(reset); });
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
 
     fireEvent.change(box, { target: { value: '   ' } });
     fireEvent.blur(box);
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+  });
+
+  it('coalesces keystrokes into one debounced write, flushes on blur and unmount, and keeps draft on a failed save', async () => {
+    vi.useFakeTimers();
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    const promptWrites = () => settingsWrites.setSetting.mock.calls.filter(([key]) => key === 'settings.common.optimizeSpeechPrompt');
+    const view = mount();
+    settingsWrites.setSetting.mockClear();
+    const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+
+    for (const value of ['S', 'Sh', 'Short', 'Shorter']) fireEvent.change(box, { target: { value } });
+    expect(promptWrites()).toHaveLength(0);
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    await act(async () => { vi.advanceTimersByTime(OPTIMIZE_PROMPT_DEBOUNCE_MS); });
+    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    expect(promptWrites()).toHaveLength(1);
+    expect(promptWrites()[0][1]).toBe('Shorter');
+
+    fireEvent.change(box, { target: { value: 'Blur value' } });
+    fireEvent.blur(box);
+    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    expect(promptWrites()).toHaveLength(2);
+    expect(promptWrites()[1][1]).toBe('Blur value');
+
+    // Unmount while the debounce is still pending: the latest typed draft is flushed.
+    fireEvent.change(box, { target: { value: 'Unmount value' } });
+    view.unmount();
+    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Unmount value');
+
+    // A failed persistence rolls the store back, never the in-progress draft in the box.
+    settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
+    const again = mount();
+    const box2 = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+    fireEvent.change(box2, { target: { value: 'Keep typing me' } });
+    fireEvent.blur(box2);
+    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    expect(box2.value).toBe('Keep typing me');
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Unmount value');
+    again.unmount();
   });
 
   it('hides the text-model hint once a configured text model with a key and model is in the store', () => {
@@ -825,5 +875,6 @@ describe('SpeechOutputSection — optimize translation before review', () => {
       });
     });
     expect(screen.queryByText(/Choose or enter a text model in Accounts and keys/)).toBeNull();
+    expect(screen.getByText(/gpt-4\.1-mini.*before you choose Send/)).toBeInTheDocument();
   });
 });

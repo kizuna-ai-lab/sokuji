@@ -15,7 +15,7 @@ import type { LocalModels } from '../local-inference/selection/types';
 import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { WordEntry } from '../words/list';
 import type { TurnDetectionSettings } from '../turn/turnDetectionSettings';
-import type { TextModelOptimizeTarget } from '../textModel/optimize';
+import type { TextModelOptimizeTarget } from '../textModel/optimizeTypes';
 
 export interface LanguagePair { source: string; target: string }
 

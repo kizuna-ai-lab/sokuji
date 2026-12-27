@@ -4,7 +4,8 @@
 // before `SpeechSession.speak`, review holds the resulting clips under `leg:ref`, and every failure, Skip, Clear
 // and Stop rule of `optimizeSpeech` holds against the real state machine.
 import { describe, expect, it, vi } from 'vitest';
-import type { AdapterEvents } from '../contract/adapter';
+import type { AdapterEvents, AdapterSession } from '../contract/adapter';
+import type { OutletName } from '../audio/outlets';
 import { createVirtualClock } from '../contract/clock';
 import { FAKE_LANGUAGES, FAKE_WHOLE, fakeProvider } from '../../providers/fake/provider';
 import { FAKE_DEFAULTS } from '../../providers/fake/settings';
@@ -71,6 +72,7 @@ interface OptSetup {
   optimizeTarget?: TextModelOptimizeTarget;
   optimizePrompt?: string;
   sharedWords?: SharedSettings['words'];
+  textSession?: Partial<AdapterSession>;
 }
 
 function setup(o: OptSetup = {}) {
@@ -81,7 +83,7 @@ function setup(o: OptSetup = {}) {
     languages: FAKE_LANGUAGES,
     credentials: { keys: [], fields: () => [], read: () => ({}) },
   });
-  const text = stubTextUnit(calls, { provider: unitProvider('stub_text') });
+  const text = stubTextUnit(calls, { provider: unitProvider('stub_text'), ...(o.textSession ? { session: o.textSession } : {}) });
   const translation = stubTranslationUnit(calls, { provider: unitProvider('stub_translation') });
   const voice = stubSpeechUnit(calls, { answers: false, provider: unitProvider('stub_voice') });
   const textPlanned = text.planned;
@@ -127,6 +129,7 @@ function setup(o: OptSetup = {}) {
   };
 
   let waiting: readonly SpeechReviewItem[] = [];
+  const reviewOutcome = vi.fn();
   const reviewClear = vi.fn(() => { waiting = []; });
   const playbackAudio = vi.fn<PlaybackPort['audio']>(() => []);
   const runner = createRunner({
@@ -136,7 +139,7 @@ function setup(o: OptSetup = {}) {
     ensureReady: async () => ({ state: 'ready', models: [] }),
     persistIfUnchanged: () => {},
     openSource: async () => createFakeSource(clock),
-    speechReview: { update: (items) => { waiting = items; }, clear: reviewClear },
+    speechReview: { update: (items) => { waiting = items; }, clear: reviewClear, outcome: reviewOutcome },
     playback: { audio: playbackAudio, held: () => {}, clear: () => {}, live: () => {} },
     analytics: { track: () => {} },
     newSessionId: () => 'opt-run',
@@ -148,7 +151,7 @@ function setup(o: OptSetup = {}) {
   const voiceSpeaks = () => calls.filter((c) => c[0] === 'voice.speak');
 
   return {
-    clock, runner, calls, text, translation, voice, model, playbackAudio, reviewClear, waiting: () => waiting,
+    clock, runner, calls, text, translation, voice, model, playbackAudio, reviewClear, reviewOutcome, waiting: () => waiting,
     speakerEvents, firstVoice, voiceSpeaks,
   };
 }
@@ -452,6 +455,94 @@ describe('runner — optimize translation before review', () => {
     runner.approveSpeech('speaker', 2);
     expect(playbackAudio).toHaveBeenCalledTimes(1);
     await runner.stop();
+  });
+  it('optimizes only the last stableLen prefix and keeps fallback text, spoken range and review text on that slice', async () => {
+    const fresh = setup();
+    await fresh.runner.start();
+    const e = fresh.speakerEvents();
+    e.segmentOpened({ ref: 1, side: 'source', origin: 'a' });
+    e.segmentText({ ref: 1, text: 'Half' });
+    e.segmentClosed({ ref: 1, origin: 'a' });
+    e.segmentOpened({ ref: 2, side: 'translation', origin: 'a' });
+    e.segmentText({ ref: 2, text: '半分の', stableLen: 1, language: 'ja' });
+    e.segmentClosed({ ref: 2, origin: 'a' });
+    const messages = () => {
+      const last = fresh.model!.calls[fresh.model!.calls.length - 1];
+      return last.body.messages as Array<{ role: string; content: string }>;
+    };
+    expect(messages()[messages().length - 1].content).toBe('半');
+
+    const polished = '磨いた半';
+    await fresh.model!.respond(0, polished);
+    expect(fresh.voiceSpeaks()[0]).toEqual(['voice.speak', 'speaker', 2, polished, [0, polished.length], 'ja', undefined]);
+    expect(fresh.waiting()[0]).toMatchObject({ translation: polished, originalTranslation: '半', ready: true });
+
+    // Abandoned row's timeout fallback also speaks and reviews only its stable prefix.
+    e.segmentOpened({ ref: 4, side: 'translation', origin: 'b' });
+    e.segmentText({ ref: 4, text: '甲乙丙', stableLen: 1, language: 'ja' });
+    e.segmentClosed({ ref: 4, origin: 'b' });
+    fresh.clock.advance(5000);
+    await flush();
+    expect(fresh.voiceSpeaks()[1]).toEqual(['voice.speak', 'speaker', 4, '甲', [0, 1], 'ja', undefined]);
+    expect(fresh.waiting().find((i) => i.ref === 4)).toMatchObject({ translation: '甲', ready: true });
+    expect(fresh.waiting().find((i) => i.ref === 4)?.originalTranslation).toBeUndefined();
+
+    // A row that never stated a stable length still optimizes its whole closed text.
+    e.segmentOpened({ ref: 6, side: 'translation', origin: 'c' });
+    e.segmentText({ ref: 6, text: '全部の文', language: 'ja' });
+    e.segmentClosed({ ref: 6, origin: 'c' });
+    expect(messages()[messages().length - 1].content).toBe('全部の文');
+    await fresh.runner.stop();
+  });
+
+  it('publishes Send with no held audio immediately so the next sentence is not blocked, then plays late clips', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First', 'First raw', 'o1');
+    await h.model!.respond(0, 'First polished');
+    expect(h.waiting()).toHaveLength(1);
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.waiting()).toEqual([]);
+
+    exchange(h.speakerEvents(), 10, 'Second', 'Second raw', 'o2');
+    expect(h.waiting().map((i) => i.ref)).toEqual([11]);
+    h.firstVoice().audio(2);
+    expect(h.playbackAudio).toHaveBeenCalledTimes(1);
+    expect(h.playbackAudio.mock.calls[0][1]).toBe(2);
+    expect(h.waiting().map((i) => i.ref)).toEqual([11]);
+    await h.runner.stop();
+  });
+
+  it('marks an early-approved sentence unsent on terminal synthesis loss and never plays its late clips', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Lost speech', 'Raw lost', 'o1');
+    await h.model!.respond(0, 'Polished lost');
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.waiting()).toEqual([]);
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS error: lost' });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
+    expect(h.waiting()).toEqual([]);
+    h.firstVoice().audio(2);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  it('feeds the spoken optimized text to agent text and never lets later raw segmentText replace it', async () => {
+    const agentTexts: string[] = [];
+    const h = setup({
+      textSession: { agentText: (text) => { agentTexts.push(text); return true; } },
+    });
+    h.playbackAudio.mockReturnValue(['me'] as OutletName[]);
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Hello', '元の訳文です', 'o1');
+    await h.model!.respond(0, 'Hello world');
+    h.speakerEvents().segmentText({ ref: 2, text: 'Raw changed after polish' });
+    h.firstVoice().audio(2, [0, 5]);
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(2, [6, 11]);
+    expect(agentTexts).toEqual(['Hello', 'world']);
+    await h.runner.stop();
   });
 });
 

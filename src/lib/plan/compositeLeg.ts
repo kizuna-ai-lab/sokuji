@@ -41,6 +41,16 @@ export interface Voices {
   leg(name: LegName): CompositeLeg | undefined;
 }
 
+/** An open translation row buffered for polish: its latest text, last stable length, and snapshots for a bypass. */
+interface OptimizingRow {
+  text: string;
+  language?: string;
+  stable?: number;
+  /** A stretch stated a language other than the leg's target: never polish the whole row under one direction. */
+  offTarget?: boolean;
+  snapshots: Array<Parameters<SpeechFeed['text']>[0]>;
+}
+
 /** A leg on its own speaks into its own target; a translation in another language has nobody to read it. */
 const OWN_VOICE: Voices = {
   speak: (leg, ref, text, span, language) => { if (language === leg.target) leg.speak(ref, text, span, language); },
@@ -68,8 +78,8 @@ export class CompositeLeg {
   private readonly feed: SpeechFeed;
   /** Present when this leg's closed translations are polished before TTS (speaker leg, speech on). */
   private readonly optimizer?: SpeechOptimizer;
-  /** Open translation text while optimizing: the feed's stable-stretch slicing is replaced by one closed-sentence pass. */
-  private readonly optimizingRows = new Map<Ref, { text: string; language?: string }>();
+  /** Translation rows still buffered for polish. Rows in another language or routed to another voice leave for `feed`. */
+  private readonly optimizingRows = new Map<Ref, OptimizingRow>();
 
   constructor(
     readonly name: LegName,
@@ -90,26 +100,40 @@ export class CompositeLeg {
       segmentOpened: (e) => {
         events.segmentOpened(e);
         if (this.ended) return;
-        if (optimizer) {
-          if (e.side === 'translation') this.optimizingRows.set(e.ref, { text: '' });
-        } else this.feed.opened(e);
+        if (optimizer && e.side === 'translation') this.optimizingRows.set(e.ref, { text: '', snapshots: [] });
+        else this.feed.opened(e);
       },
       segmentText: (e) => {
         events.segmentText(e);
         if (this.ended) return;
-        if (optimizer) {
-          const row = this.optimizingRows.get(e.ref);
-          if (row) {
-            row.text = e.text;
-            if (e.language !== undefined) row.language = e.language;
-          }
-        } else this.feed.text(e);
+        const row = optimizer ? this.optimizingRows.get(e.ref) : undefined;
+        if (!row) {
+          this.feed.text(e);
+          return;
+        }
+        row.text = e.text;
+        if (e.language !== undefined) {
+          row.language = e.language;
+          if (e.language !== this.target) row.offTarget = true;
+        }
+        if (e.stableLen !== undefined) row.stable = e.stableLen;
+        row.snapshots.push(e);
+        if (row.offTarget || (row.language !== undefined && row.language !== this.target)) {
+          // Another language's stretches belong to their own voices (in shared Both, the participant's): hand them
+          // to the normal feed exactly as they came, never polished into this leg's target or read by the wrong voice.
+          this.optimizingRows.delete(e.ref);
+          this.feed.opened({ ref: e.ref, side: 'translation' });
+          for (const snapshot of row.snapshots) this.feed.text(snapshot);
+        }
       },
       segmentClosed: (e) => {
         events.segmentClosed(e);
         if (this.ended) return;
-        if (optimizer) this.closeOptimized(e.ref, optimizer);
-        else this.feed.closed(e);
+        const row = optimizer ? this.optimizingRows.get(e.ref) : undefined;
+        if (optimizer && row) {
+          this.optimizingRows.delete(e.ref);
+          this.closeOptimized(e.ref, row, optimizer);
+        } else this.feed.closed(e);
       },
       // Text that came after its segment closed: read as any stretch, by the voice that reads the row, and its
       // utterance ended again. It is not passed on: nothing above the contract takes it. When optimizing, the one
@@ -213,16 +237,16 @@ export class CompositeLeg {
     this.optimizer?.cancelLeg(this.name);
   }
 
-  /** A translation closed under polish: synthesize its polished text once (or its original on fallback), with review bound to it. */
-  private closeOptimized(ref: Ref, optimizer: SpeechOptimizer): void {
-    const row = this.optimizingRows.get(ref);
-    this.optimizingRows.delete(ref);
-    if (!row || !row.text.trim()) {
+  /** A translation closed under polish: synthesize its polished text once (or its stable original on fallback), with review bound to it. */
+  private closeOptimized(ref: Ref, row: OptimizingRow, optimizer: SpeechOptimizer): void {
+    // Like `SpeechFeed`, never read past the last supplied `stableLen` when the segment was abandoned or cut short.
+    const raw = row.text.slice(0, Math.max(0, Math.min(row.stable ?? row.text.length, row.text.length)));
+    if (!raw.trim()) {
       this.voices.end(this, ref);
       return;
     }
-    const language = row.language ?? this.target;
-    optimizer.start(this.name, ref, row.text, (spoken) => {
+    const language = this.target;
+    optimizer.start(this.name, ref, raw, (spoken) => {
       if (this.ended) return;
       this.voices.speak(this, ref, spoken, [0, spoken.length], language);
       this.voices.end(this, ref);

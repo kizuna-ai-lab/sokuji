@@ -533,6 +533,7 @@
     "optimizeSpeechPrompt": "Optimization instructions",
     "optimizeSpeechPromptAid": "How the text model should polish each translation. Leave blank to use the default instruction.",
     "optimizeSpeechResetPrompt": "Restore default",
+    "optimizeSpeechRecipient": "Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.",
     "reviewSpeechOptimizing": "Optimizing translation",
     "reviewSpeechOriginal": "Original translation",
     "reviewSpeechAid": "翻訳音声をいったん止めて、聞き取った内容とこれから話す内容を表示します。会議に流れる前に、文ごとに「送信」か「スキップ」を選びます。",

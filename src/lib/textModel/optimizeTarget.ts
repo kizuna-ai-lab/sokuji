@@ -15,13 +15,27 @@ import type { TextModelCredentials } from './translation';
 import { textModelIds } from './models';
 import type { TextModelService } from './service';
 import { migrateTextModelSettings, type TextModelSettings } from './unit';
-import type { TextModelOptimizeTarget } from './optimize';
+import type { TextModelOptimizeTarget } from './optimizeTypes';
 
 interface Candidate {
   service: TextModelService;
   settings: TextModelSettings;
   credentials: TextModelCredentials;
   modelIds: readonly string[];
+  providerId?: string;
+}
+
+/** Model ids fetched from a service's model list when its stored check has listed none yet, by provider id. */
+const preparedModelIds = new Map<string, readonly string[]>();
+
+/** Remembers a service's fetched text-model ids so `optimizeTargetFromStore` resolves Automatic from them too. */
+export function rememberOptimizeModelIds(providerId: string, ids: readonly string[]): void {
+  preparedModelIds.set(providerId, ids);
+}
+
+/** Forgets remembered model lists: a test starts from none. */
+export function forgetOptimizeModelIds(): void {
+  preparedModelIds.clear();
 }
 
 /** The first candidate with a usable model and credentials; null when none has one. */
@@ -39,6 +53,7 @@ export function resolveOptimizeTarget(candidates: readonly Candidate[]): TextMod
       model,
       reasoning,
       maxTokens: maxTokensFor(c.service, model, reasoning),
+      ...(c.providerId !== undefined ? { providerId: c.providerId } : {}),
       ...(temperature !== undefined ? { temperature } : {}),
       ...(c.credentials.baseUrl !== undefined ? { baseUrl: c.credentials.baseUrl } : {}),
       ...(apiKey ? { apiKey } : {}),
@@ -47,7 +62,7 @@ export function resolveOptimizeTarget(candidates: readonly Candidate[]): TextMod
   return null;
 }
 
-const TEXT_MODEL_IDS: Readonly<Record<string, TextModelService>> = {
+export const TEXT_MODEL_IDS: Readonly<Record<string, TextModelService>> = {
   openai_text: 'openai',
   gemini_text: 'gemini',
   openai_compatible: 'compatible',
@@ -74,11 +89,13 @@ export function optimizeTargetFromStore(
     const settings = migrateTextModelSettings(entry.settings as Record<string, unknown>);
     const read = readCredentials(p, settings, entry.credentials, auth);
     if (isMissing(read)) continue;
+    const checked = models[p.id] ?? [];
     candidates.push({
       service: TEXT_MODEL_IDS[p.id]!,
       settings,
       credentials: read,
-      modelIds: (models[p.id] ?? []).map((m) => m.id),
+      modelIds: checked.length > 0 ? checked.map((m) => m.id) : preparedModelIds.get(p.id) ?? [],
+      providerId: p.id,
     });
   }
   return resolveOptimizeTarget(candidates);

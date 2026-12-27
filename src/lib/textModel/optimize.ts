@@ -14,9 +14,12 @@ import type { LanguagePair, SessionWords } from '../run/types';
 import { wordsFor } from '../words/forService';
 import {
   chatCompletion, textModelTimeout,
-  type ChatMessage, type ReasoningAsk, type TextModelMemo, type TextModelService, type TextModelTransport,
+  type ChatMessage, type TextModelMemo,
 } from './client';
+import type { TextModelOptimizeTarget } from './optimizeTypes';
 import { TEXT_MODEL_WORDS, translationOf } from './prompt';
+
+export type { TextModelOptimizeTarget } from './optimizeTypes';
 
 /** Hard per-sentence budget: a slow model must not hold a sentence's speech or review slot open. */
 export const OPTIMIZE_TIMEOUT_MS = 5_000;
@@ -30,19 +33,6 @@ export const DEFAULT_OPTIMIZE_INSTRUCTION = [
   "Never change the speaker's meaning or stance, and never add or remove facts.",
   'Answer with the optimized target-language text only: no quotes, no notes, no explanations, and no echo of the original.',
 ].join('\n');
-
-/** Model and credentials of one run's optimizer, resolved once at Start. */
-export interface TextModelOptimizeTarget {
-  service: TextModelService;
-  model: string;
-  reasoning: Exclude<ReasoningAsk, 'default'>;
-  maxTokens: number;
-  temperature?: number;
-  baseUrl?: string;
-  apiKey?: string;
-  /** Test seam; absent, the client's own transport for the service. */
-  transport?: TextModelTransport;
-}
 
 /** The word-list and background lines, as `prompt.ts` formats them for a text model. */
 function wordsNote(words: SessionWords | undefined): string {
@@ -106,6 +96,8 @@ export interface SpeechOptimizerDeps {
   customPrompt?: string;
   /** Whether a finished result may still be spoken (false once skipped or cleared). */
   canSpeak?: (leg: LegName, ref: number) => boolean;
+  /** Called with the text that will be spoken, before TTS is asked for it. */
+  onSpoken?(leg: LegName, ref: number, text: string): void;
   onChange(): void;
 }
 
@@ -252,6 +244,7 @@ export class SpeechOptimizer {
     job.pending = false;
     job.spoken = polished.trim() ? polished : job.raw;
     this.deps.onChange();
+    this.deps.onSpoken?.(job.leg, job.ref, job.spoken);
     deliver(job.spoken);
   }
 }

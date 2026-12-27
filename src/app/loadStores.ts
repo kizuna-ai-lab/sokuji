@@ -16,6 +16,11 @@ import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
 import { asSonioxRegion } from '../lib/soniox/regions';
 import { awaitsKeys, migrateAll } from '../lib/keys/migrate';
+import { isMissing, readCredentials } from '../lib/provider/credentials';
+import type { AuthContext } from '../lib/run/types';
+import { textModelList } from '../lib/textModel/modelList';
+import { rememberOptimizeModelIds, TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
+import { migrateTextModelSettings } from '../lib/textModel/unit';
 import { presentProviders, PROVIDERS } from '../providers/registry';
 import { reconcileSonioxVoiceField } from '../providers/soniox/voiceFieldReconcile';
 import type { ISettingsService } from '../services/interfaces/ISettingsService';
@@ -67,6 +72,43 @@ export async function loadLineUpProviders(offered: readonly AnyProvider[], keysC
     if (!held) return load;
     void load.catch(reportLoadFailure);
     return undefined;
+  }));
+}
+
+/**
+ * Before a run's shape is frozen (`optimizeSpeech`): loads the text-model providers' entries and credentials (also
+ * outside the line-up) and fetches the model list where `Automatic` needs one. Each failure is reported and left to
+ * fall back to the other providers or to bypass optimization; it never blocks Start.
+ */
+export async function prepareSpeechOptimize(auth: AuthContext): Promise<void> {
+  const { optimizeSpeech, reviewSpeech, textOnly } = useSettingsStore.getState();
+  if (!optimizeSpeech || !reviewSpeech || textOnly) return;
+  const offered = presentProviders().filter((p) => TEXT_MODEL_IDS[p.id] !== undefined);
+  await Promise.all(offered.map(async (p) => {
+    if (useProviderStore.getState().entries[p.id]) return;
+    try {
+      await loadOnce(p);
+    } catch (error) {
+      reportWarning('AppSession', `Loading ${p.id} for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize:${p.id}` });
+    }
+  }));
+  await Promise.all(offered.map(async (p) => {
+    const service = TEXT_MODEL_IDS[p.id]!;
+    if (service === 'compatible') return;
+    const entry = useProviderStore.getState().entries[p.id];
+    if (!entry) return;
+    const settings = migrateTextModelSettings(entry.settings as Record<string, unknown>);
+    const model = settings.translationModel;
+    if (model.typed.trim() !== '' || model.listed !== '') return;
+    if ((useProviderStore.getState().models[p.id]?.length ?? 0) > 0) return;
+    const read = readCredentials(p, settings, entry.credentials, auth);
+    if (isMissing(read)) return;
+    try {
+      const result = await textModelList({ service, ...(read.apiKey !== undefined ? { apiKey: read.apiKey } : {}) });
+      if (result.ok) rememberOptimizeModelIds(p.id, result.ids);
+    } catch (error) {
+      reportWarning('AppSession', `Listing text models for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize-models:${p.id}` });
+    }
   }));
 }
 

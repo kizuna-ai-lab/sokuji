@@ -79,6 +79,34 @@ describe('SpeechReviewLine', () => {
     expect(screen.getByText('Sent')).not.toHaveAttribute('aria-live');
   });
 
+  it('shows the polished text being approved and its original alongside in the visible row', () => {
+    const optimized = {
+      ...item(1), translation: 'Polished words', originalTranslation: 'Raw words', optimized: true, ready: true,
+    };
+    store().update([optimized]);
+    render(<SpeechReviewLine id="s1" controls={controls} text="Raw bubble words" />);
+    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
+    expect(screen.getByText('Polished words')).toBeInTheDocument();
+    expect(screen.getByText('Original translation')).toBeInTheDocument();
+    expect(screen.getByText('Raw words')).toBeInTheDocument();
+    expect(screen.queryByText('Raw bubble words')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(approveSpeech).toHaveBeenCalledWith(optimized);
+  });
+
+  it('shows only the optimizing status while polish runs, and keeps non-optimized rows compact', () => {
+    store().update([{ ...item(1, false), optimizing: true }]);
+    const { rerender } = render(<SpeechReviewLine id="s1" controls={controls} text="Raw text" />);
+    expect(screen.getByText('Optimizing translation')).toBeInTheDocument();
+    expect(screen.queryByText('Will be spoken')).toBeNull();
+
+    store().update([item(1)]);
+    rerender(<SpeechReviewLine id="s1" controls={controls} text="Raw text" />);
+    expect(screen.getByText('Raw text')).toHaveClass('row-review__text');
+    expect(screen.queryByText('Will be spoken')).toBeNull();
+    expect(screen.queryByText('Original translation')).toBeNull();
+  });
+
   it('leaves the focus alone after a click', () => {
     store().update([item(1), item(2)]);
     approveSpeech.mockImplementation(() => { store().update([item(2)]); });

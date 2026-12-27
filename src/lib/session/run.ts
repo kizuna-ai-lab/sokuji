@@ -85,7 +85,8 @@ const isSilence = (pcm: Int16Array): boolean => {
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 const sameReviewItem = (a: SpeechReviewItem, b: SpeechReviewItem): boolean =>
   a.leg === b.leg && a.ref === b.ref && a.id === b.id && a.source === b.source && a.translation === b.translation
-  && a.originalTranslation === b.originalTranslation && a.ready === b.ready && a.optimizing === b.optimizing;
+  && a.originalTranslation === b.originalTranslation && a.ready === b.ready && a.optimizing === b.optimizing
+  && a.optimized === b.optimized;
 /** Pending review audio ceiling: L1's replay retention ceiling, so waiting clips cannot outgrow it. */
 export const MAX_PENDING_REVIEW_BYTES = DEFAULT_RETENTION.maxPcmBytes;
 
@@ -245,6 +246,8 @@ export class Run {
   private readonly reviewRanges = new Map<string, SpeechRangesPayload[]>();
   /** What was sent, with the words it was sent on; a sentence is never both here and in `reviewSkipped` (`markSkipped`). */
   private readonly reviewApproved = new Map<string, Pick<SpeechReviewItem, 'source' | 'translation'>>();
+  /** Sentences approved while polished and still without a single held clip: tracked so terminal TTS loss marks them unsent. */
+  private readonly reviewEarlyApproved = new Map<string, { leg: LegName; ref: number }>();
   private readonly reviewSkipped = new Set<string>();
   /** What became of each decided sentence's speech, for its row. */
   private readonly reviewOutcomes: SpeechOutcomes;
@@ -329,6 +332,7 @@ export class Run {
           ...(shape.shared.words ? { words: shape.shared.words } : {}),
           ...(shape.optimizePrompt !== undefined ? { customPrompt: shape.optimizePrompt } : {}),
           canSpeak: (leg, ref) => !this.ending && !this.reviewSkipped.has(reviewKey(leg, ref)),
+          onSpoken: (leg, ref, text) => this.agentTextFeed.spokenText(leg, ref, text),
           onChange: () => { if (!this.ending) this.publishReview(); },
         })
       : undefined;
@@ -888,6 +892,7 @@ export class Run {
       return;
     }
     if (this.isApproved(leg, owner)) {
+      this.reviewEarlyApproved.delete(key);
       this.playReviewed(leg, owner, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(event)));
       this.replayRanges(leg, key);
       return;
@@ -913,6 +918,7 @@ export class Run {
   private markSkipped(key: string): void {
     this.reviewSkipped.add(key);
     this.reviewApproved.delete(key);
+    this.reviewEarlyApproved.delete(key);
     this.reviewRanges.delete(key);
   }
 
@@ -1093,6 +1099,7 @@ export class Run {
           source: sourceOf(translation)?.text ?? '',
           translation: opt ? opt.text : raw,
           ...(opt && opt.raw !== opt.text ? { originalTranslation: opt.raw } : {}),
+          ...(opt ? { optimized: true } : {}),
           ready: opt?.pending ? false : baseReady && (!opt || opt.text.trim().length > 0),
           ...(opt?.pending ? { optimizing: true } : {}),
         };
@@ -1144,7 +1151,12 @@ export class Run {
     if (this.reviewSkipped.has(key)) return;
     this.reviewApproved.set(key, { source: item.source, translation: item.translation });
     const pending = this.reviewHeld.get(key);
-    if (!pending) return;
+    if (!pending) {
+      // Optimizer-only item ready before TTS delivered audio: Send still advances review and releases later clips.
+      if (this.speechOptimizer) this.reviewEarlyApproved.set(key, { leg, ref });
+      this.publishReview();
+      return;
+    }
     this.reviewHeld.delete(key);
     this.reviewPendingBytes -= pending.bytes;
     const conversation = this.conversations.get(leg);
@@ -1212,6 +1224,7 @@ export class Run {
 
   /** Nothing that waits will play. What playback still has ends when it is cleared, and it says so (`onClipEnd`). */
   private dropWaitingReview(): void {
+    this.reviewEarlyApproved.clear();
     for (const pending of this.reviewHeld.values()) this.dropHeld(pending);
     this.reviewHeld.clear();
     for (const [leg, unowned] of [...this.reviewUnowned]) {
@@ -1441,6 +1454,16 @@ export class Run {
         // event each. A source's degradation is not an adapter's: it tracks
         // nothing, as before.
         const { code, message, reason } = event.payload;
+        if ((code === 'tts_segment_lost' || code === 'tts_stopped' || code === 'tts_degraded') && this.reviewEarlyApproved.size > 0) {
+          // Synthesis of a sentence approved before any audio was lost (e.g. a dropped TTS segment on reconnect):
+          // never leave it marked as accepted speech that will not play, and never play late clips unreviewed.
+          for (const earlyKey of [...this.reviewEarlyApproved.keys()]) {
+            const entry = this.reviewEarlyApproved.get(earlyKey)!;
+            this.markSkipped(earlyKey);
+            this.reviewOutcomes.dropped(entry.leg, entry.ref, this.reviewView(entry.leg).item(entry.ref).id);
+          }
+          this.publishReview();
+        }
         const key = `${leg}:${code}`;
         const now = this.deps.clock.now();
         const last = this.degradedTrackedAt.get(key);

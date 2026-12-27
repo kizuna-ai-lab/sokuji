@@ -1,5 +1,5 @@
 // src/components/Settings/sections/SpeechOutputSection.tsx
-import React, { useEffect, useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Info, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
@@ -91,6 +91,9 @@ function VoiceLine({ leg, locked }: { leg: LegName; locked: boolean }) {
  */
 const SIGNED_OUT_AUTH = { signedIn: false, getToken: async () => null };
 
+/** How long the optimization prompt waits after the last keystroke before its one storage write. */
+export const OPTIMIZE_PROMPT_DEBOUNCE_MS = 600;
+
 const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActive, className = '' }) => {
   const { t } = useTranslation();
   const { trackEvent } = useAnalytics();
@@ -136,6 +139,40 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const setOptimizeSpeech = useSetOptimizeSpeech();
   const optimizePrompt = useOptimizeSpeechPrompt();
   const setOptimizePrompt = useSetOptimizeSpeechPrompt();
+  // Local draft with debounced persistence: typing never writes chrome.storage.sync per keystroke, and a failed
+  // write's store rollback never replaces the user's draft. Blur, unmount and Restore default flush immediately.
+  const [promptDraft, setPromptDraft] = useState(optimizePrompt);
+  const promptRef = useRef(promptDraft);
+  const promptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const promptDirty = useRef(false);
+  // Values this component put into (or originally read from) the store: own saves and their failure rollbacks.
+  const ownPromptValues = useRef(new Set([optimizePrompt]));
+  const clearPromptTimer = () => {
+    if (promptTimer.current !== null) { clearTimeout(promptTimer.current); promptTimer.current = null; }
+  };
+  const commitPrompt = (value: string) => {
+    clearPromptTimer();
+    const next = value.trim() ? value : DEFAULT_OPTIMIZE_INSTRUCTION;
+    promptDirty.current = false;
+    ownPromptValues.current.add(next);
+    promptRef.current = next;
+    setPromptDraft(next);
+    void setOptimizePrompt(next);
+  };
+  const commitPromptRef = useRef(commitPrompt);
+  commitPromptRef.current = commitPrompt;
+  useEffect(() => {
+    if (promptDirty.current || ownPromptValues.current.has(optimizePrompt)) return;
+    ownPromptValues.current = new Set([optimizePrompt]);
+    promptRef.current = optimizePrompt;
+    setPromptDraft(optimizePrompt);
+  }, [optimizePrompt]);
+  useEffect(() => () => {
+    clearPromptTimer();
+    if (promptDirty.current) {
+      void setOptimizePrompt(promptRef.current.trim() ? promptRef.current : DEFAULT_OPTIMIZE_INSTRUCTION);
+    }
+  }, [setOptimizePrompt]);
   const providerEntries = useProviderStore((s) => s.entries);
   const providerModels = useProviderStore((s) => s.models);
   // Text-model entries load lazily; with optimize on, read their saved keys and models before a run starts.
@@ -151,6 +188,12 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels),
     [providerEntries, providerModels],
   );
+  const optimizeProviderLabel = optimizeTarget?.providerId
+    ? t(providerNameKey(optimizeTarget.providerId), optimizeTarget.providerId)
+    : optimizeTarget?.service;
+  const optimizeRecipient = optimizeTarget
+    ? optimizeTarget.baseUrl ? `${optimizeProviderLabel} (${optimizeTarget.baseUrl})` : optimizeProviderLabel
+    : '';
   // A row takes a switch's rule: a dim switch greys the row for its reason; a locked one says why in its title.
   const rowSwitch = (sw: SessionSwitch, describedBy?: string) => ({
     checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.row.title ?? undefined, describedBy,
@@ -312,12 +355,16 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
               <button
                 type="button"
                 className="preview-toggle"
-                disabled={isSessionActive || optimizePrompt === DEFAULT_OPTIMIZE_INSTRUCTION}
-                onClick={() => { void setOptimizePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
+                disabled={isSessionActive || promptDraft === DEFAULT_OPTIMIZE_INSTRUCTION}
+                onClick={() => commitPrompt(DEFAULT_OPTIMIZE_INSTRUCTION)}
               >
                 {t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}
               </button>
-              {!optimizeTarget && (
+              {optimizeTarget ? (
+                <p className="setting-description">
+                  {t('simpleConfig.optimizeSpeechRecipient', 'Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: optimizeRecipient, model: optimizeTarget.model })}
+                </p>
+              ) : (
                 <p className="setting-description">{t('simpleConfig.optimizeSpeechNeedsTextModel', 'Choose or enter a text model in Accounts and keys (OpenAI, Gemini, or a compatible service) to optimize translations.')}</p>
               )}
             </>
@@ -327,9 +374,19 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
             className="system-instructions"
             aria-label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}
             rows={4}
-            value={optimizePrompt}
-            onChange={(e) => { void setOptimizePrompt(e.target.value); }}
-            onBlur={() => { if (!optimizePrompt.trim()) void setOptimizePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
+            value={promptDraft}
+            onChange={(e) => {
+              const value = e.target.value;
+              promptRef.current = value;
+              promptDirty.current = true;
+              setPromptDraft(value);
+              clearPromptTimer();
+              promptTimer.current = setTimeout(() => {
+                promptTimer.current = null;
+                commitPromptRef.current(promptRef.current);
+              }, OPTIMIZE_PROMPT_DEBOUNCE_MS);
+            }}
+            onBlur={() => { if (promptDirty.current) commitPrompt(promptRef.current); }}
             disabled={isSessionActive}
           />
         </SettingRow>

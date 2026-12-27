@@ -6,7 +6,7 @@ import { relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importCycles, importsOf, sourceFiles, SRC } from '../plan/importWalk.testing';
 
-const rel = (files: readonly string[]) => files.map((f) => relative(SRC, f));
+const rel = (files: readonly string[]) => files.map((f) => relative(SRC, f).replace(/\\/g, '/'));
 const FOLDERS = ['lib/run/', 'lib/provider/', 'lib/plan/', 'lib/session/', 'lib/lineup/'];
 
 describe('the import rules of the run contract', () => {

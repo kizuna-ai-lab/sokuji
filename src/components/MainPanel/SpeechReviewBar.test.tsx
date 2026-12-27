@@ -60,25 +60,42 @@ describe('SpeechReviewBar', () => {
   it('shows Optimizing translation while polish runs, Send disabled, and the optimized and original texts once ready', () => {
     const store = useSpeechReviewStore.getState();
     store.update([{ leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Raw text', ready: false, optimizing: true }]);
-    render(<>{[<SpeechReviewLine key="line" id="s1" controls={reviewControls} />, <SpeechReviewBar key="bar" />]}</>);
-    expect(screen.getAllByText('Optimizing translation').length).toBeGreaterThanOrEqual(2);
-    for (const send of screen.getAllByRole('button', { name: 'Send' })) {
-      expect(send).toBeDisabled();
-      expect(send).toHaveAccessibleDescription('Optimizing translation');
-    }
-    fireEvent.click(screen.getAllByRole('button', { name: 'Send' })[0]);
+    render(<SpeechReviewBar />);
+    const send = screen.getByRole('button', { name: 'Send' });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAccessibleDescription('Optimizing translation');
+    expect(screen.getByText('Optimizing translation')).toBeInTheDocument();
+    fireEvent.click(send);
     expect(approveSpeech).not.toHaveBeenCalled();
 
     act(() => {
       useSpeechReviewStore.getState().update([{
-        leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Polished text', originalTranslation: 'Raw text', ready: true,
+        leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Polished text', originalTranslation: 'Raw text', ready: true, optimized: true,
       }]);
     });
     expect(screen.getByText('Will be spoken')).toBeInTheDocument();
     expect(screen.getByText('Polished text')).toBeInTheDocument();
     expect(screen.getByText('Original translation')).toBeInTheDocument();
     expect(screen.getByText('Raw text')).toBeInTheDocument();
-    expect(screen.getAllByText('Waiting for your OK').length).toBeGreaterThan(0);
+    expect(screen.getByText('Waiting for your OK')).toBeInTheDocument();
+  });
+
+  it('shows the same optimized and original comparison alone in the visible row, or alone in the bar when the row is offscreen', () => {
+    const item = { leg: 'speaker' as const, ref: 2, id: 's1', source: 'Hello', translation: 'Polished', originalTranslation: 'Raw', ready: true, optimized: true };
+    useSpeechReviewStore.getState().update([item]);
+    const row = render(<SpeechReviewLine id="s1" controls={{ send: approveSpeech, skip: skipSpeech }} />);
+    expect(screen.getByText('Polished')).toBeInTheDocument();
+    expect(screen.getByText('Raw')).toBeInTheDocument();
+    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(1);
+    row.unmount();
+
+    render(<SpeechReviewBar />);
+    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
+    expect(screen.getByText('Polished')).toBeInTheDocument();
+    expect(screen.getByText('Original translation')).toBeInTheDocument();
+    expect(screen.getByText('Raw')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(1);
   });
 
   describe('after a keyboard decision', () => {

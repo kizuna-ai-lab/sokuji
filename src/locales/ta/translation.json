@@ -533,6 +533,7 @@
     "optimizeSpeechPrompt": "Optimization instructions",
     "optimizeSpeechPromptAid": "How the text model should polish each translation. Leave blank to use the default instruction.",
     "optimizeSpeechResetPrompt": "Restore default",
+    "optimizeSpeechRecipient": "Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.",
     "reviewSpeechOptimizing": "Optimizing translation",
     "reviewSpeechOriginal": "Original translation",
     "reviewSpeechAid": "என் மொழிபெயர்க்கப்பட்ட பேச்சை நிறுத்தி வைத்து, கேட்டதையும் பேசப்படுவதையும் காட்டும். கூட்டம் கேட்பதற்கு முன் ஒவ்வொரு வாக்கியத்திற்கும் அனுப்பு அல்லது தவிர் என்பதை நான் தேர்வு செய்கிறேன்.",

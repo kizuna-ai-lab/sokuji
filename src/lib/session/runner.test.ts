@@ -111,6 +111,7 @@ interface Options {
   closeTimeoutMs?: number;
   replayAudio?: { get(): boolean; subscribe(listener: () => void): () => void };
   participantSpeech?: { get(): boolean; subscribe(listener: () => void): () => void };
+  prepareShape?: RunnerDeps['prepareShape'];
 }
 
 function setup(o: Options = {}) {
@@ -178,12 +179,49 @@ function setup(o: Options = {}) {
     closeTimeoutMs: o.closeTimeoutMs,
     replayAudio: o.replayAudio,
     participantSpeech: o.participantSpeech,
+    ...(o.prepareShape ? { prepareShape: o.prepareShape } : {}),
   });
   const events = (name: string) => tracked.filter(([e]) => e === name).map(([, p]) => p);
   return { clock, runner, sources, playback, events, shape, persistIfUnchanged, startRequests };
 }
 
 describe('runner — starting', () => {
+  it('awaits prepareShape before reading the shape, and one Start joins another while preparing', async () => {
+    let release!: () => void;
+    const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+    const prepareShape = vi.fn(() => gate.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    const second = h.runner.start();
+    expect(second).toBe(first);
+    await Promise.resolve();
+    expect(prepareShape).toHaveBeenCalledTimes(1);
+    expect(h.startRequests).toEqual([]);
+    gate.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('running');
+    expect(h.startRequests).toHaveLength(1);
+    await h.runner.stop();
+  });
+
+  it('Stop while prepareShape runs cancels that pending start, and a prepareShape failure still starts', async () => {
+    let release!: () => void;
+    const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+    const h = setup({ prepareShape: () => gate.promise });
+    const started = h.runner.start();
+    await Promise.resolve();
+    await h.runner.stop();
+    gate.resolve();
+    await started;
+    expect(h.runner.state.getState().phase).toBe('idle');
+    expect(h.startRequests).toEqual([]);
+
+    const ok = setup({ prepareShape: async () => { throw new Error('model list offline'); } });
+    await ok.runner.start();
+    expect(ok.runner.state.getState().phase).toBe('running');
+    await ok.runner.stop();
+  });
+
   it("checks the readiness of the plan's provider on the frozen shape, with the run's signal", async () => {
     const ensureReady = vi.fn<RunnerDeps['ensureReady']>(async () => ({ state: 'ready', models: [] }));
     const { runner, shape } = setup({ ensureReady });
