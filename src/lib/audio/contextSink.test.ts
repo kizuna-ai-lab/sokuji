@@ -2,7 +2,7 @@ import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { createVirtualClock } from '../contract/clock';
 import { createContextSink, SWITCH_GIVE_UP_MS } from './contextSink';
 import { FakeAudioContext, FakeSink, FakeWorkletNode, reaches } from './fakeWebAudio';
-import { createAudioGraph, MAX_REBUILDS, RESUME_DEADLINE_MS, SINK_SWITCH_DEADLINE_MS, WEDGE_GRACE_MS } from './graph';
+import { createAudioGraph, MAX_REBUILDS, OUTPUT_REST_MS, RESUME_DEADLINE_MS, SINK_SWITCH_DEADLINE_MS, WEDGE_GRACE_MS } from './graph';
 import type { OutletName } from './outlets';
 
 const reportWarningSpy = vi.hoisted(() => vi.fn());
@@ -359,11 +359,29 @@ async function setupWithGraph() {
 }
 
 describe('createContextSink — under the graph', () => {
-  it('resting the graph leaves the sinks running, so resuming clears what the bridge built up', async () => {
-    const { graph, created } = await setupWithGraph();
+  it('resting the graph leaves the sinks running long enough to clear what the bridge built up, then rests them', async () => {
+    const { graph, clock, created } = await setupWithGraph();
     await graph.suspend();
     expect(created.me[0].state).toBe('running');
-    expect(created.me[0].suspended).toBe(0);
+    clock.advance(OUTPUT_REST_MS);
+    await flush();
+    for (const bus of ['other', 'me', 'them']) expect(created[bus][0].state).toBe('suspended');
+    await graph.resume();
+    for (const bus of ['other', 'me', 'them']) expect(created[bus][0].state).toBe('running');
+  });
+
+  it('a sink switched to another device while resting stays at rest there', async () => {
+    const { graph, clock, created, meOn, newest } = await setupWithGraph();
+    await graph.suspend();
+    clock.advance(OUTPUT_REST_MS);
+    await flush();
+    await graph.setSinks(meOn('usb'));
+    await flush();
+    expect(created.me).toHaveLength(2);
+    expect(newest('me').sinkIds).toEqual(['usb']);
+    expect(newest('me').state).toBe('suspended');
+    await graph.resume();
+    expect(newest('me').state).toBe('running');
   });
 
   it('a wedge during a switch leaves the sink on the device the graph was told', async () => {

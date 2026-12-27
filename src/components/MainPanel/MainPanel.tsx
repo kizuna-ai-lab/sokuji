@@ -452,7 +452,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       onPress={ptt.press} onRelease={ptt.release}
       onModeSegment={onModeSegment} onLanguages={() => navigateToSettings('languages')}
       testTone={site === 'advanced' ? testTone : undefined}
-      waveforms={site === 'advanced' ? { input: <InputWaveforms mode={mode} levels={audio?.capture.levels ?? null} />, output: <OutputWaveform meter={outputMeter} /> } : undefined}
+      waveforms={site === 'advanced' ? { input: <InputWaveforms active={run.phase !== 'idle'} mode={mode} levels={audio?.capture.levels ?? null} />, output: <OutputWaveform active={run.phase !== 'idle'} meter={outputMeter} /> } : undefined}
       // The name only in the advanced layout of the desktop app: the side panel is as narrow as the basic footer.
       screenContext={screenContext.chip && { ...screenContext.chip, iconOnly: site === 'basic' || isExtension() }}
       preparing={screenContext.preparing}

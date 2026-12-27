@@ -123,6 +123,8 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
     next.addEventListener('statechange', onState);
     source = current ? connect(next, current) : null;
     abandon(old);
+    // A new context starts by itself; a sink at rest stays at rest on its new device.
+    if (resting) void next.suspend().catch(() => {});
     // It may have started before the listener, so no event will say so.
     if (next.state === 'running') onState();
   };
@@ -164,6 +166,7 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
       return;
     }
     adopt(next, device);
+    if (resting) return;
     void next.resume().catch(() => {});
     armDeadline();
   };

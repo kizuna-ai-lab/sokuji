@@ -4,7 +4,7 @@ import { LEAD_S } from './clipQueue';
 import {
   FakeAudioContext, FakeSink, FakeWorkletNode, reaches, type FakeBufferSource, type FakeGain, type FakeNode,
 } from './fakeWebAudio';
-import { CLOSE_WAIT_MS, createAudioGraph, MAX_REBUILDS, SINK_SWITCH_DEADLINE_MS } from './graph';
+import { CLOSE_WAIT_MS, createAudioGraph, MAX_REBUILDS, OUTPUT_REST_MS, RESUME_DEADLINE_MS, SINK_SWITCH_DEADLINE_MS } from './graph';
 import { createPlayback, type RoutingSource } from './playback';
 import type { Outlet } from './routes';
 
@@ -1036,5 +1036,66 @@ describe('createAudioGraph — a wedged context (#246)', () => {
     expect(calls).toEqual(['cable-1']);
     expect(virtualSink.paused).toBe(true);
     expect(clock.pending).toBe(0);
+  });
+});
+
+describe('createAudioGraph — resting the outputs (#1000)', () => {
+  const rested = async () => {
+    const t = await setupRecovering();
+    await t.graph.setSinks(t.on(undefined, 'cable'));
+    await t.graph.suspend();
+    return t;
+  };
+
+  it('pauses every output a moment after the context, once they have played what the bridge held', async () => {
+    const { me, virtualSink, clock } = await rested();
+    expect(virtualSink.paused).toBe(false);
+    clock.advance(OUTPUT_REST_MS - 1);
+    expect(me.paused).toBe(false);
+    clock.advance(1);
+    expect(me.paused).toBe(true);
+    expect(virtualSink.paused).toBe(true);
+  });
+
+  it('a resume before then leaves the outputs running', async () => {
+    const { graph, me, clock } = await rested();
+    await graph.resume();
+    clock.advance(OUTPUT_REST_MS * 2);
+    expect(me.paused).toBe(false);
+  });
+
+  it('starts the outputs before the context, for every caller, so the start of a clip is not lost', async () => {
+    const { first, graph, me, virtualSink, clock, flush } = await rested();
+    clock.advance(OUTPUT_REST_MS);
+    let started = () => {};
+    me.play = () => new Promise<void>((resolve) => { started = () => { me.paused = false; resolve(); }; });
+    const resuming = Promise.all([graph.resume(), graph.resume()]);
+    await flush();
+    expect(first.state).toBe('suspended');
+    started();
+    await resuming;
+    expect(first.state).toBe('running');
+    expect(virtualSink.paused).toBe(false);
+  });
+
+  it('an output that never starts holds the context only until the deadline', async () => {
+    const { first, graph, me, clock, flush } = await rested();
+    clock.advance(OUTPUT_REST_MS);
+    me.play = () => new Promise<void>(() => {});
+    const resuming = graph.resume();
+    await flush();
+    clock.advance(RESUME_DEADLINE_MS);
+    await resuming;
+    expect(first.state).toBe('running');
+  });
+
+  it('a device switch while resting leaves the virtual output paused until the next resume', async () => {
+    const { graph, virtualSink, clock, on } = await rested();
+    clock.advance(OUTPUT_REST_MS);
+    await graph.setSinks(on(undefined, 'other-cable'));
+    expect(virtualSink.sinkId).toBe('other-cable');
+    expect(virtualSink.paused).toBe(true);
+    await graph.resume();
+    expect(virtualSink.paused).toBe(false);
   });
 });

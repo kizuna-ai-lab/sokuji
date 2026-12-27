@@ -18,7 +18,7 @@ import type { AudioMode } from '../../../stores/audioStore';
  * today's condition did — a hidden strip is unmounted, not merely styled
  * invisible, so it neither draws nor reads its meter.
  */
-export function InputWaveforms({ mode, levels }: { mode: AudioMode; levels: Readonly<Record<LegName, LevelMeter>> | null }) {
+export function InputWaveforms({ active, mode, levels }: { active: boolean; mode: AudioMode; levels: Readonly<Record<LegName, LevelMeter>> | null }) {
   const { t } = useTranslation();
   const showMic = mode === 'speaker' || mode === 'both';
   const showSystem = mode === 'participant' || mode === 'both';
@@ -27,6 +27,7 @@ export function InputWaveforms({ mode, levels }: { mode: AudioMode; levels: Read
     <div className="waveform-input-group">
       {showMic && (
         <WaveformStrip
+          active={active}
           kind="mic"
           read={() => levels?.speaker.read() ?? null}
           colorToken="--sk-waveform-speaker"
@@ -36,6 +37,7 @@ export function InputWaveforms({ mode, levels }: { mode: AudioMode; levels: Read
       )}
       {showSystem && (
         <WaveformStrip
+          active={active}
           kind="system"
           read={() => levels?.participant.read() ?? null}
           colorToken="--sk-waveform-participant"
@@ -48,11 +50,12 @@ export function InputWaveforms({ mode, levels }: { mode: AudioMode; levels: Read
 }
 
 /** The advanced footer's output strip (`MainPanel.tsx:4895`): what is sent to the virtual microphone. */
-export function OutputWaveform({ meter }: { meter: BusMeter | null }) {
+export function OutputWaveform({ active, meter }: { active: boolean; meter: BusMeter | null }) {
   const { t } = useTranslation();
 
   return (
     <WaveformStrip
+      active={active}
       kind="output"
       read={() => meter?.read() ?? null}
       colorToken="--sk-waveform-output"

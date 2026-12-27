@@ -53,17 +53,17 @@ const makeMeter = (values: Float32Array): LevelMeter => ({
 
 describe('InputWaveforms', () => {
   it("renders both strips in 'both' and only the mic strip in 'speaker'", () => {
-    const { container, rerender } = render(<InputWaveforms mode="both" levels={null} />);
+    const { container, rerender } = render(<InputWaveforms active mode="both" levels={null} />);
     expect(container.querySelectorAll('.waveform-strip--mic').length).toBe(1);
     expect(container.querySelectorAll('.waveform-strip--system').length).toBe(1);
 
-    rerender(<InputWaveforms mode="speaker" levels={null} />);
+    rerender(<InputWaveforms active mode="speaker" levels={null} />);
     expect(container.querySelectorAll('.waveform-strip--mic').length).toBe(1);
     expect(container.querySelectorAll('.waveform-strip--system').length).toBe(0);
   });
 
   it("renders only the system strip in 'participant'", () => {
-    const { container } = render(<InputWaveforms mode="participant" levels={null} />);
+    const { container } = render(<InputWaveforms active mode="participant" levels={null} />);
     expect(container.querySelectorAll('.waveform-strip--mic').length).toBe(0);
     expect(container.querySelectorAll('.waveform-strip--system').length).toBe(1);
   });
@@ -71,7 +71,7 @@ describe('InputWaveforms', () => {
   it("running one frame calls both legs' read() in 'both'", () => {
     const speakerMeter = makeMeter(new Float32Array([0.5]));
     const participantMeter = makeMeter(new Float32Array([0.25]));
-    render(<InputWaveforms mode="both" levels={{ speaker: speakerMeter, participant: participantMeter }} />);
+    render(<InputWaveforms active mode="both" levels={{ speaker: speakerMeter, participant: participantMeter }} />);
 
     expect(frameQueue.length).toBeGreaterThan(0);
     (speakerMeter.read as ReturnType<typeof vi.fn>).mockClear();
@@ -82,7 +82,7 @@ describe('InputWaveforms', () => {
   });
 
   it('draws flat and does not throw when levels is null', () => {
-    expect(() => render(<InputWaveforms mode="both" levels={null} />)).not.toThrow();
+    expect(() => render(<InputWaveforms active mode="both" levels={null} />)).not.toThrow();
     drawBarsSpy.mockClear();
     expect(() => runFrame()).not.toThrow();
     expect(drawBarsSpy).toHaveBeenCalled();
@@ -110,14 +110,14 @@ describe('InputWaveforms', () => {
     const participantMeter = makeMeter(new Float32Array([0.25]));
     const levels = { speaker: speakerMeter, participant: participantMeter };
 
-    const { container, rerender } = render(<InputWaveforms mode="speaker" levels={levels} />);
+    const { container, rerender } = render(<InputWaveforms active mode="speaker" levels={levels} />);
     const firstCanvas = container.querySelector('.waveform-strip--mic canvas') as HTMLCanvasElement;
     runFrame();
 
-    rerender(<InputWaveforms mode="participant" levels={levels} />);
+    rerender(<InputWaveforms active mode="participant" levels={levels} />);
     runFrame();
 
-    rerender(<InputWaveforms mode="speaker" levels={levels} />);
+    rerender(<InputWaveforms active mode="speaker" levels={levels} />);
     const secondCanvas = container.querySelector('.waveform-strip--mic canvas') as HTMLCanvasElement;
     expect(secondCanvas).not.toBe(firstCanvas);
 
@@ -138,7 +138,7 @@ describe('InputWaveforms', () => {
   it('a hidden strip reads nothing', () => {
     const speakerMeter = makeMeter(new Float32Array([0.5]));
     const participantMeter = makeMeter(new Float32Array([0.25]));
-    render(<InputWaveforms mode="speaker" levels={{ speaker: speakerMeter, participant: participantMeter }} />);
+    render(<InputWaveforms active mode="speaker" levels={{ speaker: speakerMeter, participant: participantMeter }} />);
 
     (participantMeter.read as ReturnType<typeof vi.fn>).mockClear();
     runFrame();
@@ -151,7 +151,7 @@ describe('InputWaveforms', () => {
 describe('OutputWaveform', () => {
   it('reads meter.read() each frame', () => {
     const meter: BusMeter = { read: vi.fn(() => new Float32Array([0.7])) };
-    render(<OutputWaveform meter={meter} />);
+    render(<OutputWaveform active meter={meter} />);
 
     (meter.read as ReturnType<typeof vi.fn>).mockClear();
     runFrame();
@@ -159,7 +159,7 @@ describe('OutputWaveform', () => {
   });
 
   it('draws flat when meter is null and does not throw', () => {
-    expect(() => render(<OutputWaveform meter={null} />)).not.toThrow();
+    expect(() => render(<OutputWaveform active meter={null} />)).not.toThrow();
     drawBarsSpy.mockClear();
     expect(() => runFrame()).not.toThrow();
     expect(drawBarsSpy).toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('OutputWaveform', () => {
 
   it('stops the loop on unmount (no frame calls read again)', () => {
     const meter: BusMeter = { read: vi.fn(() => new Float32Array([0.4])) };
-    const { unmount } = render(<OutputWaveform meter={meter} />);
+    const { unmount } = render(<OutputWaveform active meter={meter} />);
 
     expect(frameQueue.length).toBe(1);
     const pending = frameQueue[0];
@@ -184,7 +184,7 @@ describe('OutputWaveform', () => {
   it('cancels its pending frame on unmount', () => {
     const cancelled: number[] = [];
     vi.stubGlobal('cancelAnimationFrame', (id: number) => { cancelled.push(id); });
-    const { unmount } = render(<OutputWaveform meter={null} />);
+    const { unmount } = render(<OutputWaveform active meter={null} />);
     runFrame();
     const scheduled = rafId;
 
@@ -195,8 +195,8 @@ describe('OutputWaveform', () => {
   it('reads the meter of the latest render', () => {
     const first: BusMeter = { read: vi.fn(() => new Float32Array([0.1])) };
     const second: BusMeter = { read: vi.fn(() => new Float32Array([0.9])) };
-    const { rerender } = render(<OutputWaveform meter={first} />);
-    rerender(<OutputWaveform meter={second} />);
+    const { rerender } = render(<OutputWaveform active meter={first} />);
+    rerender(<OutputWaveform active meter={second} />);
 
     (first.read as ReturnType<typeof vi.fn>).mockClear();
     runFrame();
@@ -209,10 +209,10 @@ describe('OutputWaveform', () => {
 // its token, and WaveformStrip resolves it per frame.
 describe('waveform colours', () => {
   it('the three strips name their tokens', () => {
-    const { container } = render(<InputWaveforms mode="both" levels={null} />);
+    const { container } = render(<InputWaveforms active mode="both" levels={null} />);
     expect(container.querySelector('.waveform-strip--mic')?.getAttribute('data-color-token')).toBe('--sk-waveform-speaker');
     expect(container.querySelector('.waveform-strip--system')?.getAttribute('data-color-token')).toBe('--sk-waveform-participant');
-    const out = render(<OutputWaveform meter={null} />);
+    const out = render(<OutputWaveform active meter={null} />);
     expect(out.container.querySelector('.waveform-strip--output')?.getAttribute('data-color-token')).toBe('--sk-waveform-output');
   });
 });

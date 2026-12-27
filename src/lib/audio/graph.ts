@@ -77,7 +77,7 @@ export interface AudioGraph {
   meter(bus: Outlet): BusMeter | null;
   /** Resumes a suspended context (once any suspend still in flight has landed) and restarts an output the browser paused (autoplay). */
   resume(): Promise<void>;
-  /** Pauses rendering while nothing plays; `resume()` undoes it. */
+  /** Pauses rendering while nothing plays, and the outputs `OUTPUT_REST_MS` later; `resume()` undoes both. */
   suspend(): Promise<void>;
   /**
    * Called once a wedged context has been replaced, before it is closed:
@@ -93,6 +93,13 @@ export interface AudioGraph {
 export const WEDGE_GRACE_MS = 250;
 /** How long a resume may take to land before the context is rebuilt. */
 export const RESUME_DEADLINE_MS = 1_500;
+/**
+ * How long the outputs run on after the context rests, before they rest too.
+ * The gap lets them play what built up between the context and them, so a
+ * resume starts without that delay. Left running for good, an idle output keeps
+ * its device open, and Windows' timer at 1 ms (#1000).
+ */
+export const OUTPUT_REST_MS = 1_000;
 /** Rebuilds allowed until a context reaches 'running' again. */
 export const MAX_REBUILDS = 3;
 /** How long `close()` waits for the context's own close: a wedged one may never settle it (#246). */
@@ -238,11 +245,14 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
   const applied: Partial<Record<Outlet, string>> = {};
   // An output that will not start is reported once per failing streak, not once per chunk/resume.
   const playFailing: Partial<Record<Outlet, boolean>> = {};
-  const play = (bus: Outlet) => {
+  /** The outputs are paused because nothing plays: a switch that lands now leaves them so. */
+  let outputsResting = false;
+  /** Settles once the output runs or refused to; never rejects. */
+  const play = async (bus: Outlet): Promise<void> => {
     const element = elements[bus];
-    if (!element || !element.paused) return;
+    if (!element || !element.paused || outputsResting) return;
     if (bus === 'virtual' && (applied.virtual === undefined || applied.virtual !== requested.virtual)) return;
-    element.play().then(
+    await element.play().then(
       () => { playFailing[bus] = false; },
       (error: unknown) => {
         // A pending play() that pause() interrupted (the virtual device lost,
@@ -253,7 +263,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
       },
     );
   };
-  for (const name of OUTLET_NAMES) play(name);
+  for (const name of OUTLET_NAMES) void play(name);
 
   /** Starts a buffer into `into`; `onEnded` fires once, on its end or on stop. */
   const start = (ctx: AudioContext, buffer: AudioBuffer, into: AudioNode, at: number, onEnded: () => void): (() => void) => {
@@ -354,7 +364,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
         }
         // An outlet's element keeps playing wherever it was — the user still
         // hears their audio — so it plays as on success.
-        play(bus);
+        void play(bus);
         return;
       }
       cancel();
@@ -375,13 +385,45 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
         return;
       }
       applied[bus] = id;
-      play(bus);
+      void play(bus);
     };
     // `run` never rejects, so the chain never breaks. The next switch waits
     // for this one's turn: its end, or the deadline when it hangs.
     const done = (switching[bus] ?? Promise.resolve()).then(run).finally(turnOver);
     switching[bus] = over;
     return done;
+  };
+
+  let cancelOutputRest: (() => void) | null = null;
+  let waking: Promise<void> | null = null;
+  const restOutputsLater = () => {
+    cancelOutputRest?.();
+    cancelOutputRest = clock.setTimeout(() => {
+      cancelOutputRest = null;
+      outputsResting = true;
+      for (const element of Object.values(elements)) element.pause();
+    }, OUTPUT_REST_MS);
+  };
+  /**
+   * Starts the resting outputs, and settles once they run: what the context
+   * renders before then is lost. Null when none rests. Every `resume()` made
+   * meanwhile waits for the same start; one that hangs is not waited for past
+   * the deadline.
+   */
+  const wakeOutputs = (): Promise<void> | null => {
+    cancelOutputRest?.();
+    cancelOutputRest = null;
+    if (!outputsResting) return waking;
+    outputsResting = false;
+    let cancel = () => {};
+    const deadline = new Promise<void>((resolve) => { cancel = clock.setTimeout(resolve, RESUME_DEADLINE_MS); });
+    const started = Promise.all((Object.keys(elements) as Outlet[]).map(play)).then(() => {});
+    const pending = Promise.race([started, deadline]).then(() => {
+      cancel();
+      if (waking === pending) waking = null;
+    });
+    waking = pending;
+    return pending;
   };
 
   const clearWatch = () => {
@@ -453,6 +495,9 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
       watch(next.ctx);
       // A rest of the old context's (it may have run again, and rested, while the module loaded) is not the new one's.
       resting = false;
+      outputsResting = false;
+      cancelOutputRest?.();
+      cancelOutputRest = null;
       clearWatch(); // a resume() asked while the module loaded armed a deadline on the old context
       edges.clear();
       applyRoute(lastRoute);
@@ -464,7 +509,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
         try { listener(old.ctx.currentTime); } catch (error) { reportError('AudioGraph', `A reset listener threw: ${describeCause(error)}`, { cause: error, dedupeKey: 'graph:reset-listener' }); }
       }
       reportWarning('AudioGraph', `The audio output stopped responding and was rebuilt (attempt ${rebuilds} of ${MAX_REBUILDS})`, { dedupeKey: 'graph:rebuild' });
-      for (const bus of Object.keys(elements) as Outlet[]) play(bus);
+      for (const bus of Object.keys(elements) as Outlet[]) void play(bus);
       // A wedged context may never settle its close(), as it may never settle
       // resume(): it is abandoned, never awaited, so recovery cannot hang on it.
       void old.ctx.close().catch(() => {});
@@ -563,6 +608,9 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
     async resume() {
       // A resume never loses to a suspend in flight: let it land, then undo it.
       if (suspending) await suspending;
+      // The outputs first: they must run before the context renders anything.
+      const outputs = wakeOutputs();
+      if (outputs) await outputs;
       resting = false;
       const { ctx } = current;
       if (ctx.state === 'suspended') {
@@ -580,7 +628,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
           resumeFailing = true;
         }
       }
-      for (const bus of Object.keys(elements) as Outlet[]) play(bus);
+      for (const bus of Object.keys(elements) as Outlet[]) void play(bus);
     },
 
     suspend() {
@@ -592,6 +640,7 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
           if (ctx.state === 'running') {
             await ctx.suspend();
             resting = true;
+            restOutputsLater();
           }
         } catch (error) {
           reportWarning('AudioGraph', `The audio context did not suspend: ${describeCause(error)}`, { dedupeKey: 'graph:suspend' });
@@ -613,6 +662,8 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
       // context to close twice, which a real context refuses.
       closing ??= (async () => {
         clearWatch();
+        cancelOutputRest?.();
+        cancelOutputRest = null;
         if (deps.replaceContext) current.ctx.removeEventListener('statechange', onState);
         for (const element of Object.values(elements)) {
           element.pause();

@@ -527,6 +527,13 @@ describe('createPlayback — resting', () => {
     expect(graph.suspended).toBe(1);
   });
 
+  it('wakes the graph as a run goes live, before its first clip', () => {
+    const { playback, resumed } = build();
+    const before = resumed();
+    playback.live(true);
+    expect(resumed()).toBe(before + 1);
+  });
+
   it('disposes once', async () => {
     const { playback, graph } = build();
     await Promise.all([playback.dispose(), playback.dispose()]);
