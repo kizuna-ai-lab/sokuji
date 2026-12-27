@@ -130,6 +130,7 @@ function setup(o: OptSetup = {}) {
   };
 
   let waiting: readonly SpeechReviewItem[] = [];
+  const reviewUpdate = vi.fn((items: readonly SpeechReviewItem[]) => { waiting = items; });
   const reviewOutcome = vi.fn();
   const reviewClear = vi.fn(() => { waiting = []; });
   const playbackAudio = vi.fn<PlaybackPort['audio']>(() => []);
@@ -140,7 +141,7 @@ function setup(o: OptSetup = {}) {
     ensureReady: async () => ({ state: 'ready', models: [] }),
     persistIfUnchanged: () => {},
     openSource: async () => createFakeSource(clock),
-    speechReview: { update: (items) => { waiting = items; }, clear: reviewClear, outcome: reviewOutcome },
+    speechReview: { update: reviewUpdate, clear: reviewClear, outcome: reviewOutcome },
     playback: { audio: playbackAudio, held: () => {}, clear: () => {}, live: () => {} },
     analytics: { track: () => {} },
     newSessionId: () => 'opt-run',
@@ -152,7 +153,7 @@ function setup(o: OptSetup = {}) {
   const voiceSpeaks = () => calls.filter((c) => c[0] === 'voice.speak');
 
   return {
-    clock, runner, calls, text, translation, voice, model, playbackAudio, reviewClear, reviewOutcome, waiting: () => waiting,
+    clock, runner, calls, text, translation, voice, model, playbackAudio, reviewClear, reviewOutcome, reviewUpdate, waiting: () => waiting,
     speakerEvents, firstVoice, voiceSpeaks,
   };
 }
@@ -412,10 +413,10 @@ describe('runner — optimize translation before review', () => {
     await h.runner.stop();
   });
 
-  it('bypasses cleanly when review is off, optimize is off (default), textOnly is on, or no text model is configured', async () => {
-    // 1. review off, optimize on -> speech plays directly, optimizer never called.
+  it('bypasses cleanly when optimize is off (default), textOnly is on, or no text model is configured', async () => {
+    // 1. review off, optimize off -> speech plays directly, optimizer never called.
     {
-      const h = setup({ review: false, optimize: true });
+      const h = setup({ review: false, optimize: false });
       await h.runner.start();
       exchange(h.speakerEvents(), 1, 'Source', '直接話す。', 'o1');
       expect(h.voiceSpeaks().map((c) => c[3])).toEqual(['直接話す。']);
@@ -1091,3 +1092,170 @@ describe('runner — optimize translation before review', () => {
 function modelTarget(transport: TextModelTransport): TextModelOptimizeTarget {
   return { service: 'openai', model: 'gpt-test', apiKey: 'sk-test', reasoning: 'lowest', maxTokens: 1024, transport };
 }
+
+describe('runner — polish without review', () => {
+  const indexOf = (h: ReturnType<typeof setup>, input: string) => h.model!.calls.findIndex((c) => {
+    const msgs = c.body.messages as Array<{ content: string }>;
+    return msgs[msgs.length - 1]!.content.includes(`<translation>${input}</translation>`);
+  });
+  const played = (h: ReturnType<typeof setup>) => h.playbackAudio.mock.calls.map((c) => c[1]);
+  const spoken = (h: ReturnType<typeof setup>) => h.voiceSpeaks().map((c) => c[3]);
+
+  it('speaks the polished text as soon as it is synthesized, with no Send and nothing of review shown', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Hello world.', 'もとの訳です。', 'o1');
+    expect(h.model!.calls).toHaveLength(1);
+    expect(h.voiceSpeaks()).toEqual([]);
+
+    await h.model!.respond(0, '自然な訳文です。');
+    expect(h.voiceSpeaks()[0]).toEqual(['voice.speak', 'speaker', 2, '自然な訳文です。', [0, '自然な訳文です。'.length], 'ja', undefined]);
+    h.firstVoice().audio(2, [0, 4]);
+    expect(played(h)).toEqual([2]);
+    h.firstVoice().audio(2, [4, 8]);
+    h.firstVoice().events.speechEnded?.({ ref: 2 });
+    expect(played(h)).toEqual([2, 2]);
+    h.clock.advance(2000);
+    await h.runner.stop();
+
+    expect(h.reviewUpdate).not.toHaveBeenCalled();
+    expect(h.waiting()).toEqual([]);
+    // Rows keep no Sent / Played mark, as without polish.
+    expect(h.reviewOutcome).not.toHaveBeenCalled();
+  });
+
+  it('hands sentences to the voice in sentence order when a later one is polished first', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');   // ref 2
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2'); // ref 11
+    await h.model!.respond(indexOf(h, '二文目'), 'Polished two');
+    expect(h.voiceSpeaks()).toEqual([]);
+    await h.model!.respond(indexOf(h, '一文目'), 'Polished one');
+    expect(spoken(h)).toEqual(['Polished one', 'Polished two']);
+    h.firstVoice().audio(2);
+    h.firstVoice().audio(11);
+    expect(played(h)).toEqual([2, 11]);
+    await h.runner.stop();
+  });
+
+  for (const how of ['error', 'timeout'] as const) {
+    it(`speaks the original translation when polishing fails (${how}), and the next sentence follows it`, async () => {
+      const h = setup({ review: false });
+      await h.runner.start();
+      exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');
+      exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+      await h.model!.respond(indexOf(h, '二文目'), 'Polished two');
+      expect(h.voiceSpeaks()).toEqual([]);
+      if (how === 'error') await h.model!.status(indexOf(h, '一文目'), 503);
+      else {
+        h.clock.advance(5000);
+        await flush();
+      }
+      expect(spoken(h)).toEqual(['一文目', 'Polished two']);
+      await h.runner.stop();
+    });
+  }
+
+  it('marks no row when a sentence ends without any speech', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Silent', '無音', 'o1');
+    exchange(h.speakerEvents(), 10, 'Next', '次', 'o2');
+    await h.model!.respond(0, 'Polished silent');
+    await h.model!.respond(1, 'Polished next');
+    h.firstVoice().events.speechEnded?.({ ref: 2 });
+    h.firstVoice().audio(11);
+    h.firstVoice().events.speechEnded?.({ ref: 11 });
+    expect(played(h)).toEqual([11]);
+    await h.runner.stop();
+    expect(h.reviewOutcome).not.toHaveBeenCalled();
+    expect(h.reviewUpdate).not.toHaveBeenCalled();
+  });
+
+  it('Clear drops sentences being polished or still translated, and later ones are spoken as usual', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    const events = h.speakerEvents();
+    exchange(events, 1, 'Polishing', '研磨中', 'o1');
+    // A translation still open at Clear: once it closes, it is neither polished nor spoken.
+    events.segmentOpened({ ref: 3, side: 'source', origin: 'o2' });
+    events.segmentText({ ref: 3, text: 'Still translating' });
+    events.segmentClosed({ ref: 3, origin: 'o2' });
+    events.segmentOpened({ ref: 4, side: 'translation', origin: 'o2' });
+    events.segmentText({ ref: 4, text: '翻訳中' });
+    h.runner.clear();
+    expect(h.model!.calls[0].signal.aborted).toBe(true);
+    events.segmentClosed({ ref: 4, origin: 'o2' });
+    await h.model!.respond(0, 'Stale');
+    expect(h.model!.calls).toHaveLength(1);
+    expect(h.voiceSpeaks()).toEqual([]);
+
+    // The dropped sentences hold nothing back.
+    exchange(events, 10, 'After clear', 'クリア後', 'o3');
+    await h.model!.respond(1, 'Polished after clear');
+    expect(spoken(h)).toEqual(['Polished after clear']);
+    h.firstVoice().audio(11);
+    expect(played(h)).toEqual([11]);
+    expect(h.reviewUpdate).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  for (const how of ['clear', 'stop'] as const) {
+    it(`${how} also drops a sentence polished early that waited for the one before it`, async () => {
+      const h = setup({ review: false });
+      await h.runner.start();
+      exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');
+      exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+      await h.model!.respond(indexOf(h, '二文目'), 'Polished two');
+      expect(h.voiceSpeaks()).toEqual([]);
+      const stopping = how === 'clear' ? (h.runner.clear(), undefined) : h.runner.stop();
+      await h.model!.respond(indexOf(h, '一文目'), 'Polished one');
+      await stopping;
+      expect(h.voiceSpeaks()).toEqual([]);
+      if (how === 'clear') await h.runner.stop();
+    });
+  }
+
+  it('plays speech that no sentence owns at once, with no review notice', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    h.firstVoice().events.audio({ pcm: new Int16Array(240).fill(1000) });
+    expect(h.playbackAudio).toHaveBeenCalledTimes(1);
+    h.clock.advance(10_000);
+    expect(h.runner.conversation.get('speaker')!.snapshot().notices).toEqual([]);
+    await h.runner.stop();
+  });
+
+  it('at Stop keeps late speech of a spoken sentence for replay, and asks nothing more for one still polished', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'One', 'Raw sent', 'o1');
+    exchange(h.speakerEvents(), 3, 'Two', 'Raw polishing', 'o2');
+    await h.model!.respond(0, 'Polished sent');
+    h.firstVoice().audio(2, [0, 4]);
+    expect(played(h)).toEqual([2]);
+    const stopping = h.runner.stop();
+    h.firstVoice().audio(2, [4, 13]);
+    await stopping;
+    expect(h.model!.calls[1].signal.aborted).toBe(true);
+    expect(spoken(h)).toEqual(['Polished sent']);
+    const speechOf = (ref: number) => h.runner.conversation.snapshot()[0]!.segments.find((s) => s.side === 'translation' && s.ref === ref)!.speech;
+    expect(speechOf(2)).toHaveLength(2);
+    expect(speechOf(2).every((entry) => entry.pcm.byteLength > 0 && entry.range === undefined)).toBe(true);
+    expect(h.reviewOutcome).not.toHaveBeenCalled();
+  });
+
+  it('a terminal voice loss marks no row and asks the model nothing more', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'One', '一', 'o1');
+    h.firstVoice().events.degraded({ code: 'tts_failed', message: 'voice gone', terminal: true });
+    exchange(h.speakerEvents(), 3, 'Two', '二', 'o2');
+    expect(h.model!.calls).toHaveLength(1);
+    await h.model!.respond(0, 'Polished one');
+    await h.runner.stop();
+    expect(h.reviewOutcome).not.toHaveBeenCalled();
+    expect(h.reviewUpdate).not.toHaveBeenCalled();
+  });
+});

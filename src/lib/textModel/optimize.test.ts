@@ -326,6 +326,63 @@ describe('SpeechOptimizer', () => {
     quick.close();
   });
 
+  it('tells the waiter of every sentence that will not deliver, once, and never the one that does', async () => {
+    const hanging: TextModelTransport = (_url, init) => new Promise((resolve) => {
+      init.signal.addEventListener('abort', () => resolve(okAnswer('too late')));
+    });
+    let speakable = true;
+    const runAbort = new AbortController();
+    const optimizer = new SpeechOptimizer({
+      clock: createVirtualClock(0), signal: runAbort.signal, direction: { source: 'en', target: 'ja' },
+      target: targetOf(hanging), onChange: () => {}, canSpeak: () => speakable,
+    });
+    const deliver = vi.fn();
+    const dropped = (name: string) => vi.fn().mockName(name);
+    const cancel = dropped('cancel');
+    optimizer.start('speaker', 1, 'One', deliver, cancel);
+    optimizer.cancel('speaker', 1);
+    const replaced = dropped('replaced');
+    const latest = dropped('latest');
+    optimizer.start('speaker', 2, 'Two', deliver, replaced);
+    optimizer.start('speaker', 2, 'Two, corrected', deliver, latest);
+    const cut = dropped('cut');
+    optimizer.start('speaker', 3, 'Three', deliver, cut);
+    optimizer.cancelLeg('speaker');
+    const cleared = dropped('cleared');
+    optimizer.start('speaker', 4, 'Four', deliver, cleared);
+    optimizer.cancelAll();
+    speakable = false;
+    const unspeakable = dropped('unspeakable');
+    optimizer.start('speaker', 5, 'Five', deliver, unspeakable);
+    speakable = true;
+    const closed = dropped('closed');
+    optimizer.start('speaker', 6, 'Six', deliver, closed);
+    runAbort.abort(new Error('stop'));
+    const after = dropped('after close');
+    optimizer.start('speaker', 7, 'Seven', deliver, after);
+    await flush();
+    for (const fn of [cancel, replaced, latest, cut, cleared, unspeakable, closed, after]) expect(fn, fn.getMockName()).toHaveBeenCalledTimes(1);
+    expect(deliver).not.toHaveBeenCalled();
+
+    // Delivered, or answered by the job already asking for the same text: no word of dropping.
+    const quick = new SpeechOptimizer({
+      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
+      target: targetOf(async () => okAnswer('Polished')), onChange: () => {},
+    });
+    const first = vi.fn();
+    const again = vi.fn();
+    const said = vi.fn();
+    quick.start('speaker', 8, 'Same', vi.fn(), first);
+    quick.start('speaker', 8, 'Same', said, again);
+    await flush();
+    expect(said).toHaveBeenCalledWith('Polished');
+    expect(first).not.toHaveBeenCalled();
+    expect(again).not.toHaveBeenCalled();
+    quick.cancel('speaker', 8);
+    expect(again).not.toHaveBeenCalled();
+    quick.close();
+  });
+
   it('sends nothing to the model for a voice that is gone: dropped by its listener, or kept as translated', async () => {
     const transport = vi.fn(async () => okAnswer('Polished'));
     const make = (onChange: (o: SpeechOptimizer) => void) => {

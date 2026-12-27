@@ -232,7 +232,7 @@ export class Run {
   private readonly speed: PlaybackSpeed;
   /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
   private readonly reviewSpeech: boolean;
-  /** Post-translation polish before speaker TTS and Send; present only with review and a configured text model. */
+  /** Post-translation polish before speaker TTS, with review or without; present only with a configured text model. */
   private readonly speechOptimizer?: SpeechOptimizer;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
@@ -335,7 +335,7 @@ export class Run {
       }
     })();
     this.reviewSpeech = shape.reviewSpeech === true && deps.speechReview !== undefined;
-    this.speechOptimizer = this.reviewSpeech && shape.optimizeSpeech === true && !shape.textOnly && shape.optimizeModel !== undefined
+    this.speechOptimizer = shape.optimizeSpeech === true && !shape.textOnly && shape.optimizeModel !== undefined
       ? new SpeechOptimizer({
           clock: deps.clock,
           signal: this.signal,
@@ -1170,7 +1170,8 @@ export class Run {
   /** Publishes the waiting speaker sentences, with the latest source and translation text from each row's L1, when that changed. */
   private publishReview(): void {
     const port = this.deps.speechReview;
-    if (!port || (this.speechOptimizer && this.ending)) return;
+    // Polished without review: nothing waits for the user, and nothing of review shows.
+    if (!port || !this.reviewSpeech || (this.speechOptimizer && this.ending)) return;
     const views = new Map<LegName, ReviewView>();
     let refs: Array<{ leg: LegName; ref: number }> = [...this.reviewHeld.values()];
     if (this.speechOptimizer) {
@@ -1347,6 +1348,7 @@ export class Run {
 
   /** Synthesis of an optimized row ended: release its held/deferred clips if approved, unblock later rows, or retire a row with zero audio. */
   private onReviewSynthesisEnded(leg: LegName, ref: number): void {
+    if (!this.reviewSpeech) return;
     const key = reviewKey(leg, ref);
     this.synthesisDone.add(key);
     if (this.reviewSkipped.has(key)) return;
@@ -1436,8 +1438,9 @@ export class Run {
     for (const { leg, ref } of this.speechOptimizer?.reviewRefs() ?? []) this.markSkipped(reviewKey(leg, ref));
     this.speechOptimizer?.cancelAll();
     for (const key of this.reviewHeld.keys()) this.markSkipped(key);
-    if (this.reviewSpeech) {
+    if (this.reviewSpeech || this.speechOptimizer) {
       // A translation already closed may not have a clip yet: mark its ref too, so a late clip cannot recreate the bar with no text.
+      // Polished, with review or without: one still being translated is never polished once it closes.
       for (const [leg, conversation] of this.conversations) {
         for (const segment of conversation.snapshot().segments) {
           if (segment.side === 'translation') this.markSkipped(reviewKey(leg, segment.ref));
@@ -1449,8 +1452,8 @@ export class Run {
 
   /** Teardown: drops everything waiting. What was sent stays known, for the clips that still arrive while the run stops (`onAudio`). */
   private endSpeechReview(): void {
-    // A sentence none of whose speech has come, sent or not: nothing of it will play.
-    for (const { leg, ref } of this.speechOptimizer?.reviewRefs() ?? []) {
+    // A sentence none of whose speech has come, sent or not: nothing of it will play. Without review, rows keep no mark.
+    if (this.reviewSpeech) for (const { leg, ref } of this.speechOptimizer?.reviewRefs() ?? []) {
       const key = reviewKey(leg, ref);
       if (this.reviewSkipped.has(key) || this.reviewHeld.has(key) || this.reviewDeferred.has(key)) continue;
       if (this.isApproved(leg, ref) && !this.reviewEarlyApproved.has(key)) continue;
@@ -1709,11 +1712,12 @@ export class Run {
           // Genuinely terminal voice loss only: later optimized results on this voice never offer a dead Send,
           // but already-synthesized clips (held or deferred) stay approvable and release in order.
           this.terminalTtsVoices.add(leg);
-          for (const entry of [...this.reviewEarlyApproved.values()]) {
+          // Review's alone: without it nothing waits, and new sentences on this voice are no longer polished (`voiceGone`).
+          if (this.reviewSpeech) for (const entry of [...this.reviewEarlyApproved.values()]) {
             const key = reviewKey(entry.leg, entry.ref);
             if (entry.leg === leg && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) this.retireReviewSpeech(entry.leg, entry.ref);
           }
-          for (const r of this.speechOptimizer?.reviewRefs() ?? []) {
+          if (this.reviewSpeech) for (const r of this.speechOptimizer?.reviewRefs() ?? []) {
             const key = reviewKey(r.leg, r.ref);
             if (r.leg === leg && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) this.retireReviewSpeech(r.leg, r.ref);
           }

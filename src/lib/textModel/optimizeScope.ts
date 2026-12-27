@@ -10,9 +10,9 @@ import { isTextModelProvider } from './ids';
 /** `one_service`: one unit translates and speaks, gives no text in between, and its provider has no voice apart from it. `text_model`: a text model already wrote it. */
 export type OptimizeBlock = 'one_service' | 'text_model';
 
-/** The settings that ask for it: a service chosen, and my speech both made and reviewed. */
-export function optimizeAsked(s: { optimizeSpeechProvider: string; reviewSpeech: boolean; textOnly: boolean }): boolean {
-  return s.optimizeSpeechProvider !== '' && s.reviewSpeech === true && !s.textOnly;
+/** The settings that ask for it: a service chosen, and my speech made. Review before speaking or not: without it, each sentence is spoken once polished. */
+export function optimizeAsked(s: { optimizeSpeechProvider: string; textOnly: boolean }): boolean {
+  return s.optimizeSpeechProvider !== '' && !s.textOnly;
 }
 
 /** Whether a run on this plan optimizes: nothing blocks it, and the text passes from one unit to another. */

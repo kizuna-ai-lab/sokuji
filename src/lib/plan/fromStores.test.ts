@@ -74,10 +74,13 @@ describe('an all-local line-up with my translation polished before it is spoken'
     expect(units()).toEqual(ONE);
     useSettingsStore.setState(asked);
     expect(units()).toEqual(TWO);
-    for (const off of [{ optimizeSpeechProvider: '' }, { reviewSpeech: false }, { textOnly: true }]) {
+    for (const off of [{ optimizeSpeechProvider: '' }, { textOnly: true }]) {
       useSettingsStore.setState({ ...asked, ...off });
       expect(units(), JSON.stringify(off)).toEqual(ONE);
     }
+    // Without review, each sentence is spoken once polished: still two units.
+    useSettingsStore.setState({ ...asked, reviewSpeech: false });
+    expect(units()).toEqual(TWO);
   });
 
   it('is one unit where my side does not run or only transcribes: only my speech is polished', () => {

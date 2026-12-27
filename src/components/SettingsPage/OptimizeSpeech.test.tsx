@@ -122,16 +122,19 @@ describe('OptimizeSpeech', () => {
     }
   });
 
-  it('says it waits for Review before speaking and turns that on; where nothing is spoken, it says that', async () => {
+  it('polishes with Review before speaking off too, saying each sentence is then spoken once polished; where nothing is spoken, it says that', () => {
     useSettingsStore.setState({ reviewSpeech: false, optimizeSpeechProvider: 'openai_text' });
     mount();
-    expect(screen.getByText(/Turn on Review before speaking to optimize/)).toBeInTheDocument();
-    expect(screen.queryByText(/Not ready yet/)).toBeNull();
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Turn on' })); });
-    expect(useSettingsStore.getState().reviewSpeech).toBe(true);
-    expect(screen.queryByText(/Turn on Review before speaking to optimize/)).toBeNull();
-    act(() => { useSettingsStore.setState({ textOnly: true }); });
+    set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
+    expect(screen.queryByText(/Turn on Review before speaking/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
+    expect(screen.getByText(/to polish each sentence before it is spoken/)).toBeInTheDocument();
+    expect(screen.getByText(/each sentence is spoken as soon as it is polished/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox')).toBeEnabled();
+    act(() => { useSettingsStore.setState({ reviewSpeech: true }); });
+    expect(screen.getByText(/to polish each sentence before you choose Send/)).toBeInTheDocument();
+    expect(screen.queryByText(/each sentence is spoken as soon as it is polished/)).toBeNull();
+    act(() => { useSettingsStore.setState({ textOnly: true }); });
     expect(screen.getByRole('combobox')).toBeDisabled();
   });
 

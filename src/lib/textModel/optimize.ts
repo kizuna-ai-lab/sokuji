@@ -96,6 +96,10 @@ interface OptJob {
   controller: AbortController;
   externallyCancelled: boolean;
   settle?: () => void;
+  /** Called with the text to speak; the latest `start` for its ref owns it. */
+  deliver: (spoken: string) => void;
+  /** Called once when the job ends without `deliver`: skipped, cleared, cut, closed, or no longer speakable. */
+  dropped?: () => void;
 }
 
 export interface SpeechOptimizerDeps {
@@ -156,40 +160,64 @@ export class SpeechOptimizer {
 
   /**
    * Starts (or, on a newer text for the same ref, replaces) one sentence's optimization. `deliver` runs only for
-   * a live, unskipped, non-cancelled result — with the polished text, or the original on any failure.
+   * a live, unskipped, non-cancelled result — with the polished text, or the original on any failure. Otherwise
+   * `dropped` runs, once: whoever waits for the sentence knows nothing of it will come.
    */
-  start(leg: LegName, ref: number, raw: string, deliver: (spoken: string) => void): void {
-    if (this.closed || this.deps.signal.aborted) return;
+  start(leg: LegName, ref: number, raw: string, deliver: (spoken: string) => void, dropped?: () => void): void {
+    if (this.closed || this.deps.signal.aborted) {
+      dropped?.();
+      return;
+    }
     const key = jobKey(leg, ref);
     const existing = this.jobs.get(key);
     if (existing) {
-      if (existing.raw === raw && existing.pending) return;
+      if (existing.raw === raw && existing.pending) {
+        // The same text again: the job already asking for it delivers, now to this caller.
+        existing.deliver = deliver;
+        if (dropped) existing.dropped = dropped;
+        else delete existing.dropped;
+        return;
+      }
       this.drop(existing);
     }
     // Skipped or cleared while it was still being translated: nothing will speak it, so nothing is asked.
     if (this.deps.canSpeak && !this.deps.canSpeak(leg, ref)) {
       if (existing) this.deps.onChange();
+      dropped?.();
       return;
     }
     const controller = new AbortController();
     const job: OptJob = {
       key, leg, ref, raw, spoken: raw, pending: true, seq: ++this.seq,
-      controller, externallyCancelled: false,
+      controller, externallyCancelled: false, deliver, ...(dropped ? { dropped } : {}),
     };
     this.jobs.set(key, job);
     if (this.deps.voiceGone?.(leg)) {
       // No request: the listener retires the sentence as unsent. One it keeps (audio already made) stays as translated.
       job.pending = false;
       this.deps.onChange();
-      if (this.jobs.get(key) !== job) return;
+      if (this.jobs.get(key) !== job) {
+        this.notifyDropped(job);
+        return;
+      }
+      job.dropped = undefined;
       this.deps.onSpoken?.(leg, ref, raw);
-      deliver(raw);
+      job.deliver(raw);
       return;
     }
     // Start (and register `job.settle` / the abortable call) before notifying: a listener such as review may
     // immediately skip/cancel this job, and must have a live call to abort.
-    void this.runJob(job, deliver);
+    void this.runJob(job);
     this.deps.onChange();
+  }
+
+  /**
+   * Whether a sentence delivered earlier may still be spoken now: its job is still the one known for it (no Skip,
+   * Clear or newer text since), the run goes on, and it is still speakable. A caller that held the result asks first.
+   */
+  stillSpeaks(leg: LegName, ref: number): boolean {
+    const job = this.jobs.get(jobKey(leg, ref));
+    return !this.closed && !this.deps.signal.aborted && job !== undefined && !job.pending && (this.deps.canSpeak?.(leg, ref) ?? true);
   }
 
   /** Skips one sentence's optimization: aborts its request and forgets it, never delivering a result. */
@@ -226,10 +254,12 @@ export class SpeechOptimizer {
     for (const job of [...this.jobs.values()]) if (job.pending) this.drop(job);
   }
 
+  /** Ends a job that will not deliver: its request is aborted and its waiter told. A finished job's waiter heard already. */
   private drop(job: OptJob): void {
     job.externallyCancelled = true;
     this.jobs.delete(job.key);
     job.settle?.();
+    if (job.pending) this.notifyDropped(job);
     if (!job.controller.signal.aborted) {
       try {
         job.controller.abort(new DOMException('Optimization cancelled.', 'AbortError'));
@@ -239,7 +269,13 @@ export class SpeechOptimizer {
     }
   }
 
-  private async runJob(job: OptJob, deliver: (spoken: string) => void): Promise<void> {
+  private notifyDropped(job: OptJob): void {
+    const dropped = job.dropped;
+    job.dropped = undefined;
+    dropped?.();
+  }
+
+  private async runJob(job: OptJob): Promise<void> {
     const { target, clock } = this.deps;
     const controller = job.controller;
     let resolveDeadline!: (value: string) => void;
@@ -273,13 +309,15 @@ export class SpeechOptimizer {
     if (this.closed || this.jobs.get(job.key) !== job || this.deps.signal.aborted || job.externallyCancelled) return;
     if (this.deps.canSpeak && !this.deps.canSpeak(job.leg, job.ref)) {
       this.jobs.delete(job.key);
+      this.notifyDropped(job);
       this.deps.onChange();
       return;
     }
     job.pending = false;
+    job.dropped = undefined;
     job.spoken = polished.trim() ? polished : job.raw;
     this.deps.onChange();
     this.deps.onSpoken?.(job.leg, job.ref, job.spoken);
-    deliver(job.spoken);
+    job.deliver(job.spoken);
   }
 }

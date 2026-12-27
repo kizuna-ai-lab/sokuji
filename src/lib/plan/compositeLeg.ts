@@ -51,6 +51,13 @@ interface OptimizingRow {
   snapshots: Array<Parameters<SpeechFeed['text']>[0]>;
 }
 
+/** A sentence sent to polish, until it is handed to the voice: `spoken` once polished, none when it never will be. */
+interface PolishWait {
+  done: boolean;
+  spoken?: string;
+  language: string;
+}
+
 /** A leg on its own speaks into its own target; a translation in another language has nobody to read it. */
 const OWN_VOICE: Voices = {
   speak: (leg, ref, text, span, language) => { if (language === leg.target) leg.speak(ref, text, span, language); },
@@ -82,6 +89,8 @@ export class CompositeLeg {
   private readonly optimizingRows = new Map<Ref, OptimizingRow>();
   /** Refs whose closed translation actually went to `optimizer`: only their late tails are suppressed. */
   private readonly optimizedRefs = new Set<Ref>();
+  /** Sentences in polish, by ref: each reaches the voice only after every earlier one did, or never will. */
+  private readonly polishing = new Map<Ref, PolishWait>();
 
   constructor(
     readonly name: LegName,
@@ -237,10 +246,14 @@ export class CompositeLeg {
     this.feed.reset();
     this.optimizingRows.clear();
     this.optimizedRefs.clear();
+    this.polishing.clear();
     this.optimizer?.cancelLeg(this.name);
   }
 
-  /** A translation closed under polish: synthesize its polished text once (or its stable original on fallback), with review bound to it. */
+  /**
+   * A translation closed under polish: synthesize its polished text once (or its stable original on fallback), in
+   * sentence order. A sentence polished before the one ahead of it waits for that one to reach the voice, or to be dropped.
+   */
   private closeOptimized(ref: Ref, row: OptimizingRow, optimizer: SpeechOptimizer): void {
     // Like `SpeechFeed`, never read past the last supplied `stableLen` when the segment was abandoned or cut short.
     const raw = row.text.slice(0, Math.max(0, Math.min(row.stable ?? row.text.length, row.text.length)));
@@ -248,13 +261,31 @@ export class CompositeLeg {
       this.voices.end(this, ref);
       return;
     }
-    const language = this.target;
     this.optimizedRefs.add(ref);
-    optimizer.start(this.name, ref, raw, (spoken) => {
-      if (this.ended) return;
-      this.voices.speak(this, ref, spoken, [0, spoken.length], language);
+    const wait: PolishWait = { done: false, language: this.target };
+    this.polishing.set(ref, wait);
+    // A later start for the same ref owns it: a superseded job's word is not this one's.
+    const settle = (spoken?: string) => {
+      if (this.polishing.get(ref) !== wait) return;
+      wait.done = true;
+      if (spoken !== undefined) wait.spoken = spoken;
+      this.speakPolished();
+    };
+    optimizer.start(this.name, ref, raw, (spoken) => settle(spoken), () => settle());
+  }
+
+  /**
+   * Hands polished sentences to the voice in sentence order, up to the first still being polished. One that waited is
+   * asked about again as it goes: a Skip or Clear meanwhile drops it.
+   */
+  private speakPolished(): void {
+    for (const [ref, wait] of [...this.polishing].sort(([a], [b]) => a - b)) {
+      if (!wait.done) return;
+      this.polishing.delete(ref);
+      if (this.ended || wait.spoken === undefined || !this.optimizer?.stillSpeaks(this.name, ref)) continue;
+      this.voices.speak(this, ref, wait.spoken, [0, wait.spoken.length], wait.language);
       this.voices.end(this, ref);
-    });
+    }
   }
 
   /** Closes the voice, once. `graceful`: a stop, whose own last frames still pass on while it closes. */

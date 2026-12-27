@@ -103,13 +103,23 @@ describe('prepareSpeechOptimize', () => {
     expect(textModelList).not.toHaveBeenCalled();
   });
 
-  it('does nothing when optimization, review or speech is off', async () => {
-    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: false });
+  it('does nothing when optimization or speech is off', async () => {
+    for (const off of [{ optimizeSpeechProvider: '', textOnly: false }, { optimizeSpeechProvider: 'openai_text', textOnly: true }]) {
+      useSettingsStore.setState({ ...off, reviewSpeech: true });
+      const load = vi.fn(async () => {});
+      useProviderStore.setState({ load: load as never });
+      await prepareSpeechOptimize(auth);
+      expect(load, JSON.stringify(off)).not.toHaveBeenCalled();
+      expect(textModelList).not.toHaveBeenCalled();
+    }
+  });
+
+  it('prepares the chosen service with review before speaking off too', async () => {
+    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: false, textOnly: false });
     const load = vi.fn(async () => {});
     useProviderStore.setState({ load: load as never });
     await prepareSpeechOptimize(auth);
-    expect(load).not.toHaveBeenCalled();
-    expect(textModelList).not.toHaveBeenCalled();
+    expect(load).toHaveBeenCalled();
   });
 
   it('bounds a hanging load of the chosen service on the clock, then goes on without it', async () => {

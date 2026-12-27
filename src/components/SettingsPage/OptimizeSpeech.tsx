@@ -17,7 +17,7 @@ import type { TextModelSettings } from '../../lib/textModel/unit';
 import { providerNameKey } from '../../providers/nameKey';
 import { presentProviders } from '../../providers/registry';
 import { useProviderStore } from '../../stores/providerStore';
-import useSettingsStore, { useNavigateToSettings, useOptimizeSpeechPrompt, useOptimizeSpeechProvider, useSetOptimizeSpeechPrompt, useSetOptimizeSpeechProvider, useSetReviewSpeech } from '../../stores/settingsStore';
+import useSettingsStore, { useNavigateToSettings, useOptimizeSpeechPrompt, useOptimizeSpeechProvider, useSetOptimizeSpeechPrompt, useSetOptimizeSpeechProvider } from '../../stores/settingsStore';
 import { supportsBaseSelect } from '../../utils/supportsBaseSelect';
 import { ProviderOption } from '../providers/ProviderOption';
 import { TextModelSettingsView } from '../providers/TextModelSettings';
@@ -38,7 +38,6 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   const { switches } = useSessionSwitches(locked);
   const providerId = useOptimizeSpeechProvider();
   const setProviderId = useSetOptimizeSpeechProvider();
-  const setReviewSpeech = useSetReviewSpeech();
   const optimizePrompt = useOptimizeSpeechPrompt();
   const setOptimizePrompt = useSetOptimizeSpeechPrompt();
   // Local draft with debounced persistence: typing never writes chrome.storage.sync per keystroke. `unsavedPrompt`
@@ -94,29 +93,27 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   // Recompute whenever `prepareSpeechOptimize` caches fetched model lists (e.g. Automatic resolving after fetch),
   // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
   const modelIdsVersion = useSyncExternalStore(subscribeOptimizeModelIds, optimizeModelIdsVersion, optimizeModelIdsVersion);
-  const optimizeReviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
+  const review = switches.reviewSpeech;
+  // Nothing of mine is spoken: review's own reason.
+  const notSpoken = review.dim ? review.row.greyed : undefined;
   useEffect(() => {
-    if (!provider || !optimizeReviewOn || blocked) return;
+    if (!provider || notSpoken || blocked) return;
     // Superseded preparation (credentials/provider change or unmount) is aborted so a stale key's list never overwrites a newer one.
     const controller = new AbortController();
     void prepareSpeechOptimize(SIGNED_OUT_AUTH, undefined, controller.signal);
     return () => { controller.abort(); };
-  }, [provider, optimizeReviewOn, blocked, entry]);
+  }, [provider, notSpoken, blocked, entry]);
   const optimizeTarget = useMemo(
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerId),
     [providerEntries, providerId, modelIdsVersion],
   );
   const nameOf = (id: string) => t(providerNameKey(id), id);
   const recipient = optimizeTarget?.baseUrl ? `${nameOf(providerId)} (${optimizeTarget.baseUrl})` : nameOf(providerId);
-  const review = switches.reviewSpeech;
-  // Nothing of mine is spoken: review's own reason.
-  const notSpoken = review.dim ? review.row.greyed : undefined;
   const reason = blocked === 'one_service'
     ? t('simpleConfig.optimizeSpeechOneService', 'This service translates and speaks in one step, so its translation cannot be optimized before it is spoken. Choose separate services for translation and speech. Your setting is kept.')
     : blocked === 'text_model'
     ? t('simpleConfig.optimizeSpeechTextModel', 'This translation service is a text model itself, so its translation does not need a second pass. Your setting is kept.')
-    : notSpoken ?? (optimizeReviewOn ? undefined
-      : t('simpleConfig.optimizeSpeechNeedsReview', 'Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.'));
+    : notSpoken;
   // What adding it chooses: the first service set up in Accounts and keys, or the first there is, which says what it needs.
   const firstChoice = offered.find((p) => providerEntries[p.id] && !credentialsMissing(p, false)) ?? offered[0];
   // This device translates, and polishing would send the words off it: said before it is added.
@@ -169,7 +166,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       <div className="lineup-stage__row">
         <div className="lineup-stage__head">
           <span className="lineup-stage__name">{title}</span>
-          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translated speech natural and fix obvious word errors before speaking. Needs Review before speaking.')} position="top">
+          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translated speech natural and fix obvious word errors before speaking.')} position="top">
             <CircleHelp className="tooltip-trigger" size={14} />
           </Tooltip>
           <em className="lineup-stage__state is-unused">{t('simpleConfig.optimizeSpeechOptional', 'Optional')}</em>
@@ -189,21 +186,26 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       {reason && (
         <p className="lineup-optimize__note" id={reasonId}>
           <Info size={14} aria-hidden="true" />
-          <span>
-            {reason}
-            {!blocked && !notSpoken && !locked && (
-              <> <button type="button" className="lineup-optimize__link" onClick={() => { void setReviewSpeech(true); }}>{t('history.notesTurnOn', 'Turn on')}</button></>
-            )}
-          </span>
+          <span>{reason}</span>
         </p>
       )}
       {!blocked && !notSpoken && (
         <>
           {leavesDeviceNote}
-          {optimizeReviewOn && (optimizeTarget ? (
-            <p className="lineup-optimize__note">
-              {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: recipient, model: optimizeTarget.model })}
-            </p>
+          {optimizeTarget ? (
+            <>
+              <p className="lineup-optimize__note">
+                {review.on
+                  ? t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: recipient, model: optimizeTarget.model })
+                  : t('simpleConfig.optimizeSpeechRecipientSpoken', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before it is spoken.', { provider: recipient, model: optimizeTarget.model })}
+              </p>
+              {!review.on && (
+                <p className="lineup-optimize__note">
+                  <Info size={14} aria-hidden="true" />
+                  <span>{t('simpleConfig.optimizeSpeechNoReview', 'Review before speaking is off, so each sentence is spoken as soon as it is polished. Speech starts a little later, usually a second or two.')}</span>
+                </p>
+              )}
+            </>
           ) : (
             <p className="lineup-optimize__note">
               <Info size={14} aria-hidden="true" />
@@ -212,7 +214,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
                 {' '}<button type="button" className="lineup-optimize__link" onClick={() => navigateToSettings(providerTarget(provider.id))}>{t('settingsPage.categories.accounts', 'Accounts and keys')}</button>
               </span>
             </p>
-          ))}
+          )}
           {optimizeTarget?.baseUrl && sendsInClear(optimizeTarget.baseUrl) && (
             <div className="validation-message caution">{t('simpleConfig.optimizeSpeechInClear', 'This address uses http://, which is not encrypted: your conversation is sent as plain text. Use it only on a network you trust.')}</div>
           )}
