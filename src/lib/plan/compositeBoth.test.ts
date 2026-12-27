@@ -413,7 +413,7 @@ describe('startCompositeBoth: optimization and voice routing', () => {
     translate(h.emit('speaker'), 2, '生の訳です。', 'ja');
     await flush();
     const spoken = '磨いた訳です。';
-    expect(inputs).toEqual(['生の訳です。']);
+    expect(inputs).toEqual(['<translation>生の訳です。</translation>']);
     expect(only(h.calls, 'voice.speak')).toEqual([
       ['voice.speak', 'speaker', 2, spoken, [0, spoken.length], 'ja', undefined],
     ]);

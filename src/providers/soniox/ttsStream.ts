@@ -270,8 +270,9 @@ export class SonioxTtsStream {
               !connectionLevel && String(data.error_code) === SEGMENT_KILL_CODE ? 'segment' : 'all';
             const ref = (id ? this.segments.get(id)?.ref : undefined) ?? this.activeRef;
             // A stream-specific error ends only stream `id`: `handleStreamFailure(id)` continues queued text refs on
-            // the next stream, so report `lostRefs` only for a connection-level failure that clears every stream.
-            const lostRefs = scope === 'all' && connectionLevel ? this.liveTextRefs() : undefined;
+            // the next stream. So does a connection-level one, which clears the live streams and keeps the queue:
+            // its `lostRefs` are the rows that end with their live segment.
+            const lostRefs = connectionLevel && this.liveTextRefs() ? this.endingRefs() : undefined;
             this.reportError(String(data.error_code), data.error_message ?? '', hadActiveStream, scope, ref, lostRefs);
             this.handleStreamFailure(connectionLevel ? undefined : id);
           }
@@ -314,6 +315,8 @@ export class SonioxTtsStream {
           const hadActiveStream = this.hasLiveStream();
           const lostRefs = this.liveTextRefs();
           const endedBeforeDrop = this.endedRowRefs();
+          // Said once, below: ending the live segments must not say it too.
+          this.endedRefs.clear();
           if (this.activeStreamId) this.segmentEnded(this.activeStreamId, false);
           if (this.drainingStreamId) this.segmentEnded(this.drainingStreamId, false);
           this.resetStreams();
@@ -423,18 +426,25 @@ export class SonioxTtsStream {
   private reportError(code: string, message: string, hadActive: boolean, scope: SonioxTtsErrorScope, ref?: number, lostRefs?: number[]): void {
     const handler = this.handlers.onError;
     if (!handler) return;
-    if (lostRefs && lostRefs.length > 0) handler(code, message, hadActive, scope, undefined, lostRefs);
+    // An empty list still says something: none of the live rows is lost.
+    if (lostRefs) handler(code, message, hadActive, scope, undefined, lostRefs);
     else if (ref !== undefined) handler(code, message, hadActive, scope, ref);
     else handler(code, message, hadActive, scope);
   }
 
-  /** Refs with speech open or queued right now: those a connection-level loss takes with it. */
-  private liveTextRefs(): number[] {
+  /** Refs with speech open or queued right now: those a lost socket takes with it. Undefined when there are none. */
+  private liveTextRefs(): number[] | undefined {
     const refs = new Set<number>();
     for (const s of this.segments.values()) if (s.ref !== undefined) refs.add(s.ref);
     for (const item of this.queue) if (item.kind === 'text' && item.tag) refs.add(item.tag.ref);
     if (this.activeRef !== undefined) refs.add(this.activeRef);
-    return [...refs];
+    return refs.size > 0 ? [...refs] : undefined;
+  }
+
+  /** Ended rows whose last text is in a live segment: losing that segment ends them. */
+  private endingRefs(): number[] {
+    const live = new Set([...this.segments.values()].map((s) => s.ref));
+    return [...this.endedRefs].filter((ref) => live.has(ref) && !this.queue.some((i) => i.kind === 'text' && i.tag?.ref === ref));
   }
 
   /** Reports a row's synthesis complete once every segment and queued text of that ref has ended. */

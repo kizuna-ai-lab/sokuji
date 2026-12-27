@@ -471,7 +471,7 @@ describe('runner — optimize translation before review', () => {
       const last = fresh.model!.calls[fresh.model!.calls.length - 1];
       return last.body.messages as Array<{ role: string; content: string }>;
     };
-    expect(messages()[messages().length - 1].content).toBe('半');
+    expect(messages()[messages().length - 1].content).toBe('<heard>Half</heard>\n<translation>半</translation>');
 
     const polished = '磨いた半';
     await fresh.model!.respond(0, polished);
@@ -492,7 +492,7 @@ describe('runner — optimize translation before review', () => {
     e.segmentOpened({ ref: 6, side: 'translation', origin: 'c' });
     e.segmentText({ ref: 6, text: '全部の文', language: 'ja' });
     e.segmentClosed({ ref: 6, origin: 'c' });
-    expect(messages()[messages().length - 1].content).toBe('全部の文');
+    expect(messages()[messages().length - 1].content).toBe('<translation>全部の文</translation>');
     await fresh.runner.stop();
   });
 
@@ -752,7 +752,7 @@ describe('runner — optimize translation before review', () => {
     exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2'); // translation ref 11
     const indexOf = (input: string) => h.model!.calls.findIndex((c) => {
       const msgs = c.body.messages as Array<{ content: string }>;
-      return msgs[msgs.length - 1]!.content === input;
+      return msgs[msgs.length - 1]!.content.includes(`<translation>${input}</translation>`);
     });
     // Sentence 2 (ref 11) polishes and synthesizes first.
     await h.model!.respond(indexOf('二文目'), 'Polished two');

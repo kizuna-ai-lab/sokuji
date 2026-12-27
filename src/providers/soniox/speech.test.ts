@@ -1004,4 +1004,17 @@ describe('LegSpeech round-4 row completion and home routing', () => {
     expect(made.degraded()).toEqual([]); // silent recycle, no degradation reported
     made.speech.close();
   });
+
+  it("a socket drop ends another leg's row once, on that leg, and never names it lost on this one", async () => {
+    const { speech, tts, kinds, log } = await setup();
+    const home = recordEvents();
+    speech.speak(7, 'Hola', [0, 4], 'es', home.events, 'speaker');
+    speech.endUtterance(7);
+    tts().drop();
+    await flush();
+    expect(home.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 7 }]);
+    expect(kinds('speechEnded')).toEqual([]);
+    const stopped = log.filter((e) => e.kind === 'degraded').map((e) => e.payload as { code: string; lostRefs?: number[] });
+    expect(stopped).toMatchObject([{ code: 'tts_stopped', lostRefs: [] }]);
+  });
 });

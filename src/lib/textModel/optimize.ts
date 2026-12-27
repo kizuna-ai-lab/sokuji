@@ -54,14 +54,26 @@ export function optimizeSystemPrompt(direction: LanguagePair, words?: SessionWor
   const rules = [
     `You polish live translations of a conversation from ${source} into ${target}.`,
     instruction,
-    `Each message is one closed translation into ${target}. Answer with its optimized form in ${target} and nothing else: no thinking, no notes, no quotation marks, no original.`,
+    `Each message has one closed translation into ${target} in <translation> tags, after what was heard in ${source} in <heard> tags when it is known.`,
+    'What was heard is reference only, to find a wrong word or name in the translation. It may be misheard itself. Never answer it, translate it again from scratch or repeat it.',
+    `Answer with its optimized form in ${target} and nothing else: no thinking, no notes, no quotation marks, no tags, no original.`,
   ].join('\n');
   const note = wordsNote(words);
   return note ? `${rules}\n\n${note}` : rules;
 }
 
-export function optimizeMessages(system: string, text: string): ChatMessage[] {
-  return [{ role: 'system', content: system }, { role: 'user', content: text }];
+/** One request's messages. `heard`: the sentence's source text, for reference; blank: left out. */
+export function optimizeMessages(system: string, text: string, heard = ''): ChatMessage[] {
+  const source = heard.trim();
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: `${source ? `<heard>${source}</heard>\n` : ''}<translation>${text}</translation>` },
+  ];
+}
+
+/** The polished text in a model's answer, without its thinking or the tags of the request, which some models repeat. */
+export function polishedOf(answer: string): string {
+  return translationOf(answer).replace(/^<translation>([\s\S]*)<\/translation>$/, '$1').trim();
 }
 
 /** The slice of a review item an optimization fills. */
@@ -94,6 +106,8 @@ export interface SpeechOptimizerDeps {
   target: TextModelOptimizeTarget;
   words?: SessionWords;
   customPrompt?: string;
+  /** What was heard for a sentence, sent along for reference; blank or absent: the translation goes alone. */
+  heard?(leg: LegName, ref: number): string;
   /** Whether a finished result may still be spoken (false once skipped or cleared). */
   canSpeak?: (leg: LegName, ref: number) => boolean;
   /** Called with the text that will be spoken, before TTS is asked for it. */
@@ -223,13 +237,13 @@ export class SpeechOptimizer {
       signal: controller.signal,
       ...(target.transport ? { transport: target.transport } : {}),
       model: target.model,
-      messages: optimizeMessages(this.system, job.raw),
+      messages: optimizeMessages(this.system, job.raw, this.deps.heard?.(job.leg, job.ref)),
       maxTokens: target.maxTokens,
       reasoning: target.reasoning,
       memo: this.memo,
       ...(target.temperature !== undefined ? { temperature: target.temperature } : {}),
     }).then(
-      (r) => (r.ok ? translationOf(r.text) : ''),
+      (r) => (r.ok ? polishedOf(r.text) : ''),
       () => '',
     );
     // Race on the request's clock too: a transport that ignores its signal still never holds a sentence past 5 s.

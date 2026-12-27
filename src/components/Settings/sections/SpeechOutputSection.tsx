@@ -386,7 +386,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
               </button>
               {optimizeTarget ? (
                 <p className="setting-description">
-                  {t('simpleConfig.optimizeSpeechRecipient', 'Translations (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: optimizeRecipient, model: optimizeTarget.model })}
+                  {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: optimizeRecipient, model: optimizeTarget.model })}
                 </p>
               ) : (
                 <p className="setting-description">{t('simpleConfig.optimizeSpeechNeedsTextModel', 'Choose or enter a text model in Accounts and keys (OpenAI, Gemini, or a compatible service) to optimize translations.')}</p>

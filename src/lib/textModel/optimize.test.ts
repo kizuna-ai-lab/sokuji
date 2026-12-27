@@ -5,7 +5,7 @@ import type { SessionWords } from '../run/types';
 import { type TextModelAnswer, type TextModelTransport } from './client';
 import {
   DEFAULT_OPTIMIZE_INSTRUCTION, OPTIMIZE_TIMEOUT_MS, SpeechOptimizer,
-  optimizeMessages, optimizeSystemPrompt, type TextModelOptimizeTarget,
+  optimizeMessages, optimizeSystemPrompt, polishedOf, type TextModelOptimizeTarget,
 } from './optimize';
 import { resolveOptimizeTarget } from './optimizeTarget';
 import { TEXT_MODEL_DEFAULTS } from './unit';
@@ -56,7 +56,23 @@ describe('optimizeSystemPrompt', () => {
     const words: SessionWords = { entries: [{ written: 'Sokuji' }], background: '' };
     expect(optimizeSystemPrompt({ source: 'en', target: 'ja' }, words, '   ')).toContain('Keep these names and terms as written: Sokuji.');
     expect(optimizeSystemPrompt({ source: 'en', target: 'ja' }, words, '   ')).toContain(DEFAULT_OPTIMIZE_INSTRUCTION);
-    expect(optimizeMessages('sys', 'body')).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: 'body' }]);
+  });
+
+  it('puts what was heard before the translation, as reference only, and leaves it out when unknown', () => {
+    expect(optimizeMessages('sys', 'body', ' heard ')).toEqual([
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: '<heard>heard</heard>\n<translation>body</translation>' },
+    ]);
+    expect(optimizeMessages('sys', 'body', '  ')).toEqual([{ role: 'system', content: 'sys' }, { role: 'user', content: '<translation>body</translation>' }]);
+    const system = optimizeSystemPrompt({ source: 'ja', target: 'en' }, undefined, 'My own words.');
+    expect(system).toContain('what was heard in Japanese');
+    expect(system).toContain('reference only');
+  });
+
+  it('drops tags a model repeats around its answer', () => {
+    expect(polishedOf('<think>x</think>\n<translation>Hello.</translation>')).toBe('Hello.');
+    expect(polishedOf('Hello <b>there</b>.')).toBe('Hello <b>there</b>.');
+    expect(polishedOf('<translation></translation>')).toBe('');
   });
 });
 
@@ -99,7 +115,7 @@ describe('SpeechOptimizer', () => {
     const deliver = vi.fn();
     const optimizer = new SpeechOptimizer({
       clock, signal: controller.signal, direction: { source: 'ja', target: 'zh' },
-      target: targetOf(transport), onChange: changes,
+      target: targetOf(transport), onChange: changes, heard: (leg, ref) => `${leg} ${ref} の原文`,
     });
     expect(optimizer.affects('speaker')).toBe(true);
     expect(optimizer.affects('participant')).toBe(false);
@@ -116,7 +132,7 @@ describe('SpeechOptimizer', () => {
     expect(requests[0].body.model).toBe('gpt-test');
     const messages = requests[0].body.messages as Array<{ role: string; content: string }>;
     expect(messages[0].content).toContain('from Japanese into Chinese');
-    expect(messages[1]).toEqual({ role: 'user', content: 'もとの訳。' });
+    expect(messages[1]).toEqual({ role: 'user', content: '<heard>speaker 2 の原文</heard>\n<translation>もとの訳。</translation>' });
     optimizer.close();
   });
 

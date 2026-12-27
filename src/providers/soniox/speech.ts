@@ -477,7 +477,7 @@ export class LegSpeech {
     this.reported = scope;
     this.reportedLossRefs.clear();
     this.frame('out', 'tts.degraded', { code, message, scope });
-    this.o.events.degraded({ code: 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}`, ...(lostRefs && lostRefs.length > 0 ? { lostRefs } : {}), ...(ref !== undefined ? { ref } : {}) });
+    this.o.events.degraded({ code: 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}`, ...(lostRefs ? { lostRefs: lostRefs.filter((r) => !this.homes.has(r)) } : {}), ...(ref !== undefined ? { ref } : {}) });
   }
 
   /** The Logs only, on the ok → failing transition (choice 7): the old client dropped such a frame silently, and it costs the user nothing to act on. */

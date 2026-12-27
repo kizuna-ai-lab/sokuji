@@ -343,6 +343,7 @@ export class Run {
           target: shape.optimizeModel,
           ...(shape.shared.words ? { words: shape.shared.words } : {}),
           ...(shape.optimizePrompt !== undefined ? { customPrompt: shape.optimizePrompt } : {}),
+          heard: (leg, ref) => this.reviewView(leg).item(ref).source,
           canSpeak: (leg, ref) => !this.ending && !this.reviewSkipped.has(reviewKey(leg, ref)),
           onSpoken: (leg, ref, text) => this.agentTextFeed.spokenText(leg, ref, text),
           onChange: () => { if (!this.ending) this.publishReview(); },

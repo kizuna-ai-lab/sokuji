@@ -655,4 +655,55 @@ describe('round-4 SonioxTtsStream per-ref completion and loss scope', () => {
     t.close(); // intentional close: stream itself emits nothing; LegSpeech.recycle handles the notification
     expect(rowEnds).toEqual([]);
   });
+
+  it('a connection-level error on an open socket names only rows it really ended, not those still queued', async () => {
+    const { t, ws } = await openTts();
+    const rowEnds: number[] = [];
+    const lost: Array<number[] | undefined> = [];
+    const audioRefs: Array<number | undefined> = [];
+    t.setHandlers({
+      onAudio: (_pcm, info) => audioRefs.push(info.ref),
+      onRowEnd: (ref) => rowEnds.push(ref),
+      onError: (_code, _message, _hadActive, _scope, _ref, lostRefs) => { lost.push(lostRefs); },
+    });
+
+    t.sendText('First.', 'en', { ref: 2, span: [0, 6] }); // draining
+    t.sendText('More of it.', 'en', { ref: 2, span: [6, 17] }); // queued: row 2 goes on
+    t.endUtterance(2);
+    t.sendText('Second.', 'en', { ref: 4, span: [0, 7] }); // queued
+    t.endUtterance(4);
+    ws.message({ stream_id: '', error_code: 500, error_message: 'Internal error' });
+
+    expect(lost).toEqual([[]]); // stated, and empty: both rows still have text to speak
+    expect(rowEnds).toEqual([]);
+    ws.message({ stream_id: last(opened(ws))!, audio: pcmB64() });
+    ws.message({ stream_id: last(opened(ws))!, terminated: true });
+    expect(rowEnds).toEqual([2]);
+    ws.message({ stream_id: last(opened(ws))!, audio: pcmB64() });
+    ws.message({ stream_id: last(opened(ws))!, terminated: true });
+    expect(audioRefs).toEqual([2, 4]);
+    expect(rowEnds).toEqual([2, 4]);
+    t.close();
+  });
+
+  it('a connection-level error names the live row it ended for good', async () => {
+    const { t, ws } = await openTts();
+    const lost: Array<number[] | undefined> = [];
+    t.setHandlers({ onError: (_code, _message, _hadActive, _scope, _ref, lostRefs) => { lost.push(lostRefs); } });
+    t.sendText('Only one', 'en', { ref: 2, span: [0, 8] });
+    t.endUtterance(2);
+    ws.message({ stream_id: '', error_code: 500, error_message: 'Internal error' });
+    expect(lost).toEqual([[2]]);
+    t.close();
+  });
+
+  it('a socket drop ends an ended, unpunctuated row once', async () => {
+    const { t, ws } = await openTts();
+    const rowEnds: number[] = [];
+    t.setHandlers({ onRowEnd: (ref) => rowEnds.push(ref) });
+    t.sendText('Hello', 'en', { ref: 2, span: [0, 5] });
+    t.endUtterance(2);
+    ws.close();
+    expect(rowEnds).toEqual([2]);
+  });
 });
