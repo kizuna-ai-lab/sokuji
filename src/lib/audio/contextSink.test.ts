@@ -219,6 +219,27 @@ describe('createContextSink — a device that vanishes (#246)', () => {
     expect(contexts[0].resumed).toBe(0);
   });
 
+  it('is paused as soon as pause() is asked, and a play() before the suspend lands leaves it running', async () => {
+    const { sink, contexts } = setup();
+    sink.pause();
+    expect(sink.paused).toBe(true);
+    await sink.play();
+    await flush();
+    expect(contexts[0].state).toBe('running');
+    expect(sink.paused).toBe(false);
+  });
+
+  it('a pause() asked while a play() waits for the suspend before it keeps the sink at rest', async () => {
+    const { sink, contexts } = setup();
+    sink.pause();
+    const started = sink.play();
+    sink.pause();
+    await started;
+    await flush();
+    expect(contexts[0].state).toBe('suspended');
+    expect(sink.paused).toBe(true);
+  });
+
   it('stops at the cap and reports once', async () => {
     const { contexts, clock } = setup({ prepare: (ctx, i) => { if (i > 0) { ctx.state = 'suspended'; ctx.stuck = true; } } });
     lose(contexts[0]);
@@ -367,6 +388,25 @@ describe('createContextSink — under the graph', () => {
     await flush();
     for (const bus of ['other', 'me', 'them']) expect(created[bus][0].state).toBe('suspended');
     await graph.resume();
+    for (const bus of ['other', 'me', 'them']) expect(created[bus][0].state).toBe('running');
+  });
+
+  it('a resume as the sinks begin to rest, before their suspend lands, wakes them all', async () => {
+    const { graph, clock, created } = await setupWithGraph();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    for (const bus of ['other', 'me', 'them']) {
+      const ctx = created[bus][0];
+      const suspend = ctx.suspend.bind(ctx);
+      ctx.suspend = async () => { await held; return suspend(); };
+    }
+    await graph.suspend();
+    clock.advance(OUTPUT_REST_MS);
+    const resumed = graph.resume();
+    await flush();
+    release();
+    await resumed;
+    await flush();
     for (const bus of ['other', 'me', 'them']) expect(created[bus][0].state).toBe('running');
   });
 
