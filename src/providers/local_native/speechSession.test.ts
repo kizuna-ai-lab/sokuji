@@ -272,7 +272,7 @@ describe("Local Native's speech session", () => {
     expect(checkSpeech(h.log)).toEqual([]);
   });
 
-  it('emits tts_segment_lost with the ref and speechEnded when native synthesis fails without producing audio', async () => {
+  it('reports one failure, with the ref, and speechEnded when native synthesis fails without producing audio', async () => {
     const h = await opened();
     h.session.speak(7, 'Only sentence.', [0, 14], 'en');
     h.session.endUtterance(7);
@@ -281,8 +281,7 @@ describe("Local Native's speech session", () => {
     await flush();
 
     expect(h.of('degraded').map((d) => ({ code: (d as { code: string }).code, ref: (d as { ref?: number }).ref }))).toEqual([
-      { code: 'tts_degraded', ref: undefined },
-      { code: 'tts_segment_lost', ref: 7 },
+      { code: 'tts_degraded', ref: 7 },
     ]);
     expect(h.of('speechEnded')).toEqual([{ ref: 7 }]);
     expect(audio(h.log)).toEqual([]);
@@ -290,7 +289,7 @@ describe("Local Native's speech session", () => {
     expect(checkSpeech(h.log)).toEqual([]);
   });
 
-  it('preserves partial native clips without a tts_segment_lost event and reports speechEnded once after endUtterance', async () => {
+  it('preserves partial native clips and reports speechEnded once after endUtterance', async () => {
     const h = await opened();
     h.session.speak(8, 'One. Two.', [0, 9], 'en');
     await flush();

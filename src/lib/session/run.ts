@@ -1410,6 +1410,8 @@ export class Run {
     const pending = this.reviewHeld.get(key);
     const deferred = this.reviewDeferred.get(key);
     this.markSkipped(key);
+    // No clip of it yet: its row says it was not sent all the same.
+    if (!pending && !deferred && this.speechOptimizer?.itemFor(leg, ref)) this.reviewOutcomes.dropped(leg, ref, this.reviewView(leg).item(ref).id);
     this.speechOptimizer?.cancel(leg, ref);
     this.reviewHeld.delete(key);
     this.reviewDeferred.delete(key);
@@ -1445,6 +1447,13 @@ export class Run {
 
   /** Teardown: drops everything waiting. What was sent stays known, for the clips that still arrive while the run stops (`onAudio`). */
   private endSpeechReview(): void {
+    // A sentence none of whose speech has come, sent or not: nothing of it will play.
+    for (const { leg, ref } of this.speechOptimizer?.reviewRefs() ?? []) {
+      const key = reviewKey(leg, ref);
+      if (this.reviewSkipped.has(key) || this.reviewHeld.has(key) || this.reviewDeferred.has(key)) continue;
+      if (this.isApproved(leg, ref) && !this.reviewEarlyApproved.has(key)) continue;
+      this.reviewOutcomes.dropped(leg, ref, this.reviewView(leg).item(ref).id);
+    }
     this.speechOptimizer?.close();
     this.dropWaitingReview();
     this.reviewOutcomes.close();

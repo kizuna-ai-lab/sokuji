@@ -200,11 +200,14 @@ export class SpeechOptimizer {
     this.deps.onChange();
   }
 
-  /** Cancels one leg's jobs (its composite leg was cut); other legs' jobs are untouched. */
+  /**
+   * Aborts one leg's requests (its composite leg was cut); other legs' jobs are untouched. What was already polished
+   * stays known: its speech may still arrive while the leg stops.
+   */
   cancelLeg(leg: LegName): void {
     let changed = false;
     for (const job of [...this.jobs.values()]) {
-      if (job.leg === leg) { this.drop(job); changed = true; }
+      if (job.leg === leg && job.pending) { this.drop(job); changed = true; }
     }
     if (changed) this.deps.onChange();
   }
@@ -215,12 +218,12 @@ export class SpeechOptimizer {
     this.deps.onChange();
   }
 
-  /** Run end: aborts and forgets every job and ignores everything afterwards. */
+  /** Run end: aborts every request and starts none afterwards. What was already polished stays known, as in `cancelLeg`. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
     this.deps.signal.removeEventListener('abort', this.onRunAbort);
-    for (const job of [...this.jobs.values()]) this.drop(job);
+    for (const job of [...this.jobs.values()]) if (job.pending) this.drop(job);
   }
 
   private drop(job: OptJob): void {

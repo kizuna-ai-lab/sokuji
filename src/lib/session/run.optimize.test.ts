@@ -267,6 +267,51 @@ describe('runner — optimize translation before review', () => {
     await h.runner.stop();
   });
 
+  it('a sentence skipped with no speech yet, while optimizing or once ready, says it was not sent', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'One', 'Skip while optimizing', 'o1');
+    exchange(h.speakerEvents(), 3, 'Two', 'Skip once ready', 'o2');
+    const [first, second] = h.waiting().map((i) => i.id);
+    h.runner.skipSpeech('speaker', 2);
+    expect(h.reviewOutcome.mock.calls).toEqual([[first, 'unsent']]);
+    await h.model!.respond(1, 'Polished two');
+    h.runner.skipSpeech('speaker', 4);
+    expect(h.reviewOutcome.mock.calls).toEqual([[first, 'unsent'], [second, 'unsent']]);
+    await h.runner.stop();
+  });
+
+  it('a sentence with no speech yet when the run stops says it was not sent, whether or not it was approved', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'One', 'Approved early', 'o1');
+    exchange(h.speakerEvents(), 3, 'Two', 'Still optimizing', 'o2');
+    const [first, second] = h.waiting().map((i) => i.id);
+    await h.model!.respond(0, 'Polished one');
+    h.runner.approveSpeech('speaker', 2);
+    await h.runner.stop();
+    expect(h.reviewOutcome.mock.calls).toEqual([[first, 'unsent'], [second, 'unsent']]);
+  });
+
+  it('speech of a sent sentence that arrives while the run stops is kept for replay, without the polished ranges', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'One', 'Raw sent', 'o1');
+    exchange(h.speakerEvents(), 3, 'Two', 'Raw waiting', 'o2');
+    await h.model!.respond(0, 'Polished sent');
+    await h.model!.respond(1, 'Polished waiting');
+    h.firstVoice().audio(2, [0, 4]);
+    h.runner.approveSpeech('speaker', 2);
+    const stopping = h.runner.stop();
+    h.firstVoice().audio(2, [4, 13]);
+    h.firstVoice().audio(4, [0, 4]);
+    await stopping;
+    const speechOf = (ref: number) => h.runner.conversation.snapshot()[0]!.segments.find((s) => s.side === 'translation' && s.ref === ref)!.speech;
+    expect(speechOf(2)).toHaveLength(2);
+    expect(speechOf(2).every((entry) => entry.pcm.byteLength > 0 && entry.range === undefined)).toBe(true);
+    expect(speechOf(4).some((entry) => entry.pcm.byteLength > 0)).toBe(false);
+  });
+
   it('Clear during optimization cancels in-flight work and later sentences still optimize cleanly', async () => {
     const h = setup();
     await h.runner.start();

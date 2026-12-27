@@ -125,8 +125,6 @@ export function startNativeSpeech(
     }
     const mine = epoch;
     const stale = () => closed || gone || epoch !== mine;
-    let clipsEmitted = 0;
-    let failureMessage: string | null = null;
     const spoken = speakNative(
       tts,
       text,
@@ -137,7 +135,6 @@ export function startNativeSpeech(
           // The entry is counted before it is said: its place among the row's audio is the count before it.
           const index = counts.get(ref) ?? 0;
           if (stale()) return index;
-          clipsEmitted += 1;
           counts.set(ref, index + 1);
           events.audio({ pcm, ref, ...(range ? { range: shift(range, span[0]) } : {}), ...(home ? { home } : {}), speed: appliedSpeed(ready?.family, config.speed) });
           return index;
@@ -146,10 +143,8 @@ export function startNativeSpeech(
           if (!stale()) events.speechRanges({ ref, ranges: entries.map((e) => ({ index: e.index, range: shift(e.range, span[0]) })), ...(home ? { home } : {}) });
         },
         degraded: (message, cause) => {
-          if (!stale()) {
-            failureMessage = message;
-            events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
-          }
+          // The row's end is told by `speechEnded`: a failure is reported once.
+          if (!stale()) events.degraded({ code: 'tts_degraded', message, ref, ...(cause === undefined ? {} : { cause }) });
         },
         frame: (direction, type, payload) => { if (!stale()) frame(direction, type, payload); },
       },
@@ -159,9 +154,6 @@ export function startNativeSpeech(
     // A failure after the session is over is nobody's news.
     spoken.catch(() => {});
     await Promise.race([spoken, over]);
-    if (!stale() && failureMessage !== null && clipsEmitted === 0) {
-      events.degraded({ code: 'tts_segment_lost', message: failureMessage, ref });
-    }
   };
 
   /** One stretch at a time, in order: the sidecar takes one synthesis at a time. */

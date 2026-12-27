@@ -705,7 +705,7 @@ describe("the local provider's speech unit", () => {
   });
 
   describe('row synthesis completion and ref-scoped synthesis failure', () => {
-    it('emits tts_segment_lost with the ref and speechEnded when synthesis fails without producing audio', async () => {
+    it('reports one failure, with the ref, and speechEnded when synthesis fails without producing audio', async () => {
       const t = await setup();
       t.tts.failOn.add(0);
       t.session.speak(7, 'Only sentence.', [0, 14], 'en');
@@ -713,8 +713,7 @@ describe("the local provider's speech unit", () => {
       await flush();
 
       expect(degradedOf(t.log).map((d) => ({ code: d.code, ref: (d as { ref?: number }).ref }))).toEqual([
-        { code: 'tts_degraded', ref: undefined },
-        { code: 'tts_segment_lost', ref: 7 },
+        { code: 'tts_degraded', ref: 7 },
       ]);
       const ended = t.log.filter((r) => r.kind === 'speechEnded').map((r) => r.payload);
       expect(ended).toEqual([{ ref: 7 }]);
@@ -723,7 +722,7 @@ describe("the local provider's speech unit", () => {
       t.session.close();
     });
 
-    it('preserves usable clips of a partially failed row (no tts_segment_lost) and still reports speechEnded once', async () => {
+    it('preserves usable clips of a partially failed row and still reports speechEnded once', async () => {
       const t = await setup();
       t.tts.failOn.add(0); // sentence 1 fails, sentence 2 synthesizes normally
       t.session.speak(8, 'One. Two.', [0, 9], 'en');
@@ -732,7 +731,7 @@ describe("the local provider's speech unit", () => {
       t.session.endUtterance(8);
       await flush();
 
-      expect(degradedOf(t.log).map((d) => d.code)).toEqual(['tts_degraded']); // no segment-loss event when a clip was produced
+      expect(degradedOf(t.log).map((d) => d.code)).toEqual(['tts_degraded']);
       expect(audioOf(t.log)).toHaveLength(1); // sentence 2's clip preserved
       expect(t.log.filter((r) => r.kind === 'speechEnded').map((r) => r.payload)).toEqual([{ ref: 8 }]);
       expect(checkSpeech(t.log)).toEqual([]);

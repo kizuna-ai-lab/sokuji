@@ -36,8 +36,8 @@ export interface SpeechEvents {
   /** Synthesis of `ref`'s utterance finished (all its clips already emitted, or none will come); never called after `close()`. */
   speechEnded?(e: { ref: Ref; home?: LegName }): void;
   /**
-   * Speech is degraded or gone; the session goes on. `ref`: the row ref of a single lost TTS segment
-   * (`tts_segment_lost`), when known. `terminal`: this voice's synthesis has permanently stopped and later
+   * Speech is degraded or gone; the session goes on. `ref`: the row the failure is about (one lost
+   * segment or sentence), when known. `terminal`: this voice's synthesis has permanently stopped and later
    * `speak` calls produce no speech (as opposed to recoverable per-segment degradation). `lostRefs`: on a
    * recoverable `tts_stopped` (a socket drop that reconnects on the next `speak`), the refs whose speech was lost.
    */

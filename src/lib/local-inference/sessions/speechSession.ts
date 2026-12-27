@@ -119,8 +119,6 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     const mine = epoch;
     // Checked before every sentence and again when one settles: a clip that arrives after the switch is dropped.
     const stale = () => closed || gone || epoch !== mine;
-    let clipsEmitted = 0;
-    let failureMessage: string | null = null;
     const spoken = speakTranslation(
       tts,
       text,
@@ -129,17 +127,14 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
       {
         audio: (pcm, range) => {
           if (stale()) return;
-          clipsEmitted += 1;
           // The entry is counted before it is said: its place among the row's audio is the count before it.
           counts.set(ref, (counts.get(ref) ?? 0) + 1);
           // A sentence's range is counted in the stretch; the row's whole translation starts `span[0]` earlier.
           events.audio({ pcm, ref, ...(range ? { range: [range[0] + span[0], range[1] + span[0]] as TextRange } : {}), ...(home ? { home } : {}), speed: config.speed });
         },
         degraded: (message, cause) => {
-          if (!stale()) {
-            failureMessage = message;
-            events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
-          }
+          // The row's end is told by `speechEnded`: a failure is reported once.
+          if (!stale()) events.degraded({ code: 'tts_degraded', message, ref, ...(cause === undefined ? {} : { cause }) });
         },
         frame: (direction, type, payload) => { if (!stale()) frame(direction, type, payload); },
       },
@@ -149,10 +144,6 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     // A failure after the session is over is nobody's news.
     spoken.catch(() => {});
     await Promise.race([spoken, over]);
-    // A stretch whose synthesis failed and yielded no usable clip leaves review a ref-scoped loss rather than dead Send.
-    if (!stale() && failureMessage !== null && clipsEmitted === 0) {
-      events.degraded({ code: 'tts_segment_lost', message: failureMessage, ref });
-    }
   };
 
   /**
