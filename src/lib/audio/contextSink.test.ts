@@ -240,6 +240,19 @@ describe('createContextSink — a device that vanishes (#246)', () => {
     expect(sink.paused).toBe(true);
   });
 
+  it('a sink that ran, rested, and will not start again is rebuilt', async () => {
+    const { sink, contexts, clock } = setup();
+    sink.pause();
+    await flush();
+    contexts[0].stuck = true;
+    const started = sink.play();
+    clock.advance(RESUME_DEADLINE_MS);
+    await started;
+    await flush();
+    expect(contexts).toHaveLength(2);
+    expect(contexts[1].state).toBe('running');
+  });
+
   it('stops at the cap and reports once', async () => {
     const { contexts, clock } = setup({ prepare: (ctx, i) => { if (i > 0) { ctx.state = 'suspended'; ctx.stuck = true; } } });
     lose(contexts[0]);

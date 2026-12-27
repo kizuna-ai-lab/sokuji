@@ -284,6 +284,9 @@ export function createContextSink(stream: MediaStream, deps: ContextSinkDeps): S
       let cancel = () => {};
       const deadline = new Promise<void>((resolve) => { cancel = clock.setTimeout(resolve, RESUME_DEADLINE_MS); });
       const start = async () => {
+        // A context that ran and will not start again is wedged, as one that
+        // stops: the deadline rebuilds it. One that never ran waits for a gesture.
+        if (ran) armDeadline();
         if (suspending) await suspending;
         // A pause() asked meanwhile is newer than this start.
         if (resting) return;
