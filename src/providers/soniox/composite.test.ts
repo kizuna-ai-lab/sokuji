@@ -761,7 +761,7 @@ describe('Soniox over its text unit and its voice: a missing speech key', () => 
       'close 3 u2',
       'close 4 u2',
     ]);
-    expect(run.log.speaker.find((e) => e.kind === 'degraded')).toEqual({ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('No TTS key'), runStage: 'speech' } });
+    expect(run.log.speaker.find((e) => e.kind === 'degraded')).toEqual({ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('No TTS key'), runStage: 'speech', terminal: true } });
     expect(count(run, 'speaker', 'degraded')).toBe(1);
     // The two STT sockets, the reconnect's included, and none for speech.
     expect(run.sockets.all).toHaveLength(2);

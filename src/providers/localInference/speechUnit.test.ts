@@ -416,7 +416,7 @@ describe("the local provider's speech unit", () => {
         await flush();
         t.tts.die('RuntimeError: unreachable');
         await flush();
-        expect(degradedOf(t.log)).toEqual([{ code: 'tts_degraded', message: 'Speech synthesis stopped: RuntimeError: unreachable' }]);
+        expect(degradedOf(t.log)).toEqual([{ code: 'tts_degraded', message: 'Speech synthesis stopped: RuntimeError: unreachable', terminal: true }]);
         expect(t.tts.disposes).toBe(1);
         t.tts.die('again');
         t.tts.holdGenerate = false;

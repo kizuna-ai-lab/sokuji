@@ -419,4 +419,31 @@ describe('startCompositeBoth: optimization and voice routing', () => {
     ]);
     expect(optimizer.reviewRefs()).toEqual([{ leg: 'speaker', ref: 2 }]);
   });
+
+  it('suppresses lateSpeech only for refs that entered optimization, never for bypassed rows', async () => {
+    const inputs: string[] = [];
+    const optimizer = polishedOptimizer(inputs);
+    const h = await both({ speechOptimizer: optimizer });
+    const e = h.emit('speaker');
+
+    // Participant-voice English row in shared Both: bypassed to normal feed and read by participant voice.
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'Fine.', stableLen: 5, language: 'en' });
+    e.segmentClosed({ ref: 2 });
+    e.lateSpeech!({ ref: 2, text: ' Really.', span: [5, 12], language: 'en' });
+
+    // Speaker-target Japanese row actually optimized: its late tail is suppressed.
+    translate(e, 4, '生の訳です。', 'ja');
+    await flush();
+    e.lateSpeech!({ ref: 4, text: 'あと。', span: [6, 9], language: 'ja' });
+
+    const speaks = only(h.calls, 'voice.speak');
+    expect(speaks).toEqual(expect.arrayContaining([
+      ['voice.speak', 'participant', 2, 'Fine.', [0, 5], 'en', 'speaker'],
+      ['voice.speak', 'participant', 2, ' Really.', [5, 12], 'en', 'speaker'],
+    ]));
+    expect(speaks.filter((c) => c[2] === 2)).toHaveLength(2);
+    expect(speaks.filter((c) => c[2] === 4)).toHaveLength(1);
+    expect(optimizer.reviewRefs()).toEqual([{ leg: 'speaker', ref: 4 }]);
+  });
 });

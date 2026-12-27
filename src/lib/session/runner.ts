@@ -92,9 +92,11 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
    * finished, so two runs never hold the microphone at once.
    */
   let lingering: { run: Run; done: Promise<void> } | null = null;
-  /** Guards an async shape preparation: a second Start joins it, and Stop or abandon while it runs cancels that start. */
+  /** Guards an async shape preparation: a second Start joins it, and Stop or abandon while it runs cancels that start and releases the handle. */
   let starting: Promise<void> | null = null;
   let startEpoch = 0;
+  /** Non-null identity token while a start is awaiting `prepareShape` (before any `Run` exists). */
+  let prepareToken: object | null = null;
 
   const set = (next: RunState) => { state.setState(next, true); };
   const legs = (run: Run) => Object.fromEntries(run.legStates) as Partial<Record<LegName, LegState>>;
@@ -238,13 +240,20 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     }
     const epoch = startEpoch;
     if (deps.prepareShape) {
+      const token = {};
+      prepareToken = token;
+      // Publish cancellable `starting` at once so the footer offers Stop/Cancel during preparation, and the
+      // settings lock holds from Start (never idle until `readShape`).
+      set({ phase: 'starting', participantSpeech: deps.participantSpeech?.get() ?? false, step: 'preparing' });
       try {
-        await deps.prepareShape();
+        await deps.prepareShape(deps.clock);
       } catch (error) {
         reportWarning('SessionRunner', `Preparing session settings before start failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'prepareShape' });
+      } finally {
+        if (prepareToken === token) prepareToken = null;
       }
-    }
-    if (epoch !== startEpoch || state.getState().phase !== 'idle') return;
+      if (epoch !== startEpoch || state.getState().phase !== 'starting') return;
+    } else if (state.getState().phase !== 'idle') return;
     const shape = deps.readShape();
     if (!shape) {
       // A line-up that cannot run says why itself; otherwise nothing is chosen, or it has not loaded.
@@ -326,12 +335,20 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
   const start = (method: ControlMethod = 'button'): Promise<void> => {
     if (starting) return starting;
     const promise = startInner(method).finally(() => { if (starting === promise) starting = null; });
-    starting = promise;
+    // A synchronous subscriber may have stopped or refused the start already inside `startInner`.
+    if (state.getState().phase !== 'idle') starting = promise;
     return promise;
   };
 
   const stop = (method: ControlMethod = 'button'): Promise<void> => {
     startEpoch += 1;
+    starting = null;
+    const wasPreparing = prepareToken !== null;
+    prepareToken = null;
+    if (wasPreparing && !current) {
+      deps.analytics.track('session_control_clicked', { action: 'cancel', method });
+      set({ phase: 'idle', lastEnd: { reason: 'user' } });
+    }
     const run = current;
     if (!run) return Promise.resolve();
     if (!ending) {
@@ -352,10 +369,16 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     },
     abandon: () => {
       startEpoch += 1;
+      starting = null;
+      const wasPreparing = prepareToken !== null;
+      prepareToken = null;
       // The current run, or an ending still unwinding past its bound — never
       // both, since a start is refused while one lingers.
       const run = current ?? lingering?.run;
-      if (!run) return;
+      if (!run) {
+        if (wasPreparing && state.getState().phase === 'starting') set({ phase: 'idle' });
+        return;
+      }
       const wasCurrent = run === current;
       abandoned.add(run);
       current = null;

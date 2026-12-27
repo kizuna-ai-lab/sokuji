@@ -248,6 +248,12 @@ export class Run {
   private readonly reviewApproved = new Map<string, Pick<SpeechReviewItem, 'source' | 'translation'>>();
   /** Sentences approved while polished and still without a single held clip: tracked so terminal TTS loss marks them unsent. */
   private readonly reviewEarlyApproved = new Map<string, { leg: LegName; ref: number }>();
+  /** Approved optimized clips held back only for sentence order (an earlier non-skipped sentence not yet released). */
+  private readonly reviewDeferred = new Map<string, PendingReview>();
+  /** Optimized refs whose clips already began dispatching to playback; they no longer hold back later refs. */
+  private readonly reviewOrderReleased = new Set<string>();
+  /** Voice legs (`leg` of the emitting voice) whose TTS synthesis permanently stopped for the rest of the run. */
+  private readonly terminalTtsVoices = new Set<LegName>();
   private readonly reviewSkipped = new Set<string>();
   /** What became of each decided sentence's speech, for its row. */
   private readonly reviewOutcomes: SpeechOutcomes;
@@ -838,8 +844,9 @@ export class Run {
       // Recorded for replay only. What was not sent stays out of the replay too.
       const owner = ref ?? tailOf;
       const unsent = this.reviewSpeech && (voice ?? leg) === 'speaker' && (owner === undefined || !this.isApproved(leg, owner));
-      if (unsent) conversation?.applyWithheld(event);
-      else conversation?.apply(event);
+      const l1Event = this.l1AudioEvent(leg, event);
+      if (unsent) conversation?.applyWithheld(l1Event);
+      else conversation?.apply(l1Event);
       return;
     }
     // Its speed facts come from its own row, on this leg, whichever voice reads it.
@@ -848,7 +855,7 @@ export class Run {
       this.reviewAudio(leg, event, facts);
       return;
     }
-    this.play(leg, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(event)));
+    this.play(leg, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(this.l1AudioEvent(leg, event))));
     if (this.reviewSpeech && ref !== undefined) this.replayRanges(leg, reviewKey(leg, ref));
   }
 
@@ -883,23 +890,36 @@ export class Run {
   /** A clip of the sentence `owner`: it plays, is dropped, or waits, as that sentence was sent, skipped, or neither. */
   private reviewOwned(leg: LegName, owner: number, event: Extract<AdapterEvent, { kind: 'audio' }>, facts: ClipFacts | undefined): void {
     const conversation = this.conversations.get(leg);
+    const l1Event = this.l1AudioEvent(leg, event);
     const { ref, pcm } = event.payload;
     const key = reviewKey(leg, owner);
     if (this.reviewSkipped.has(key)) {
       // Keep its clip identity, without pcm: skipped audio is not replayable.
-      conversation?.applyWithheld(event);
+      conversation?.applyWithheld(l1Event);
       this.reviewOutcomes.dropped(leg, owner, this.reviewView(leg).item(owner).id);
       return;
     }
     if (this.isApproved(leg, owner)) {
+      if (this.speechOptimizer && this.hasBlockingEarlier(leg, owner)) {
+        // Approved out of order: hold until earlier non-skipped optimized sentences have released or resolved.
+        const entry = this.entryOf(leg, ref, conversation?.applyWithheld(l1Event));
+        const deferred = this.reviewDeferred.get(key) ?? { leg, ref: owner, clips: [], bytes: 0 };
+        deferred.clips.push({ payload: event.payload, facts, entry });
+        deferred.bytes += pcm.byteLength;
+        this.reviewDeferred.set(key, deferred);
+        return;
+      }
       this.reviewEarlyApproved.delete(key);
-      this.playReviewed(leg, owner, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(event)));
+      if (this.speechOptimizer) this.reviewOrderReleased.add(key);
+      this.playReviewed(leg, owner, event.payload, facts, this.entryOf(leg, ref, conversation?.applyAudio(l1Event)));
       this.replayRanges(leg, key);
+      this.flushOrderedReview(leg);
       return;
     }
     // Not decided yet, or its content changed after Send: the clip waits for a review.
     this.reviewApproved.delete(key);
-    const entry = this.entryOf(leg, ref, conversation?.applyWithheld(event));
+    this.reviewEarlyApproved.delete(key);
+    const entry = this.entryOf(leg, ref, conversation?.applyWithheld(l1Event));
     this.holdFor(leg, owner, [{ payload: event.payload, facts, entry }], pcm.byteLength);
     this.reviewPendingBytes += pcm.byteLength;
     this.expireReviewAudio();
@@ -1100,7 +1120,7 @@ export class Run {
           translation: opt ? opt.text : raw,
           ...(opt && opt.raw !== opt.text ? { originalTranslation: opt.raw } : {}),
           ...(opt ? { optimized: true } : {}),
-          ready: opt?.pending ? false : baseReady && (!opt || opt.text.trim().length > 0),
+          ready: opt?.pending ? false : baseReady && (!opt || (opt.text.trim().length > 0 && !this.terminalTtsVoices.has(leg))),
           ...(opt?.pending ? { optimizing: true } : {}),
         };
       },
@@ -1125,7 +1145,12 @@ export class Run {
       for (const { leg, ref } of refs) merged.set(reviewKey(leg, ref), { leg, ref });
       for (const { leg, ref } of this.speechOptimizer.reviewRefs()) {
         const key = reviewKey(leg, ref);
-        if (this.reviewSkipped.has(key) || this.reviewApproved.has(key)) continue;
+        if (this.reviewSkipped.has(key) || this.isApproved(leg, ref)) continue;
+        if (this.terminalTtsVoices.has(leg) && !this.reviewHeld.has(key)) {
+          // Synthesis on this voice is already permanently gone: mark unsent, never offer a dead Send.
+          this.retireReviewSpeech(leg, ref);
+          continue;
+        }
         merged.set(key, { leg, ref });
       }
       refs = [...merged.values()].sort((a, b) => (a.leg === b.leg ? a.ref - b.ref : 0));
@@ -1149,8 +1174,13 @@ export class Run {
     if (!item.ready) return;
     const key = reviewKey(leg, ref);
     if (this.reviewSkipped.has(key)) return;
-    this.reviewApproved.set(key, { source: item.source, translation: item.translation });
     const pending = this.reviewHeld.get(key);
+    if (!pending && this.terminalTtsVoices.has(leg)) {
+      this.retireReviewSpeech(leg, ref);
+      this.publishReview();
+      return;
+    }
+    this.reviewApproved.set(key, { source: item.source, translation: item.translation });
     if (!pending) {
       // Optimizer-only item ready before TTS delivered audio: Send still advances review and releases later clips.
       if (this.speechOptimizer) this.reviewEarlyApproved.set(key, { leg, ref });
@@ -1159,7 +1189,52 @@ export class Run {
     }
     this.reviewHeld.delete(key);
     this.reviewPendingBytes -= pending.bytes;
+    if (this.speechOptimizer && this.hasBlockingEarlier(leg, ref)) {
+      // Earlier sentence still synthesizing or undecided: keep these approved clips for in-order release.
+      this.reviewDeferred.set(key, pending);
+      this.publishReview();
+      return;
+    }
+    this.releaseReviewClips(leg, ref, pending, item.id);
+    this.flushOrderedReview(leg);
+    this.publishReview();
+  }
+
+  /** Optimized speech offsets index the polished text, not L1's raw translation: never give them to L1's row or karaoke. */
+  private l1AudioEvent(leg: LegName, event: Extract<AdapterEvent, { kind: 'audio' }>): Extract<AdapterEvent, { kind: 'audio' }> {
+    const ref = event.payload.ref;
+    if (ref === undefined || !this.speechOptimizer?.itemFor(leg, ref)) return event;
+    const { range: _range, ...payload } = event.payload;
+    return { ...event, payload };
+  }
+
+  /** True when an earlier non-skipped, non-released sentence could still be spoken on `leg` and must go first. */
+  private hasBlockingEarlier(leg: LegName, ref: number): boolean {
+    const optimizer = this.speechOptimizer;
+    if (!optimizer) return false;
+    const candidates = new Set<number>();
+    const note = (l: LegName, r: number) => { if (l === leg && r < ref) candidates.add(r); };
+    for (const p of this.reviewHeld.values()) note(p.leg, p.ref);
+    for (const p of this.reviewDeferred.values()) note(p.leg, p.ref);
+    for (const e of this.reviewEarlyApproved.values()) note(e.leg, e.ref);
+    for (const r of optimizer.reviewRefs()) note(r.leg, r.ref);
+    const view = this.reviewView(leg);
+    for (const earlier of [...candidates].sort((a, b) => a - b)) {
+      const otherKey = reviewKey(leg, earlier);
+      if (this.reviewSkipped.has(otherKey) || this.reviewOrderReleased.has(otherKey)) continue;
+      if (this.reviewEarlyApproved.has(otherKey) && !this.isApproved(leg, earlier, view)) continue;
+      if (this.reviewHeld.has(otherKey) || this.reviewDeferred.has(otherKey) || this.reviewEarlyApproved.has(otherKey)) return true;
+      const item = view.item(earlier);
+      if (item.optimizing || item.ready) return true;
+    }
+    return false;
+  }
+
+  /** Queues an already-approved sentence's clips to playback and lets any now-unblocked later deferred refs follow. */
+  private releaseReviewClips(leg: LegName, ref: number, pending: PendingReview, itemId: string | undefined): void {
+    const view = this.reviewView(leg);
     const conversation = this.conversations.get(leg);
+    const key = reviewKey(leg, ref);
     let unmatched = false;
     for (const { payload, facts, entry, after } of pending.clips) {
       // It may be the end of the sentence before, and that one was not sent: it cannot play, and the user is told.
@@ -1173,12 +1248,55 @@ export class Run {
       this.replayRanges(leg, key);
     }
     if (unmatched) {
-      // It may as well be the start of this one. With no other clip nothing of it was let out: it reads as not sent,
-      // until a later clip plays.
-      this.reviewOutcomes.dropped(leg, ref, item.id);
+      this.reviewOutcomes.dropped(leg, ref, itemId);
       this.sayUnmatched(leg);
     }
-    this.publishReview();
+    this.reviewEarlyApproved.delete(key);
+    if (this.speechOptimizer) this.reviewOrderReleased.add(key);
+  }
+
+  /** Releases approved optimized clips whose earlier blockers resolved or were skipped; keeps sentence order. */
+  private flushOrderedReview(leg: LegName): void {
+    if (!this.speechOptimizer || this.reviewDeferred.size === 0) return;
+    const entries = [...this.reviewDeferred.values()].filter((p) => p.leg === leg).sort((a, b) => a.ref - b.ref);
+    for (const pending of entries) {
+      const key = reviewKey(leg, pending.ref);
+      if (!this.reviewDeferred.has(key)) continue;
+      if (this.reviewSkipped.has(key)) {
+        this.reviewDeferred.delete(key);
+        this.dropHeld(pending);
+        continue;
+      }
+      if (this.hasBlockingEarlier(leg, pending.ref)) continue;
+      this.reviewDeferred.delete(key);
+      const item = this.reviewView(leg).item(pending.ref);
+      if (!this.isApproved(leg, pending.ref)) {
+        // Content changed after Send: back to waiting for a fresh decision rather than playing stale words.
+        this.reviewPendingBytes += pending.bytes;
+        this.holdFor(leg, pending.ref, pending.clips, pending.bytes);
+        continue;
+      }
+      this.releaseReviewClips(leg, pending.ref, pending, item.id);
+    }
+  }
+
+  /** Marks a sentence unsent when its synthesis was lost: never left offering Send, never holding dead audio. */
+  private retireReviewSpeech(leg: LegName, ref: number): void {
+    const key = reviewKey(leg, ref);
+    if (this.reviewSkipped.has(key)) return;
+    const pending = this.reviewHeld.get(key);
+    const deferred = this.reviewDeferred.get(key);
+    this.markSkipped(key);
+    this.reviewHeld.delete(key);
+    this.reviewDeferred.delete(key);
+    if (pending) {
+      this.reviewPendingBytes -= pending.bytes;
+      this.dropHeld(pending);
+    } else if (!deferred) {
+      this.reviewOutcomes.dropped(leg, ref, this.reviewView(leg).item(ref).id);
+    }
+    if (deferred) this.dropHeld(deferred);
+    this.speechOptimizer?.cancel(leg, ref);
   }
 
   /** The user drops the waiting sentence's audio; later clips of its row/ref are dropped too. */
@@ -1186,15 +1304,19 @@ export class Run {
     if (this.ending) return;
     const key = reviewKey(leg, ref);
     const pending = this.reviewHeld.get(key);
+    const deferred = this.reviewDeferred.get(key);
     this.markSkipped(key);
     this.speechOptimizer?.cancel(leg, ref);
     this.reviewHeld.delete(key);
+    this.reviewDeferred.delete(key);
     if (pending) {
       this.reviewPendingBytes -= pending.bytes;
       this.dropHeld(pending);
       // A clip here may be the end of the sentence before: unless that one was skipped too, the user is told.
       if (pending.clips.some(({ after }) => after != null && !this.reviewSkipped.has(reviewKey(leg, after)))) this.sayUnmatched(leg);
     }
+    if (deferred) this.dropHeld(deferred);
+    this.flushOrderedReview(leg);
     this.publishReview();
   }
 
@@ -1225,6 +1347,9 @@ export class Run {
   /** Nothing that waits will play. What playback still has ends when it is cleared, and it says so (`onClipEnd`). */
   private dropWaitingReview(): void {
     this.reviewEarlyApproved.clear();
+    this.reviewOrderReleased.clear();
+    for (const deferred of this.reviewDeferred.values()) this.dropHeld(deferred);
+    this.reviewDeferred.clear();
     for (const pending of this.reviewHeld.values()) this.dropHeld(pending);
     this.reviewHeld.clear();
     for (const [leg, unowned] of [...this.reviewUnowned]) {
@@ -1399,7 +1524,10 @@ export class Run {
       this.onAudio(leg, event);
       return;
     }
-    this.conversations.get(leg)?.apply(event);
+    // Polished `speechRanges` index the spoken text, not L1's raw translation text; keep them for playback/agent text only.
+    if (event.kind !== 'speechRanges' || !this.speechOptimizer?.itemFor(leg, event.payload.ref)) {
+      this.conversations.get(leg)?.apply(event);
+    }
     if (this.ending) return;
     const { analytics } = this;
     const provider = this.providerId;
@@ -1453,15 +1581,28 @@ export class Run {
         // per-sentence and per-utterance failures would otherwise send one
         // event each. A source's degradation is not an adapter's: it tracks
         // nothing, as before.
-        const { code, message, reason } = event.payload;
-        if ((code === 'tts_segment_lost' || code === 'tts_stopped' || code === 'tts_degraded') && this.reviewEarlyApproved.size > 0) {
-          // Synthesis of a sentence approved before any audio was lost (e.g. a dropped TTS segment on reconnect):
-          // never leave it marked as accepted speech that will not play, and never play late clips unreviewed.
-          for (const earlyKey of [...this.reviewEarlyApproved.keys()]) {
-            const entry = this.reviewEarlyApproved.get(earlyKey)!;
-            this.markSkipped(earlyKey);
-            this.reviewOutcomes.dropped(entry.leg, entry.ref, this.reviewView(entry.leg).item(entry.ref).id);
+        const { code, message, reason, ref: lostRef, terminal } = event.payload;
+        if (code === 'tts_stopped' || terminal === true) {
+          // Terminal voice loss on this voice leg only: another voice's queued or early-approved audio is untouched.
+          // Later optimizer results on this voice are retired in `publishReview` rather than offered a dead Send.
+          this.terminalTtsVoices.add(leg);
+          for (const entry of [...this.reviewEarlyApproved.values()]) {
+            if (entry.leg === leg) this.retireReviewSpeech(entry.leg, entry.ref);
           }
+          for (const r of this.speechOptimizer?.reviewRefs() ?? []) {
+            if (r.leg === leg && !this.reviewHeld.has(reviewKey(r.leg, r.ref))) this.retireReviewSpeech(r.leg, r.ref);
+          }
+          this.flushOrderedReview(leg);
+          this.publishReview();
+        } else if (code === 'tts_segment_lost' && lostRef !== undefined) {
+          // One lost segment retires only its own ref on the emitting voice — never sibling queued sentences.
+          for (const entry of [...this.reviewEarlyApproved.values()]) {
+            if (entry.leg === leg && entry.ref === lostRef) this.retireReviewSpeech(entry.leg, entry.ref);
+          }
+          if (this.speechOptimizer?.itemFor(leg, lostRef) && !this.reviewHeld.has(reviewKey(leg, lostRef))) {
+            this.retireReviewSpeech(leg, lostRef);
+          }
+          this.flushOrderedReview(leg);
           this.publishReview();
         }
         const key = `${leg}:${code}`;

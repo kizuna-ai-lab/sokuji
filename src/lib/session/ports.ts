@@ -122,8 +122,8 @@ export interface NetworkPort {
 export interface RunnerDeps {
   clock: Clock;
   platform: Platform;
-  /** Loads optimizer provider entries and model lists before `readShape` freezes a run. Never rejects. */
-  prepareShape?(): Promise<void>;
+  /** Loads optimizer provider entries and model lists before `readShape` freezes a run; timers run on `clock`. Never rejects. */
+  prepareShape?(clock: Clock): Promise<void>;
   /** Everything a run freezes; null when no provider is chosen or it has not loaded. */
   readShape(): RunShape | null;
   /** Why `readShape` has none, when the line-up is why: the composer's refusal, as a notice. Absent or null: no provider is chosen, or it has not loaded. */

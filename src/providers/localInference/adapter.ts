@@ -909,7 +909,7 @@ class LocalSession implements AdapterSession {
     this.tts = null;
     tts.dispose();
     this.ttsDeathSettle();
-    const notice = { code: 'tts_degraded' as const, message: ttsStopped(error) };
+    const notice = { code: 'tts_degraded' as const, message: ttsStopped(error), terminal: true };
     if (this.live) this.emit('degraded', notice);
     else this.notices.push(notice);
   }

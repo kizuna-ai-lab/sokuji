@@ -17,6 +17,8 @@ import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSetting
 import { asSonioxRegion } from '../lib/soniox/regions';
 import { awaitsKeys, migrateAll } from '../lib/keys/migrate';
 import { isMissing, readCredentials } from '../lib/provider/credentials';
+import type { Clock } from '../lib/contract/clock';
+import { realClock } from '../lib/contract/clock';
 import type { AuthContext } from '../lib/run/types';
 import { textModelList } from '../lib/textModel/modelList';
 import { rememberOptimizeModelIds, TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
@@ -75,22 +77,45 @@ export async function loadLineUpProviders(offered: readonly AnyProvider[], keysC
   }));
 }
 
+/** How long `prepareSpeechOptimize` waits for one optional text-model provider's entry/keychain load. */
+export const OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS = 5_000;
+
+/** Bounds one optional provider load on `clock`: resolves either when it settles or when the bound passes. */
+function boundedProviderLoad(p: AnyProvider, ms: number, clock: Clock): Promise<void> {
+  return new Promise<void>((resolve) => {
+    const cancel = clock.setTimeout(() => {
+      reportWarning('AppSession', `Loading ${p.id} for speech optimization timed out; continuing with other targets`, { dedupeKey: `load:optimize-timeout:${p.id}` });
+      resolve();
+    }, ms);
+    loadOnce(p).then(
+      () => { cancel(); resolve(); },
+      (error) => {
+        cancel();
+        reportWarning('AppSession', `Loading ${p.id} for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize:${p.id}` });
+        resolve();
+      },
+    );
+  });
+}
+
 /**
  * Before a run's shape is frozen (`optimizeSpeech`): loads the text-model providers' entries and credentials (also
  * outside the line-up) and fetches the model list where `Automatic` needs one. Each failure is reported and left to
- * fall back to the other providers or to bypass optimization; it never blocks Start.
+ * fall back to the other providers or to bypass optimization; it never blocks Start. Providers held up by a keychain
+ * question are not awaited (`loadLineUpProviders` keysCanWait rule), and every other provider load is bounded on `clock`.
  */
-export async function prepareSpeechOptimize(auth: AuthContext): Promise<void> {
+export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = realClock): Promise<void> {
   const { optimizeSpeech, reviewSpeech, textOnly } = useSettingsStore.getState();
   if (!optimizeSpeech || !reviewSpeech || textOnly) return;
   const offered = presentProviders().filter((p) => TEXT_MODEL_IDS[p.id] !== undefined);
   await Promise.all(offered.map(async (p) => {
     if (useProviderStore.getState().entries[p.id]) return;
-    try {
-      await loadOnce(p);
-    } catch (error) {
-      reportWarning('AppSession', `Loading ${p.id} for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize:${p.id}` });
+    if (awaitsKeys(p)) {
+      // Keychain-held load: lands when answered, never holds the session start.
+      void loadOnce(p).catch(reportLoadFailure);
+      return;
     }
+    await boundedProviderLoad(p, OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS, clock);
   }));
   await Promise.all(offered.map(async (p) => {
     const service = TEXT_MODEL_IDS[p.id]!;

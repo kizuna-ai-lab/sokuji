@@ -513,18 +513,184 @@ describe('runner — optimize translation before review', () => {
     await h.runner.stop();
   });
 
-  it('marks an early-approved sentence unsent on terminal synthesis loss and never plays its late clips', async () => {
+  it('marks an early-approved sentence unsent on terminal voice loss and never plays its late clips', async () => {
     const h = setup();
     await h.runner.start();
     exchange(h.speakerEvents(), 1, 'Lost speech', 'Raw lost', 'o1');
+    const itemId = h.waiting()[0]!.id;
     await h.model!.respond(0, 'Polished lost');
     h.runner.approveSpeech('speaker', 2);
     expect(h.waiting()).toEqual([]);
-    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS error: lost' });
-    expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
+    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Soniox TTS 408: stopped', reason: 'tts_408' });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(itemId, 'unsent');
     expect(h.waiting()).toEqual([]);
     h.firstVoice().audio(2);
     expect(h.playbackAudio).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  it('keeps a single segment loss scoped to its own ref, never revoking sibling early approvals', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First source', 'First raw', 'o1');
+    exchange(h.speakerEvents(), 10, 'Second source', 'Second raw', 'o2');
+    await h.model!.respond(0, 'First polished');
+    await h.model!.respond(1, 'Second polished');
+    const [firstId, secondId] = h.waiting().map((i) => i.id);
+    // Unidentified segment loss revokes nothing.
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'segment lost without ref', reason: 'tts_408' });
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+
+    h.runner.approveSpeech('speaker', 2);
+    h.runner.approveSpeech('speaker', 11);
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408', ref: 2 });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(firstId, 'unsent');
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(secondId, 'unsent');
+
+    // The other approved sentence's late audio still plays; the lost one never does.
+    h.firstVoice().audio(11, [0, 5]);
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
+    await h.runner.stop();
+  });
+
+  it('retires a ready optimized sentence whose speech segment is lost before Send so Send cannot approve dead audio', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Lost before send', '元の文章です', 'o1');
+    await h.model!.respond(0, 'Lost polished');
+    const item = h.waiting()[0]!;
+    expect(item.ready).toBe(true);
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS 408: lost', reason: 'tts_408', ref: 2 });
+    expect(h.waiting()).toEqual([]);
+    expect(h.reviewOutcome).toHaveBeenCalledWith(item.id, 'unsent');
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  it('does not discard speaker speech when the participant voice fails TTS', async () => {
+    const h = setup({ legs: ['speaker', 'participant'] });
+    await h.runner.start();
+    expect(h.text.starts).toHaveLength(2);
+    const participantEvents = h.text.starts[1]!.events;
+    exchange(h.speakerEvents(), 1, 'Speaker source', 'Speaker raw', 'o1');
+    await h.model!.respond(0, 'Speaker polished');
+    h.runner.approveSpeech('speaker', 2);
+
+    participantEvents.degraded({ code: 'tts_stopped', message: 'Participant TTS stopped', reason: 'tts_408' });
+    participantEvents.degraded({ code: 'tts_degraded', message: 'Participant TTS degraded', terminal: true });
+
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+    await h.runner.stop();
+  });
+
+  it('remembers terminal voice unavailability before polish finishes: later optimized sentences never offer a dead Send', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Before voice gone', '音声なし', 'o1');
+    await flush();
+    expect(h.model!.calls).toHaveLength(1);
+    h.speakerEvents().degraded({ code: 'tts_degraded', message: 'TTS unavailable, continuing without it: native TTS failed to load', terminal: true });
+
+    await h.model!.respond(0, 'After voice gone polished');
+    expect(h.waiting()).toEqual([]); // retired as unsent, never offered with Send
+    expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
+
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  it('retires new optimizer results immediately when the voice is already known to be gone', async () => {
+    const h = setup();
+    await h.runner.start();
+    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Spoken translation has stopped' });
+    exchange(h.speakerEvents(), 1, 'New after stop', '停止後', 'o1');
+    await flush();
+    expect(h.waiting()).toEqual([]);
+    expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
+    expect(h.model!.calls).toHaveLength(0); // cancelled before spending a request on a voice that cannot speak
+    await h.runner.stop();
+  });
+
+  it('keeps an early-approved row in review when its source text changes before audio arrives', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Original source words', '元の訳', 'o1');
+    await h.model!.respond(0, 'Polished translation');
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.waiting()).toEqual([]);
+
+    h.speakerEvents().segmentText({ ref: 1, text: 'Changed source words' });
+    await flush();
+    expect(h.waiting().map((i) => i.ref)).toEqual([2]);
+    expect(h.waiting()[0]).toMatchObject({ source: 'Changed source words', ready: true });
+    await h.runner.stop();
+  });
+
+  it('plays approved optimized sentences in sentence order when TTS finishes out of order and both are sent', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');   // translation ref 2
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2'); // translation ref 11
+    const indexOf = (input: string) => h.model!.calls.findIndex((c) => {
+      const msgs = c.body.messages as Array<{ content: string }>;
+      return msgs[msgs.length - 1]!.content === input;
+    });
+    // Sentence 2 (ref 11) polishes and synthesizes first.
+    await h.model!.respond(indexOf('二文目'), 'Polished two');
+    h.firstVoice().audio(11, [0, 12]);
+    // Sentence 1 (ref 2) finishes polishing, TTS still synthesizing; user Sends in order: 2 then 11.
+    await h.model!.respond(indexOf('一文目'), 'Polished one');
+    h.runner.approveSpeech('speaker', 2);
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio).not.toHaveBeenCalled(); // sentence 11's held audio waits for sentence 2
+
+    h.firstVoice().audio(2, [0, 11]); // sentence 1's audio arrives late
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
+    expect(h.waiting()).toEqual([]);
+    await h.runner.stop();
+  });
+
+  it('holds a later approved sentence behind an earlier undecided one and releases it on Skip', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+    await h.model!.respond(0, 'Polished one');
+    await h.model!.respond(1, 'Polished two');
+    h.firstVoice().audio(11, [0, 12]);
+
+    // User approves sentence 2's ready item before deciding sentence 1 (ref 2 still waiting).
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    h.runner.skipSpeech('speaker', 2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
+    expect(h.waiting()).toEqual([]);
+    await h.runner.stop();
+  });
+
+  it('never writes polished-text clip or range offsets into L1 raw translation row, while keeping PCM', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Hello there', 'こんにちは', 'o1');
+    await h.model!.respond(0, 'Hi');
+    h.speakerEvents().speechRanges({ ref: 2, ranges: [{ index: 0, range: [0, 2] }] });
+    h.firstVoice().audio(2, [0, 2]);
+    h.runner.approveSpeech('speaker', 2);
+
+    const leg = h.runner.conversation.snapshot()[0]!;
+    const seg = leg.segments.find((s) => s.side === 'translation' && s.ref === 2)!;
+    expect(seg.text).toBe('こんにちは');
+    expect(seg.speech).toHaveLength(1);
+    expect(seg.speech[0]!.pcm.byteLength).toBeGreaterThan(0);
+    expect(seg.speech[0]!.range).toBeUndefined();
     await h.runner.stop();
   });
 

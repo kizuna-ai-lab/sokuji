@@ -54,7 +54,7 @@ function legEvents(events: SpeechEvents, home?: LegName): AdapterEvents {
       if (ref !== undefined) events.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...at });
     },
     speechRanges: ({ ref, ranges }) => events.speechRanges({ ref, ranges, ...at }),
-    degraded: ({ code, message, cause, reason }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }) }),
+    degraded: ({ code, message, cause, reason, ref, terminal }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }), ...(ref === undefined ? {} : { ref }), ...(terminal === undefined ? {} : { terminal }) }),
     frame: (e) => events.frame(e),
     segmentOpened: stray('segmentOpened'),
     segmentText: stray('segmentText'),
@@ -76,7 +76,7 @@ function silentSession(events: SpeechEvents): SpeechSession {
     open: async () => {
       if (said || closed) return;
       said = true;
-      events.degraded({ code: 'tts_degraded', message: NO_TTS_KEY_MESSAGE });
+      events.degraded({ code: 'tts_degraded', message: NO_TTS_KEY_MESSAGE, terminal: true });
     },
     speak() {},
     endUtterance() {},

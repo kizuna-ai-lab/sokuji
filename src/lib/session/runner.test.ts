@@ -186,7 +186,7 @@ function setup(o: Options = {}) {
 }
 
 describe('runner — starting', () => {
-  it('awaits prepareShape before reading the shape, and one Start joins another while preparing', async () => {
+  it('publishes cancellable starting during prepareShape, awaits it before reading shape, and joins concurrent Start', async () => {
     let release!: () => void;
     const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
     const prepareShape = vi.fn(() => gate.promise);
@@ -194,7 +194,8 @@ describe('runner — starting', () => {
     const first = h.runner.start();
     const second = h.runner.start();
     expect(second).toBe(first);
-    await Promise.resolve();
+    expect(h.runner.state.getState().phase).toBe('starting');
+    expect(h.runner.state.getState()).toMatchObject({ step: 'preparing' });
     expect(prepareShape).toHaveBeenCalledTimes(1);
     expect(h.startRequests).toEqual([]);
     gate.resolve();
@@ -204,13 +205,14 @@ describe('runner — starting', () => {
     await h.runner.stop();
   });
 
-  it('Stop while prepareShape runs cancels that pending start, and a prepareShape failure still starts', async () => {
+  it('Stop while prepareShape runs cancels at once to idle and never starts, and a prepareShape failure still starts', async () => {
     let release!: () => void;
     const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
     const h = setup({ prepareShape: () => gate.promise });
     const started = h.runner.start();
     await Promise.resolve();
     await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
     gate.resolve();
     await started;
     expect(h.runner.state.getState().phase).toBe('idle');
@@ -220,6 +222,53 @@ describe('runner — starting', () => {
     await ok.runner.start();
     expect(ok.runner.state.getState().phase).toBe('running');
     await ok.runner.stop();
+  });
+
+  it('Stop then Start before the cancelled prepareShape settles runs a fresh attempt and ignores the stale one', async () => {
+    const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+    const g1 = deferred<void>();
+    const g2 = deferred<void>();
+    const prepareShape = vi.fn().mockImplementationOnce(() => g1.promise).mockImplementationOnce(() => g2.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    expect(h.runner.state.getState().phase).toBe('starting');
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+
+    const second = h.runner.start();
+    expect(second).not.toBe(first);
+    expect(prepareShape).toHaveBeenCalledTimes(2);
+    expect(h.runner.state.getState().phase).toBe('starting');
+
+    g1.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('starting');
+    expect(h.startRequests).toEqual([]);
+
+    g2.resolve();
+    await second;
+    expect(h.runner.state.getState().phase).toBe('running');
+    expect(h.startRequests).toHaveLength(1);
+    await h.runner.stop();
+  });
+
+  it('abandon during prepareShape releases the handle and restores idle so a fresh Start works', async () => {
+    const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+    const g1 = deferred<void>();
+    const g2 = deferred<void>();
+    const prepareShape = vi.fn().mockImplementationOnce(() => g1.promise).mockImplementationOnce(() => g2.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    h.runner.abandon();
+    expect(h.runner.state.getState().phase).toBe('idle');
+    const second = h.runner.start();
+    g2.resolve();
+    await second;
+    expect(h.runner.state.getState().phase).toBe('running');
+    g1.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('running');
+    await h.runner.stop();
   });
 
   it("checks the readiness of the plan's provider on the frozen shape, with the run's signal", async () => {

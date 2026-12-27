@@ -12,13 +12,13 @@ import { virtualMicrophoneName } from '../../../lib/audio/virtualSpeaker';
 import type { LegName } from '../../../lib/conversation/types';
 import { describeCause, reportError } from '../../../lib/diagnostics/report';
 import { useAnalytics } from '../../../lib/analytics';
-import { useStageUnit } from '../../../lib/plan/fromStores';
+import { usePlan, useStageUnit } from '../../../lib/plan/fromStores';
 import { useAudioContext } from '../../../stores/audioStore';
 import { providerNameKey } from '../../../providers/nameKey';
 import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import { useKeepReplayAudio, useNavigateToSettings, useOptimizeSpeech, useOptimizeSpeechPrompt, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetOptimizeSpeech, useSetOptimizeSpeechPrompt, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
+import useSettingsStore, { useKeepReplayAudio, useNavigateToSettings, useOptimizeSpeech, useOptimizeSpeechPrompt, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetOptimizeSpeech, useSetOptimizeSpeechPrompt, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
 import { useProviderStore } from '../../../stores/providerStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
 import { optimizeTargetFromStore } from '../../../lib/textModel/optimizeTarget';
@@ -139,37 +139,42 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const setOptimizeSpeech = useSetOptimizeSpeech();
   const optimizePrompt = useOptimizeSpeechPrompt();
   const setOptimizePrompt = useSetOptimizeSpeechPrompt();
-  // Local draft with debounced persistence: typing never writes chrome.storage.sync per keystroke, and a failed
-  // write's store rollback never replaces the user's draft. Blur, unmount and Restore default flush immediately.
+  // Local draft with debounced persistence: typing never writes chrome.storage.sync per keystroke. `unsavedPrompt`
+  // stays true from the first local edit until a save settles with the store holding that value, so a failed save's
+  // store rollback never replaces the draft and blur/unmount retries it. Only an in-flight save suppresses store
+  // sync, never a historical value set: once settled, external preset changes update the draft normally.
   const [promptDraft, setPromptDraft] = useState(optimizePrompt);
   const promptRef = useRef(promptDraft);
   const promptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const promptDirty = useRef(false);
-  // Values this component put into (or originally read from) the store: own saves and their failure rollbacks.
-  const ownPromptValues = useRef(new Set([optimizePrompt]));
+  const unsavedPrompt = useRef(false);
+  const promptSaveToken = useRef<object | null>(null);
   const clearPromptTimer = () => {
     if (promptTimer.current !== null) { clearTimeout(promptTimer.current); promptTimer.current = null; }
   };
-  const commitPrompt = (value: string) => {
+  const savePrompt = (raw: string) => {
     clearPromptTimer();
-    const next = value.trim() ? value : DEFAULT_OPTIMIZE_INSTRUCTION;
-    promptDirty.current = false;
-    ownPromptValues.current.add(next);
-    promptRef.current = next;
-    setPromptDraft(next);
-    void setOptimizePrompt(next);
+    const value = raw.trim() ? raw : DEFAULT_OPTIMIZE_INSTRUCTION;
+    if (promptRef.current !== value) { promptRef.current = value; setPromptDraft(value); }
+    const token = {};
+    promptSaveToken.current = token;
+    void setOptimizePrompt(value).then(() => {
+      if (promptSaveToken.current !== token) return; // a newer local save owns the draft now
+      promptSaveToken.current = null;
+      // `writeInOrder` settles its storage write and any rollback before its promise resolves.
+      unsavedPrompt.current = useSettingsStore.getState().optimizeSpeechPrompt !== value || promptRef.current !== value;
+    });
   };
-  const commitPromptRef = useRef(commitPrompt);
-  commitPromptRef.current = commitPrompt;
+  const savePromptRef = useRef(savePrompt);
+  savePromptRef.current = savePrompt;
   useEffect(() => {
-    if (promptDirty.current || ownPromptValues.current.has(optimizePrompt)) return;
-    ownPromptValues.current = new Set([optimizePrompt]);
+    if (unsavedPrompt.current || promptSaveToken.current !== null || promptTimer.current !== null) return;
+    if (promptRef.current === optimizePrompt) return;
     promptRef.current = optimizePrompt;
     setPromptDraft(optimizePrompt);
   }, [optimizePrompt]);
   useEffect(() => () => {
     clearPromptTimer();
-    if (promptDirty.current) {
+    if (unsavedPrompt.current) {
       void setOptimizePrompt(promptRef.current.trim() ? promptRef.current : DEFAULT_OPTIMIZE_INSTRUCTION);
     }
   }, [setOptimizePrompt]);
@@ -184,9 +189,16 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
       }
     }
   }, [optimizeSpeech]);
+  // Same translation-provider priority as `readShapeFromStores` at Start, so the named recipient is the one a run
+  // will actually send translations, terms and background to (and recomputed when the plan/line-up changes).
+  const planState = usePlan();
+  const optimizePreferredIds = useMemo(
+    () => planState.state === 'ready' ? planState.plan.units.filter((u) => u.stages.includes('translation')).map((u) => u.provider.id) : [],
+    [planState],
+  );
   const optimizeTarget = useMemo(
-    () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels),
-    [providerEntries, providerModels],
+    () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels, optimizePreferredIds),
+    [providerEntries, providerModels, optimizePreferredIds],
   );
   const optimizeProviderLabel = optimizeTarget?.providerId
     ? t(providerNameKey(optimizeTarget.providerId), optimizeTarget.providerId)
@@ -356,7 +368,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
                 type="button"
                 className="preview-toggle"
                 disabled={isSessionActive || promptDraft === DEFAULT_OPTIMIZE_INSTRUCTION}
-                onClick={() => commitPrompt(DEFAULT_OPTIMIZE_INSTRUCTION)}
+                onClick={() => { promptRef.current = DEFAULT_OPTIMIZE_INSTRUCTION; setPromptDraft(DEFAULT_OPTIMIZE_INSTRUCTION); unsavedPrompt.current = true; savePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
               >
                 {t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}
               </button>
@@ -378,15 +390,15 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
             onChange={(e) => {
               const value = e.target.value;
               promptRef.current = value;
-              promptDirty.current = true;
+              unsavedPrompt.current = true;
               setPromptDraft(value);
               clearPromptTimer();
               promptTimer.current = setTimeout(() => {
                 promptTimer.current = null;
-                commitPromptRef.current(promptRef.current);
+                savePromptRef.current(promptRef.current);
               }, OPTIMIZE_PROMPT_DEBOUNCE_MS);
             }}
-            onBlur={() => { if (promptDirty.current) commitPrompt(promptRef.current); }}
+            onBlur={() => { if (unsavedPrompt.current) savePrompt(promptRef.current); }}
             disabled={isSessionActive}
           />
         </SettingRow>

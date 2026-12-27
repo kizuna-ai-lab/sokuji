@@ -115,7 +115,7 @@ describe("Local Native's speech session", () => {
     const opening = h.session.open();
     h.tts.failInit('no such model');
     await expect(opening).resolves.toBeUndefined();
-    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded' })]);
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', terminal: true })]);
     h.session.speak(1, 'Hello.', [0, 6], 'en');
     await flush();
     expect(h.tts.spoken).toEqual([]);

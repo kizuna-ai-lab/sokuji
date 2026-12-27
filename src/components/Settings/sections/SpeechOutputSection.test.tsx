@@ -846,16 +846,101 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Unmount value');
 
-    // A failed persistence rolls the store back, never the in-progress draft in the box.
+    // A failed persistence rolls the store back, never the in-progress draft in the box; blur retries it.
     settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
     const again = mount();
     const box2 = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     fireEvent.change(box2, { target: { value: 'Keep typing me' } });
     fireEvent.blur(box2);
-    await act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
     expect(box2.value).toBe('Keep typing me');
     expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Unmount value');
+    // Blur with an unsaved failed draft retries and succeeds.
+    fireEvent.blur(box2);
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Keep typing me');
     again.unmount();
+  });
+
+  it('retries a failed debounced save on unmount so typed text is never lost', async () => {
+    vi.useFakeTimers();
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: 'Stored prompt' });
+    settingsWrites.setSetting.mockClear();
+    const view = mount();
+    settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
+    const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Unsaved draft' } });
+    await act(async () => { vi.advanceTimersByTime(OPTIMIZE_PROMPT_DEBOUNCE_MS); });
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    expect(box.value).toBe('Unsaved draft');
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Stored prompt');
+    settingsWrites.setSetting.mockClear();
+
+    view.unmount();
+    await act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
+    const writes = settingsWrites.setSetting.mock.calls.filter(([k]) => k === 'settings.common.optimizeSpeechPrompt');
+    expect(writes.map(([, v]) => v)).toContain('Unsaved draft');
+  });
+
+  it('accepts an external preset restoring the default after a local custom save settled', async () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION });
+    mount();
+    const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'Local custom prompt' } });
+    fireEvent.blur(box);
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Local custom prompt');
+    expect(box.value).toBe('Local custom prompt');
+
+    // A session preset reloads stored settings into the store (including the default prompt).
+    act(() => { useSettingsStore.setState({ optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION }); });
+    expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+  });
+
+  it('names the same translation-priority recipient as Start when OpenAI and Gemini are both usable', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount();
+    const prevUnstored = useLineUpStore.getState().unstoredProvider;
+    try {
+      act(() => {
+        useProviderStore.setState({
+          entries: {
+            ...useProviderStore.getState().entries,
+            openai_text: {
+              settings: { translationModel: { listed: '', typed: 'gpt-openai-pick' } },
+              credentials: { apiKey: 'sk-openai' },
+              pair: { source: 'en', target: 'ja' },
+            } as never,
+            gemini_text: {
+              settings: { translationModel: { listed: '', typed: 'gemini-google-pick' } },
+              credentials: { apiKey: 'gk-gemini' },
+              pair: { source: 'en', target: 'ja' },
+            } as never,
+          },
+        });
+        useLineUpStore.setState({
+          lineUp: { transcription: 'soniox', translation: 'gemini_text', speech: 'soniox', summarisation: null },
+          stored: true,
+        });
+      });
+      expect(screen.getByText(/sent to gemini_text \(gemini-google-pick\) to polish each sentence/)).toBeInTheDocument();
+      expect(screen.queryByText(/sent to openai_text/)).toBeNull();
+
+      // Switching the line-up's translation provider updates the disclosed recipient and model.
+      act(() => {
+        useLineUpStore.setState({
+          lineUp: { transcription: 'soniox', translation: 'openai_text', speech: 'soniox', summarisation: null },
+          stored: true,
+        });
+      });
+      expect(screen.getByText(/sent to openai_text \(gpt-openai-pick\) to polish each sentence/)).toBeInTheDocument();
+      expect(screen.queryByText(/sent to gemini_text/)).toBeNull();
+    } finally {
+      act(() => {
+        useLineUpStore.setState({ lineUp: null, stored: false });
+        runsOn(prevUnstored);
+      });
+    }
   });
 
   it('hides the text-model hint once a configured text model with a key and model is in the store', () => {

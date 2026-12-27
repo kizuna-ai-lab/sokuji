@@ -112,7 +112,7 @@ export interface SonioxTtsStreamHandlers {
   // opposed to a socket that was genuinely idle. The caller
   // (`speech.ts`'s `failure`) uses it to decide whether a drop cost any
   // spoken output at all, and `scope` to say how much.
-  onError?: (code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope) => void;
+  onError?: (code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope, ref?: number) => void;
   /** A frame that would not parse: the caller decides what an episode of them is worth (choice 7). */
   onUnreadable?: (error: unknown) => void;
   /** A stream this component opened has ended — cleanly or not (choice 2, Task 7's fill-in). */
@@ -262,7 +262,8 @@ export class SonioxTtsStream {
             const hadActiveStream = this.hasLiveStream();
             const scope: SonioxTtsErrorScope =
               !connectionLevel && String(data.error_code) === SEGMENT_KILL_CODE ? 'segment' : 'all';
-            this.handlers.onError?.(String(data.error_code), data.error_message ?? '', hadActiveStream, scope);
+            const ref = (id ? this.segments.get(id)?.ref : undefined) ?? this.activeRef;
+            this.handlers.onError?.(String(data.error_code), data.error_message ?? '', hadActiveStream, scope, scope === 'segment' ? ref : undefined);
             this.handleStreamFailure(connectionLevel ? undefined : id);
           }
         } else if (data.audio && isLive && !wasDropped) {

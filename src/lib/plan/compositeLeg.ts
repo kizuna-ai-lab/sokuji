@@ -80,6 +80,8 @@ export class CompositeLeg {
   private readonly optimizer?: SpeechOptimizer;
   /** Translation rows still buffered for polish. Rows in another language or routed to another voice leave for `feed`. */
   private readonly optimizingRows = new Map<Ref, OptimizingRow>();
+  /** Refs whose closed translation actually went to `optimizer`: only their late tails are suppressed. */
+  private readonly optimizedRefs = new Set<Ref>();
 
   constructor(
     readonly name: LegName,
@@ -139,7 +141,7 @@ export class CompositeLeg {
       // utterance ended again. It is not passed on: nothing above the contract takes it. When optimizing, the one
       // closed-sentence polish already speaks exactly what review shows; a late tail is not read behind it.
       lateSpeech: (e) => {
-        if (this.ended || optimizer) return;
+        if (this.ended || (optimizer && this.optimizedRefs.has(e.ref))) return;
         voices.speak(this, e.ref, e.text, e.span, e.language);
         voices.end(this, e.ref);
       },
@@ -234,6 +236,7 @@ export class CompositeLeg {
     this.ended = true;
     this.feed.reset();
     this.optimizingRows.clear();
+    this.optimizedRefs.clear();
     this.optimizer?.cancelLeg(this.name);
   }
 
@@ -246,6 +249,7 @@ export class CompositeLeg {
       return;
     }
     const language = this.target;
+    this.optimizedRefs.add(ref);
     optimizer.start(this.name, ref, raw, (spoken) => {
       if (this.ended) return;
       this.voices.speak(this, ref, spoken, [0, spoken.length], language);

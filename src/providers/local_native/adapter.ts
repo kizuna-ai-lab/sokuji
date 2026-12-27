@@ -879,7 +879,7 @@ class NativeSession implements AdapterSession {
     if (this.ended || this.tts !== tts) return;
     this.dropTts(tts);
     this.ttsDeathSettle();
-    const notice = { code: 'tts_degraded' as const, message: `Speech synthesis stopped: ${error}` };
+    const notice = { code: 'tts_degraded' as const, message: `Speech synthesis stopped: ${error}`, terminal: true };
     if (this.live) this.emit('degraded', notice);
     else this.notices.push(notice);
   }

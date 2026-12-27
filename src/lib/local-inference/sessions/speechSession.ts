@@ -88,7 +88,7 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     queue = [];
     settleOver();
     dispose();
-    events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
+    events.degraded({ code: 'tts_degraded', message, terminal: true, ...(cause === undefined ? {} : { cause }) });
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */

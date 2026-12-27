@@ -94,7 +94,7 @@ export function startNativeSpeech(
     queue = [];
     settleOver();
     dispose();
-    events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { ...refusalParams(cause), cause }) });
+    events.degraded({ code: 'tts_degraded', message, terminal: true, ...(cause === undefined ? {} : { ...refusalParams(cause), cause }) });
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */

@@ -289,12 +289,12 @@ describe("a session of Soniox's speech unit", () => {
     expect(checkSpeech(log)).toEqual([]);
   });
 
-  it('a segment Soniox kills says tts_segment_lost, with its reason', async () => {
+  it('a segment Soniox kills says tts_segment_lost, with its reason and the killed segment ref', async () => {
     const { session, log, tts } = await setup();
-    session.speak(1, 'Hello.', [0, 6], 'en');
+    session.speak(7, 'Hello.', [0, 6], 'en');
     tts().receive(chunk('utt-1-1', 2400));
     tts().receive(JSON.stringify({ stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' }));
-    expect(degradedOf(log)).toEqual([{ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408' }]);
+    expect(degradedOf(log)).toEqual([{ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408', ref: 7 }]);
     expect(checkSpeech(log)).toEqual([]);
   });
 
@@ -328,7 +328,7 @@ describe("a session of Soniox's speech unit", () => {
   it('with no key for speech: opening says speech is degraded, once, and nothing else ever happens', async () => {
     const { session, sockets, opening, log } = create({ credentials: { region: 'us', stt: 'stt-key' } });
     await opening;
-    expect(degradedOf(log)).toEqual([{ code: 'tts_degraded', message: 'No TTS key was issued for this leg: it runs text-only.' }]);
+    expect(degradedOf(log)).toEqual([{ code: 'tts_degraded', message: 'No TTS key was issued for this leg: it runs text-only.', terminal: true }]);
     await session.open();
     session.speak(2, 'Hello.', [0, 6], 'en');
     session.speak(3, 'Hola.', [0, 5], 'es', 'participant');

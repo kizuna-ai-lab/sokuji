@@ -261,7 +261,7 @@ export class LegSpeech {
     stream.setHandlers({
       onAudio: (pcm, info) => { if (stream === this.stream) this.onAudio(pcm, info.streamId, info.ref, info.span, info.speed); },
       onSegmentEnd: (end) => { if (stream === this.stream) this.onSegmentEnd(end); },
-      onError: (code, message, hadActiveStream, scope) => { if (stream === this.stream) this.failure(code, message, hadActiveStream, scope); },
+      onError: (code, message, hadActiveStream, scope, ref) => { if (stream === this.stream) this.failure(code, message, hadActiveStream, scope, ref); },
       onUnreadable: (error) => { if (stream === this.stream) this.unreadable(error); },
     });
     return stream;
@@ -419,7 +419,7 @@ export class LegSpeech {
     for (const op of this.pending) if (op.kind === 'text') this.hold(op.tag, op.text);
   }
 
-  private failure(code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope): void {
+  private failure(code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope, ref?: Ref): void {
     // A drop that cost no speech is recovered silently the next time text needs the socket.
     if (this.closed || !hadActiveStream) return;
     const reported = this.reported;
@@ -427,7 +427,7 @@ export class LegSpeech {
     this.reported = scope;
     // The client's own verdict on what it heard, not a server frame: out, as the old client logged it (`SonioxClient.ts:1472`).
     this.frame('out', 'tts.degraded', { code, message, scope });
-    this.o.events.degraded({ code: scope === 'segment' ? 'tts_segment_lost' : 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}` });
+    this.o.events.degraded({ code: scope === 'segment' ? 'tts_segment_lost' : 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}`, ...(scope === 'segment' && ref !== undefined ? { ref } : {}) });
   }
 
   /** The Logs only, on the ok → failing transition (choice 7): the old client dropped such a frame silently, and it costs the user nothing to act on. */
