@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Kung paano pakikinisin ng text model ang bawat salin. Iwanang blangko para gamitin ang default na tagubilin.",
     "optimizeSpeechResetPrompt": "Ibalik ang default",
     "optimizeSpeechRecipient": "Ang narinig at ang salin nito (pati ang iyong mga termino at background, kung nakatakda) ay ipinapadala sa {{provider}} ({{model}}) para pakinisin ang bawat pangungusap bago mo piliin ang “Ipadala”.",
+    "optimizeSpeechInClear": "Gumagamit ang address na ito ng http:// na walang encryption, kaya ipinapadala ang usapan mo nang hindi naka-encrypt. Gamitin lang ito sa network na pinagkakatiwalaan mo.",
     "reviewSpeechOptimizing": "Pinapaganda ang salin",
     "reviewSpeechOriginal": "Orihinal na salin",
     "reviewSpeechAid": "Pigilan muna ang isinalin kong pagsasalita at ipakita ang narinig at ang sasabihin. Pipiliin ko ang Ipadala o Laktawan sa bawat pangungusap bago ito marinig sa meeting.",

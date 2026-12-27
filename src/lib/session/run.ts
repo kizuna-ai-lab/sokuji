@@ -344,6 +344,7 @@ export class Run {
           ...(shape.shared.words ? { words: shape.shared.words } : {}),
           ...(shape.optimizePrompt !== undefined ? { customPrompt: shape.optimizePrompt } : {}),
           heard: (leg, ref) => this.reviewView(leg).item(ref).source,
+          voiceGone: (leg) => this.terminalTtsVoices.has(leg),
           canSpeak: (leg, ref) => !this.ending && !this.reviewSkipped.has(reviewKey(leg, ref)),
           onSpoken: (leg, ref, text) => this.agentTextFeed.spokenText(leg, ref, text),
           onChange: () => { if (!this.ending) this.publishReview(); },
@@ -1180,7 +1181,6 @@ export class Run {
         if (this.reviewSkipped.has(key) || this.isApproved(leg, ref, view)) continue;
         if (this.terminalTtsVoices.has(leg) && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) {
           // Synthesis on this voice is already permanently gone: mark unsent and abort, never offer a dead Send.
-          // Safe now because SpeechOptimizer.start begins runJob (registering settle/transport) before onChange.
           this.retireReviewSpeech(leg, ref);
           continue;
         }

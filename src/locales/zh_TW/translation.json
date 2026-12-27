@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "告訴文字模型怎樣潤飾每句譯文。留空則使用預設要求。",
     "optimizeSpeechResetPrompt": "還原預設值",
     "optimizeSpeechRecipient": "聽到的原文和譯文（以及你設定的術語和背景）會傳給 {{provider}}（{{model}}），在你選擇「傳送」之前逐句潤飾。",
+    "optimizeSpeechInClear": "這個位址使用未加密的 http://，對話內容會以明文傳送。請只在可信任的網路中使用。",
     "reviewSpeechOptimizing": "正在潤飾譯文",
     "reviewSpeechOriginal": "潤飾前的譯文",
     "reviewSpeechAid": "暫緩播報我的翻譯，顯示聽到的原文和將要說的內容。每句由我選擇傳送或略過，之後會議才會聽到。",

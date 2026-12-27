@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Cómo debe pulir el modelo de texto cada traducción. Déjalo en blanco para usar la instrucción predeterminada.",
     "optimizeSpeechResetPrompt": "Restaurar valor predeterminado",
     "optimizeSpeechRecipient": "Lo que se oyó y su traducción (además de tus términos y el contexto, si los has definido) se envían a {{provider}} ({{model}}) para pulir cada frase antes de que elijas «Enviar».",
+    "optimizeSpeechInClear": "Esta dirección usa http:// sin cifrar, así que tu conversación se envía sin cifrado. Úsala solo en una red de confianza.",
     "reviewSpeechOptimizing": "Mejorando la traducción",
     "reviewSpeechOriginal": "Traducción original",
     "reviewSpeechAid": "Retiene mi voz traducida y muestra lo que se oyó y lo que se dirá. Elijo Enviar u Omitir para cada frase antes de que la reunión la oiga.",

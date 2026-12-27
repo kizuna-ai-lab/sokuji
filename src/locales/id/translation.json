@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Cara model teks memoles setiap terjemahan. Biarkan kosong untuk memakai instruksi default.",
     "optimizeSpeechResetPrompt": "Pulihkan default",
     "optimizeSpeechRecipient": "Ucapan yang terdengar dan terjemahannya (serta istilah dan latar belakang Anda, jika diatur) dikirim ke {{provider}} ({{model}}) untuk memoles setiap kalimat sebelum Anda memilih “Kirim”.",
+    "optimizeSpeechInClear": "Alamat ini memakai http:// tanpa enkripsi, jadi percakapan Anda dikirim tanpa enkripsi. Gunakan hanya di jaringan yang Anda percayai.",
     "reviewSpeechOptimizing": "Menyempurnakan terjemahan",
     "reviewSpeechOriginal": "Terjemahan asli",
     "reviewSpeechAid": "Tahan ucapan terjemahan saya dan tampilkan apa yang terdengar dan apa yang akan diucapkan. Saya memilih Kirim atau Lewati untuk setiap kalimat sebelum rapat mendengarnya.",

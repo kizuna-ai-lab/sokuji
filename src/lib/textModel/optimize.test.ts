@@ -260,4 +260,30 @@ describe('SpeechOptimizer', () => {
     expect(quick.reviewRefs()).toEqual([]);
     quick.close();
   });
+
+  it('sends nothing to the model for a voice that is gone: dropped by its listener, or kept as translated', async () => {
+    const transport = vi.fn(async () => okAnswer('Polished'));
+    const make = (onChange: (o: SpeechOptimizer) => void) => {
+      const optimizer: SpeechOptimizer = new SpeechOptimizer({
+        clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
+        target: targetOf(transport), voiceGone: (leg) => leg === 'speaker', onChange: () => onChange(optimizer),
+      });
+      return optimizer;
+    };
+    const dropped = vi.fn();
+    const retiring = make((o) => { if (o.itemFor('speaker', 2)) o.cancel('speaker', 2); });
+    retiring.start('speaker', 2, 'Original', dropped);
+    const kept = vi.fn();
+    const keeping = make(() => {});
+    keeping.start('speaker', 3, 'Original', kept);
+    await flush();
+
+    expect(transport).not.toHaveBeenCalled();
+    expect(dropped).not.toHaveBeenCalled();
+    expect(retiring.reviewRefs()).toEqual([]);
+    expect(kept).toHaveBeenCalledExactlyOnceWith('Original');
+    expect(keeping.itemFor('speaker', 3)).toEqual({ text: 'Original', raw: 'Original', pending: false });
+    retiring.close();
+    keeping.close();
+  });
 });

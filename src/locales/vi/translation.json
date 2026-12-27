@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Cách mô hình văn bản trau chuốt từng bản dịch. Để trống để dùng hướng dẫn mặc định.",
     "optimizeSpeechResetPrompt": "Khôi phục mặc định",
     "optimizeSpeechRecipient": "Nội dung nghe được và bản dịch (cùng thuật ngữ và bối cảnh của bạn, nếu có) được gửi đến {{provider}} ({{model}}) để trau chuốt từng câu trước khi bạn chọn “Gửi”.",
+    "optimizeSpeechInClear": "Địa chỉ này dùng http:// không mã hóa, nên cuộc trò chuyện của bạn được gửi đi mà không mã hóa. Chỉ dùng trên mạng bạn tin cậy.",
     "reviewSpeechOptimizing": "Đang cải thiện bản dịch",
     "reviewSpeechOriginal": "Bản dịch ban đầu",
     "reviewSpeechAid": "Giữ lại lời nói đã dịch của tôi và hiển thị nội dung nghe được cùng nội dung sẽ nói. Tôi chọn Gửi hoặc Bỏ qua cho từng câu trước khi cuộc họp nghe thấy.",

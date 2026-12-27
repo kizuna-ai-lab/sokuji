@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Wie das Textmodell jede Übersetzung überarbeiten soll. Leer lassen, um die Standardanweisung zu verwenden.",
     "optimizeSpeechResetPrompt": "Standard wiederherstellen",
     "optimizeSpeechRecipient": "Das Gehörte und seine Übersetzung (sowie Ihre Begriffe und der Hintergrund, falls angegeben) werden an {{provider}} ({{model}}) gesendet, um jeden Satz zu verbessern, bevor Sie „Senden“ wählen.",
+    "optimizeSpeechInClear": "Diese Adresse verwendet unverschlüsseltes http://, daher wird Ihr Gespräch unverschlüsselt gesendet. Verwenden Sie sie nur in einem Netzwerk, dem Sie vertrauen.",
     "reviewSpeechOptimizing": "Übersetzung wird verbessert",
     "reviewSpeechOriginal": "Ursprüngliche Übersetzung",
     "reviewSpeechAid": "Meine übersetzte Sprache zurückhalten und zeigen, was gehört wurde und was gesprochen wird. Ich wähle für jeden Satz Senden oder Überspringen, bevor das Meeting ihn hört.",

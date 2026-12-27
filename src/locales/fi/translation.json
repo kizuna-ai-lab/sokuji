@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Miten tekstimallin tulee viimeistellä kukin käännös. Jätä tyhjäksi, jos haluat käyttää oletusohjetta.",
     "optimizeSpeechResetPrompt": "Palauta oletus",
     "optimizeSpeechRecipient": "Kuultu puhe ja sen käännös (sekä termisi ja taustatiedot, jos ne on asetettu) lähetetään palveluun {{provider}} ({{model}}) kunkin lauseen viimeistelyä varten, ennen kuin valitset ”Lähetä”.",
+    "optimizeSpeechInClear": "Tämä osoite käyttää salaamatonta http://-yhteyttä, joten keskustelusi lähetetään salaamattomana. Käytä sitä vain luotetussa verkossa.",
     "reviewSpeechOptimizing": "Parannetaan käännöstä",
     "reviewSpeechOriginal": "Alkuperäinen käännös",
     "reviewSpeechAid": "Pidättää käännetyn puheeni ja näyttää, mitä kuultiin ja mitä sanotaan. Valitsen jokaiselle lauseelle Lähetä tai Ohita, ennen kuin kokous kuulee sen.",

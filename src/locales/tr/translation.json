@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Metin modelinin her çeviriyi nasıl düzelteceği. Varsayılan yönergeyi kullanmak için boş bırakın.",
     "optimizeSpeechResetPrompt": "Varsayılana dön",
     "optimizeSpeechRecipient": "Duyulanlar ve çevirisi (ayarlandıysa terimleriniz ve arka plan bilgisiyle birlikte), siz “Gönder” seçeneğini seçmeden önce her cümleyi iyileştirmek için {{provider}} ({{model}}) hizmetine gönderilir.",
+    "optimizeSpeechInClear": "Bu adres şifrelenmemiş http:// kullanıyor; bu nedenle konuşmanız şifrelenmeden gönderilir. Yalnızca güvendiğiniz bir ağda kullanın.",
     "reviewSpeechOptimizing": "Çeviri iyileştiriliyor",
     "reviewSpeechOriginal": "İlk çeviri",
     "reviewSpeechAid": "Çevrilmiş konuşmamı bekletir, duyulanı ve söylenecek olanı gösterir. Toplantı duymadan önce her cümle için Gönder veya Atla seçerim.",

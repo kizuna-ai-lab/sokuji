@@ -972,7 +972,7 @@ describe('LegSpeech round-4 row completion and home routing', () => {
 
     expect(kinds('speechEnded').map((e) => e.payload)).toEqual([{ ref: 2 }]);
     expect(degraded()).toEqual([]); // deliberate recycle says nothing to the user
-    close();
+    speech.close();
   });
 
   it('routes speechEnded of a foreign row through its home events on immediate and stream-ended paths, keeping homes until then', async () => {
@@ -992,7 +992,7 @@ describe('LegSpeech round-4 row completion and home routing', () => {
     speech.setOn(false);
     speech.endUtterance(9);
     expect(home2.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 9 }]);
-    close();
+    speech.close();
   });
 
   it('emits speechEnded on recycle for a pending end marker with no pending text when a connect is let go', async () => {

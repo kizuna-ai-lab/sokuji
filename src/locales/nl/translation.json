@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Hoe het tekstmodel elke vertaling moet bijwerken. Laat leeg om de standaardinstructie te gebruiken.",
     "optimizeSpeechResetPrompt": "Standaard herstellen",
     "optimizeSpeechRecipient": "Wat is gehoord en de vertaling daarvan (plus je termen en achtergrond, indien ingesteld) worden naar {{provider}} ({{model}}) gestuurd om elke zin te verbeteren voordat je ‘Verzenden’ kiest.",
+    "optimizeSpeechInClear": "Dit adres gebruikt onversleuteld http://, dus je gesprek wordt onversleuteld verzonden. Gebruik het alleen op een netwerk dat je vertrouwt.",
     "reviewSpeechOptimizing": "Vertaling wordt verbeterd",
     "reviewSpeechOriginal": "Oorspronkelijke vertaling",
     "reviewSpeechAid": "Houd mijn vertaalde spraak vast en toon wat is gehoord en wat wordt uitgesproken. Ik kies per zin Verzenden of Overslaan voordat de vergadering die hoort.",

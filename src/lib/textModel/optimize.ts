@@ -108,6 +108,8 @@ export interface SpeechOptimizerDeps {
   customPrompt?: string;
   /** What was heard for a sentence, sent along for reference; blank or absent: the translation goes alone. */
   heard?(leg: LegName, ref: number): string;
+  /** Whether a leg's voice is gone for good: nothing can speak its sentences, so none is sent to the model. */
+  voiceGone?(leg: LegName): boolean;
   /** Whether a finished result may still be spoken (false once skipped or cleared). */
   canSpeak?: (leg: LegName, ref: number) => boolean;
   /** Called with the text that will be spoken, before TTS is asked for it. */
@@ -170,8 +172,17 @@ export class SpeechOptimizer {
       controller, externallyCancelled: false,
     };
     this.jobs.set(key, job);
+    if (this.deps.voiceGone?.(leg)) {
+      // No request: the listener retires the sentence as unsent. One it keeps (audio already made) stays as translated.
+      job.pending = false;
+      this.deps.onChange();
+      if (this.jobs.get(key) !== job) return;
+      this.deps.onSpoken?.(leg, ref, raw);
+      deliver(raw);
+      return;
+    }
     // Start (and register `job.settle` / the abortable call) before notifying: a listener such as review may
-    // immediately skip/cancel this job for a voice already known to be gone, and must have a live call to abort.
+    // immediately skip/cancel this job, and must have a live call to abort.
     void this.runJob(job, deliver);
     this.deps.onChange();
   }

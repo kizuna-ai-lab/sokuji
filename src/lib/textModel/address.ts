@@ -51,7 +51,12 @@ export function compatibleAddressProblem(raw: string): AddressProblem | null {
  * never a reason to refuse (a model served on the user's own network usually has no certificate).
  */
 export function sendsKeyInClear(baseUrl: string, apiKey: string): boolean {
-  if (apiKey.trim() === '' || compatibleAddressProblem(baseUrl) !== null) return false;
+  return apiKey.trim() !== '' && sendsInClear(baseUrl);
+}
+
+/** A usable plain-http address off this computer: whatever is sent to it, key or text, crosses the network unencrypted. */
+export function sendsInClear(baseUrl: string): boolean {
+  if (compatibleAddressProblem(baseUrl) !== null) return false;
   const url = new URL(normaliseBaseUrl(baseUrl));
   return url.protocol === 'http:' && !LOCAL_HOSTS.has(url.hostname);
 }

@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Como o modelo de texto deve aperfeiçoar cada tradução. Deixe em branco para utilizar a instrução predefinida.",
     "optimizeSpeechResetPrompt": "Repor predefinição",
     "optimizeSpeechRecipient": "O que foi ouvido e a tradução (além dos seus termos e do contexto, se definidos) são enviados para {{provider}} ({{model}}) para aperfeiçoar cada frase antes de escolher “Enviar”.",
+    "optimizeSpeechInClear": "Este endereço usa http:// sem encriptação, pelo que a sua conversa é enviada sem encriptação. Use-o apenas numa rede de confiança.",
     "reviewSpeechOptimizing": "A melhorar a tradução",
     "reviewSpeechOriginal": "Tradução original",
     "reviewSpeechAid": "Retém a minha fala traduzida e mostra o que foi ouvido e o que será dito. Escolho Enviar ou Ignorar para cada frase antes de a reunião a ouvir.",

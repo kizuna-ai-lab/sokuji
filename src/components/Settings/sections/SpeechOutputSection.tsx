@@ -23,6 +23,7 @@ import useSettingsStore, { useKeepReplayAudio, useNavigateToSettings, useOptimiz
 import { useProviderStore } from '../../../stores/providerStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
 import { optimizeModelIdsVersion, optimizeTargetFromStore, subscribeOptimizeModelIds } from '../../../lib/textModel/optimizeTarget';
+import { sendsInClear } from '../../../lib/textModel/address';
 import { prepareSpeechOptimize } from '../../../app/loadStores';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
@@ -392,6 +393,9 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
                 </p>
               ) : (
                 <p className="setting-description">{t('simpleConfig.optimizeSpeechNeedsTextModel', 'Choose or enter a text model in Accounts and keys (OpenAI, Gemini, or a compatible service) to optimize translations.')}</p>
+              )}
+              {optimizeTarget?.baseUrl && sendsInClear(optimizeTarget.baseUrl) && (
+                <div className="validation-message caution">{t('simpleConfig.optimizeSpeechInClear', 'This address uses http://, which is not encrypted: your conversation is sent as plain text. Use it only on a network you trust.')}</div>
               )}
             </>
           )}

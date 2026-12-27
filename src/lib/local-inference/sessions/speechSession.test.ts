@@ -56,9 +56,12 @@ describe('local speechSession round-4 completion home and synthesis epoch', () =
     expect(h.of('speechEnded')).toEqual([{ ref: 7, home: 'speaker' }]);
     h.session.setOn(true);
 
+    h.tts.holdGenerate = true; // the row is still being synthesized when the engine dies
     h.session.speak(8, 'Dies mid-row.', [0, 12], 'en', 'speaker');
     await flush();
     h.session.endUtterance(8);
+    await flush();
+    expect(h.of('speechEnded')).toHaveLength(1); // row 8 is not complete yet
     h.tts.die(); // terminal engine failure -> completes pending row with its home
     await flush();
     expect(h.of('speechEnded')[1]).toEqual({ ref: 8, home: 'speaker' });

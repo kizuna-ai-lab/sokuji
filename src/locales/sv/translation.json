@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Hur textmodellen ska putsa varje översättning. Lämna tomt för att använda standardinstruktionen.",
     "optimizeSpeechResetPrompt": "Återställ standard",
     "optimizeSpeechRecipient": "Det som hördes och dess översättning (samt dina termer och bakgrunden, om de är angivna) skickas till {{provider}} ({{model}}) för att putsa varje mening innan du väljer ”Skicka”.",
+    "optimizeSpeechInClear": "Den här adressen använder okrypterad http://, så ditt samtal skickas okrypterat. Använd den bara i ett nätverk du litar på.",
     "reviewSpeechOptimizing": "Förbättrar översättningen",
     "reviewSpeechOriginal": "Ursprunglig översättning",
     "reviewSpeechAid": "Håll kvar mitt översatta tal och visa vad som hördes och vad som kommer att sägas. Jag väljer Skicka eller Hoppa över för varje mening innan mötet hör den.",

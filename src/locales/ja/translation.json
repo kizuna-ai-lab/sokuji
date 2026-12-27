@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "テキストモデルが各訳文をどう整えるかの指示です。空欄にすると既定の指示を使います。",
     "optimizeSpeechResetPrompt": "既定に戻す",
     "optimizeSpeechRecipient": "聞き取った内容とその訳文（設定している場合は用語と背景も）を {{provider}}（{{model}}）に送り、「送信」を選ぶ前に一文ずつ整えます。",
+    "optimizeSpeechInClear": "このアドレスは暗号化されない http:// を使うため、会話の内容は暗号化されずに送信されます。信頼できるネットワークでのみ使ってください。",
     "reviewSpeechOptimizing": "訳文を整えています",
     "reviewSpeechOriginal": "整える前の訳文",
     "reviewSpeechAid": "翻訳音声をいったん止めて、聞き取った内容とこれから話す内容を表示します。会議に流れる前に、文ごとに「送信」か「スキップ」を選びます。",

@@ -974,6 +974,44 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     }
   });
 
+  it('warns when the recipient is a plain-http address off this computer, with no key too', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount();
+    const prevUnstored = useLineUpStore.getState().unstoredProvider;
+    const WARNING = /your conversation is sent as plain text/;
+    const at = (baseUrl: string) => act(() => {
+      useProviderStore.setState({
+        entries: {
+          ...useProviderStore.getState().entries,
+          openai_compatible: {
+            settings: { translationModel: { listed: '', typed: 'qwen' } },
+            credentials: { baseUrl, apiKey: '' },
+            pair: { source: 'en', target: 'ja' },
+          } as never,
+        },
+      });
+      useLineUpStore.setState({
+        lineUp: { transcription: 'soniox', translation: 'openai_compatible', speech: 'soniox', summarisation: null },
+        stored: true,
+      });
+    });
+    try {
+      at('http://192.168.1.10:11434/v1');
+      expect(screen.getByText(/192\.168\.1\.10:11434\/v1\) \(qwen\)/)).toBeInTheDocument();
+      expect(screen.getByText(WARNING)).toBeInTheDocument();
+      at('http://localhost:11434/v1');
+      expect(screen.getByText(/localhost:11434\/v1\) \(qwen\)/)).toBeInTheDocument();
+      expect(screen.queryByText(WARNING)).toBeNull();
+      at('https://192.168.1.10/v1');
+      expect(screen.queryByText(WARNING)).toBeNull();
+    } finally {
+      act(() => {
+        useLineUpStore.setState({ lineUp: null, stored: false });
+        runsOn(prevUnstored);
+      });
+    }
+  });
+
   it('names the same translation-priority recipient as Start when OpenAI and Gemini are both usable', () => {
     useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
     mount();

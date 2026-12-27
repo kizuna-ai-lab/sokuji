@@ -534,6 +534,7 @@
     "optimizeSpeechPromptAid": "Cara model teks menggilap setiap terjemahan. Biarkan kosong untuk menggunakan arahan lalai.",
     "optimizeSpeechResetPrompt": "Pulihkan lalai",
     "optimizeSpeechRecipient": "Perkara yang didengar dan terjemahannya (serta istilah dan latar belakang anda, jika ditetapkan) dihantar kepada {{provider}} ({{model}}) untuk menggilap setiap ayat sebelum anda memilih “Hantar”.",
+    "optimizeSpeechInClear": "Alamat ini menggunakan http:// tanpa penyulitan, jadi perbualan anda dihantar tanpa disulitkan. Gunakannya hanya pada rangkaian yang anda percayai.",
     "reviewSpeechOptimizing": "Memperbaik terjemahan",
     "reviewSpeechOriginal": "Terjemahan asal",
     "reviewSpeechAid": "Tahan pertuturan terjemahan saya dan tunjukkan apa yang didengar dan apa yang akan dituturkan. Saya memilih Hantar atau Langkau bagi setiap ayat sebelum mesyuarat mendengarnya.",

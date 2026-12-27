@@ -726,7 +726,7 @@ describe('runner — optimize translation before review', () => {
     await flush();
     expect(h.waiting()).toEqual([]);
     expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
-    expect(h.model!.calls[0]?.signal.aborted).toBe(true); // started then immediately aborted on a voice that cannot speak
+    expect(h.model!.calls).toHaveLength(0); // nothing is sent to the model for a voice that cannot speak
     await h.runner.stop();
   });
 
@@ -966,7 +966,7 @@ describe('runner — optimize translation before review', () => {
     // A later sentence that never synthesized still never offers a dead Send.
     exchange(h.speakerEvents(), 10, 'Unsynthesizable', '合成不可', 'o2');
     await flush();
-    await h.model!.respond(1, 'Polished after death');
+    expect(h.model!.calls).toHaveLength(1); // only the first sentence was ever sent to the model
     expect(h.waiting().map((i) => i.ref)).not.toContain(11);
     await h.runner.stop();
   });
