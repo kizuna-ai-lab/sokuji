@@ -2151,3 +2151,21 @@ describe('languages and line-up — the WebGPU recognition filter', () => {
     expect(screen.queryByRole('switch', { name: FILTER })).toBeNull();
   });
 });
+
+describe('Optimize translation before speaking', () => {
+  const LABEL = 'Optimize translation before speaking';
+  it('is on the Translation card itself, outside the service options, whichever service translates', () => {
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'bing', speech: 'edge', summarisation: null }, stored: true });
+    runsOn('soniox');
+    const { unmount } = render(<LineUpCategory locked={false} />);
+    const toggle = screen.getByRole('switch', { name: LABEL });
+    expect(toggle.closest('.lineup-stage')).toBe(document.getElementById('lineup-translation-section'));
+    expect(toggle.closest('.lineup-stage__options')).toBeNull();
+    unmount();
+
+    // One service for the transcription and the translation: the translation's part of the shared card.
+    useLineUpStore.setState({ lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null }, stored: true });
+    render(<LineUpCategory locked={false} />);
+    expect(screen.getByRole('switch', { name: LABEL }).closest('.lineup-stage__part')).toBe(document.getElementById('lineup-translation-part-section'));
+  });
+});

@@ -529,6 +529,7 @@
     "optimizeSpeech": "Übersetzung vor dem Sprechen verbessern",
     "optimizeSpeechAid": "Mit Ihrem Textmodell meine übersetzte Sprache natürlicher machen und offensichtliche Wortfehler beheben, bevor sie gesprochen wird. Erfordert „Vor dem Sprechen prüfen“.",
     "optimizeSpeechNeedsReview": "Schalten Sie „Vor dem Sprechen prüfen“ ein, um Übersetzungen vor dem Sprechen zu verbessern. Ihre Einstellung bleibt erhalten.",
+    "optimizeSpeechOneService": "Dieser Dienst übersetzt und spricht in einem Schritt, daher lässt sich die Übersetzung vor dem Sprechen nicht verbessern. Wählen Sie getrennte Dienste für Übersetzung und Sprache. Ihre Einstellung bleibt erhalten.",
     "optimizeSpeechNeedsTextModel": "Wählen Sie unter „Konten und Schlüssel“ ein Textmodell aus oder geben Sie eines ein (OpenAI, Gemini oder ein kompatibler Dienst), um Übersetzungen zu verbessern.",
     "optimizeSpeechPrompt": "Anweisungen zur Verbesserung",
     "optimizeSpeechPromptAid": "Wie das Textmodell jede Übersetzung überarbeiten soll. Leer lassen, um die Standardanweisung zu verwenden.",

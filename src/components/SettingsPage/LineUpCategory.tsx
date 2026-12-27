@@ -55,6 +55,7 @@ import { useAuthContext } from '../providers/useAuthContext';
 import { SpeechSection } from '../Settings/sections/SpeechSection';
 import { asSonioxRegion, SONIOX_REGION_LABELS } from '../../lib/soniox/regions';
 import { LocalVoices } from './LocalVoices';
+import { OptimizeSpeech } from './OptimizeSpeech';
 import { providerTarget } from './accountRows';
 import { targetToCategory } from './categories';
 import type { AnyProvider } from '../../lib/provider/types';
@@ -728,6 +729,7 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
               {refusalLine(stage)}
               {checkWords(stage)}
               {stageOptions(stage, id, stages)}
+              {stage === 'translation' && <OptimizeSpeech locked={locked} />}
             </>
           ));
           const selectFor = (stage: RunStage, label: string) => {

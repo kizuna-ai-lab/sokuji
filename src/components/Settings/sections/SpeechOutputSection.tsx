@@ -1,6 +1,6 @@
 // src/components/Settings/sections/SpeechOutputSection.tsx
-import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Info, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import React, { useId, useMemo } from 'react';
+import { Info, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
 import './LocalSettingsControls.scss';
@@ -13,18 +13,13 @@ import { virtualMicrophoneName } from '../../../lib/audio/virtualSpeaker';
 import type { LegName } from '../../../lib/conversation/types';
 import { describeCause, reportError } from '../../../lib/diagnostics/report';
 import { useAnalytics } from '../../../lib/analytics';
-import { usePlan, useStageUnit } from '../../../lib/plan/fromStores';
+import { useStageUnit } from '../../../lib/plan/fromStores';
 import { useAudioContext } from '../../../stores/audioStore';
 import { providerNameKey } from '../../../providers/nameKey';
 import { FIXED_SPEED_RANGE, MAX_SPEED_RANGE, RATE_EPSILON } from '../../../lib/audio/speed/setting';
 import { edgeProvider } from '../../../providers/edge/provider';
 import { presentProviders } from '../../../providers/registry';
-import useSettingsStore, { useKeepReplayAudio, useNavigateToSettings, useOptimizeSpeech, useOptimizeSpeechPrompt, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetOptimizeSpeech, useSetOptimizeSpeechPrompt, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
-import { useProviderStore } from '../../../stores/providerStore';
-import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
-import { optimizeModelIdsVersion, optimizeTargetFromStore, subscribeOptimizeModelIds } from '../../../lib/textModel/optimizeTarget';
-import { sendsInClear } from '../../../lib/textModel/address';
-import { prepareSpeechOptimize } from '../../../app/loadStores';
+import { useKeepReplayAudio, useNavigateToSettings, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -92,10 +87,6 @@ function VoiceLine({ leg, locked }: { leg: LegName; locked: boolean }) {
  * own output. Every row reads and writes the stores slice 1 taught the
  * model to read, so what the page shows is what the routing does.
  */
-const SIGNED_OUT_AUTH = { signedIn: false, getToken: async () => null };
-
-/** How long the optimization prompt waits after the last keystroke before its one storage write. */
-export const OPTIMIZE_PROMPT_DEBOUNCE_MS = 600;
 
 const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActive, className = '' }) => {
   const { t } = useTranslation();
@@ -138,88 +129,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const { myLegRuns, theirLegRuns, recaptured, otherOn, themOn } = hearing;
   // The switches' rules (on, locked, greyed, the reason) are the one set the drawing and the list read too.
   const { switches } = useSessionSwitches(isSessionActive);
-  const optimizeSpeech = useOptimizeSpeech();
-  const setOptimizeSpeech = useSetOptimizeSpeech();
-  const optimizePrompt = useOptimizeSpeechPrompt();
-  const setOptimizePrompt = useSetOptimizeSpeechPrompt();
-  // Local draft with debounced persistence: typing never writes chrome.storage.sync per keystroke. `unsavedPrompt`
-  // stays true from the first local edit until a save settles with the store holding that value, so a failed save's
-  // store rollback never replaces the draft and blur/unmount retries it. Only an in-flight save suppresses store
-  // sync, never a historical value set: once settled, external preset changes update the draft normally.
-  const [promptDraft, setPromptDraft] = useState(optimizePrompt);
-  const promptRef = useRef(promptDraft);
-  const promptTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const unsavedPrompt = useRef(false);
-  const promptSaveToken = useRef<object | null>(null);
-  const clearPromptTimer = () => {
-    if (promptTimer.current !== null) { clearTimeout(promptTimer.current); promptTimer.current = null; }
-  };
-  const savePrompt = (raw: string) => {
-    clearPromptTimer();
-    const value = raw.trim() ? raw : DEFAULT_OPTIMIZE_INSTRUCTION;
-    // Keep a blank draft visible while the user is still editing; blur normalizes what the textarea displays.
-    const token = {};
-    promptSaveToken.current = token;
-    void setOptimizePrompt(value).then(() => {
-      if (promptSaveToken.current !== token) return; // a newer local save owns the draft now
-      promptSaveToken.current = null;
-      const current = promptRef.current;
-      unsavedPrompt.current = useSettingsStore.getState().optimizeSpeechPrompt !== value || (current.trim() ? current : DEFAULT_OPTIMIZE_INSTRUCTION) !== value;
-    });
-  };
-  const savePromptRef = useRef(savePrompt);
-  savePromptRef.current = savePrompt;
-  useEffect(() => {
-    if (unsavedPrompt.current || promptSaveToken.current !== null || promptTimer.current !== null) return;
-    if (promptRef.current === optimizePrompt || (promptRef.current.trim() === '' && optimizePrompt === DEFAULT_OPTIMIZE_INSTRUCTION)) return;
-    promptRef.current = optimizePrompt;
-    setPromptDraft(optimizePrompt);
-  }, [optimizePrompt]);
-  useEffect(() => () => {
-    clearPromptTimer();
-    if (unsavedPrompt.current) {
-      void setOptimizePrompt(promptRef.current.trim() ? promptRef.current : DEFAULT_OPTIMIZE_INSTRUCTION);
-    }
-  }, [setOptimizePrompt]);
-  const providerEntries = useProviderStore((s) => s.entries);
-  const providerModels = useProviderStore((s) => s.models);
-  // Text-model entries load lazily; with optimize on, read their saved keys and models before a run starts.
-  useEffect(() => {
-    if (!optimizeSpeech) return;
-    for (const p of presentProviders()) {
-      if ((p.id === 'openai_text' || p.id === 'gemini_text' || p.id === 'openai_compatible') && !useProviderStore.getState().entries[p.id]) {
-        void useProviderStore.getState().load(p);
-      }
-    }
-  }, [optimizeSpeech]);
-  // Same translation-provider priority as `readShapeFromStores` at Start, so the named recipient is the one a run
-  // will actually send translations, terms and background to (and recomputed when the plan/line-up changes).
-  const planState = usePlan();
-  const optimizePreferredIds = useMemo(
-    () => planState.state === 'ready' ? planState.plan.units.filter((u) => u.stages.includes('translation')).map((u) => u.provider.id) : [],
-    [planState],
-  );
-  // Recompute whenever `prepareSpeechOptimize` caches fetched model lists (e.g. Automatic resolving after fetch),
-  // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
-  const modelIdsVersion = useSyncExternalStore(subscribeOptimizeModelIds, optimizeModelIdsVersion, optimizeModelIdsVersion);
-  const optimizeReviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
-  useEffect(() => {
-    if (!optimizeSpeech || !optimizeReviewOn) return;
-    // Superseded preparation (credentials/provider change or unmount) is aborted so a stale key's list never overwrites a newer one.
-    const controller = new AbortController();
-    void prepareSpeechOptimize(SIGNED_OUT_AUTH, undefined, controller.signal);
-    return () => { controller.abort(); };
-  }, [optimizeSpeech, optimizeReviewOn, providerEntries]);
-  const optimizeTarget = useMemo(
-    () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels, optimizePreferredIds),
-    [providerEntries, providerModels, optimizePreferredIds, modelIdsVersion],
-  );
-  const optimizeProviderLabel = optimizeTarget?.providerId
-    ? t(providerNameKey(optimizeTarget.providerId), optimizeTarget.providerId)
-    : optimizeTarget?.service;
-  const optimizeRecipient = optimizeTarget
-    ? optimizeTarget.baseUrl ? `${optimizeProviderLabel} (${optimizeTarget.baseUrl})` : optimizeProviderLabel
-    : '';
   // A row takes a switch's rule: a dim switch greys the row for its reason; a locked one says why in its title.
   const rowSwitch = (sw: SessionSwitch, describedBy?: string) => ({
     checked: sw.on, onChange: sw.flip, disabled: sw.disabled, title: sw.row.title ?? undefined, describedBy,
@@ -233,12 +142,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
 
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
   const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
-  const reviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
-  const optimizeDimReason = reviewOn
-    ? undefined
-    : t('simpleConfig.optimizeSpeechNeedsReview', 'Turn on Review before speaking to optimize translations before they are spoken. Your setting is kept.');
-  const optimizeReasonId = `${reasonId}-optimize`;
-
   const previewOn = (outlet: OutletName) => {
     void getAppAudio()
       .then((app) => app.earPreview(outlet))
@@ -347,84 +250,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
         greyed={greyedFor(switches.reviewSpeech)}
         switch={rowSwitch(switches.reviewSpeech)}
       />
-
-      <SettingRow
-        id="speech-optimize-section"
-        layout="inline"
-        label={t('simpleConfig.optimizeSpeech', 'Optimize translation before speaking')}
-        tooltip={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translated speech natural and fix obvious word errors before speaking. Needs Review before speaking.')}
-        sub
-        greyed={optimizeDimReason}
-        switch={{
-          checked: optimizeSpeech,
-          onChange: () => { void setOptimizeSpeech(!optimizeSpeech); },
-          disabled: isSessionActive || optimizeDimReason !== undefined,
-          title: isSessionActive ? lockedByRun : undefined,
-          describedBy: optimizeDimReason ? optimizeReasonId : undefined,
-        }}
-      />
-      {optimizeDimReason && (
-        <p className="setting-description setting-row__reason" id={optimizeReasonId}>
-          <Info size={14} aria-hidden="true" />
-          <span>{optimizeDimReason}</span>
-        </p>
-      )}
-      {optimizeSpeech && !optimizeDimReason && (
-        <SettingRow
-          id="speech-optimize-prompt-section"
-          layout="stacked"
-          label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}
-          tooltip={t('simpleConfig.optimizeSpeechPromptAid', 'How the text model should polish each translation. Leave blank to use the default instruction.')}
-          sub
-          footer={(
-            <>
-              <button
-                type="button"
-                className="vad-settings__restore vad-settings__restore--below"
-                disabled={isSessionActive || promptDraft === DEFAULT_OPTIMIZE_INSTRUCTION}
-                onClick={() => { promptRef.current = DEFAULT_OPTIMIZE_INSTRUCTION; setPromptDraft(DEFAULT_OPTIMIZE_INSTRUCTION); unsavedPrompt.current = true; savePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
-              >
-                <RotateCcw size={12} aria-hidden="true" />
-                <span>{t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}</span>
-              </button>
-              {optimizeTarget ? (
-                <p className="setting-description">
-                  {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: optimizeRecipient, model: optimizeTarget.model })}
-                </p>
-              ) : (
-                <p className="setting-description">{t('simpleConfig.optimizeSpeechNeedsTextModel', 'Choose or enter a text model in Accounts and keys (OpenAI, Gemini, or a compatible service) to optimize translations.')}</p>
-              )}
-              {optimizeTarget?.baseUrl && sendsInClear(optimizeTarget.baseUrl) && (
-                <div className="validation-message caution">{t('simpleConfig.optimizeSpeechInClear', 'This address uses http://, which is not encrypted: your conversation is sent as plain text. Use it only on a network you trust.')}</div>
-              )}
-            </>
-          )}
-        >
-          <textarea
-            className="system-instructions"
-            aria-label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}
-            rows={4}
-            value={promptDraft}
-            onChange={(e) => {
-              const value = e.target.value;
-              promptRef.current = value;
-              unsavedPrompt.current = true;
-              setPromptDraft(value);
-              clearPromptTimer();
-              promptTimer.current = setTimeout(() => {
-                promptTimer.current = null;
-                savePromptRef.current(promptRef.current);
-              }, OPTIMIZE_PROMPT_DEBOUNCE_MS);
-            }}
-            onBlur={() => {
-              const value = promptRef.current.trim() ? promptRef.current : DEFAULT_OPTIMIZE_INSTRUCTION;
-              if (promptRef.current !== value) { promptRef.current = value; setPromptDraft(value); }
-              if (unsavedPrompt.current || useSettingsStore.getState().optimizeSpeechPrompt !== value) savePrompt(value);
-            }}
-            disabled={isSessionActive}
-          />
-        </SettingRow>
-      )}
 
       {switches.meToo && (
         <SettingRow

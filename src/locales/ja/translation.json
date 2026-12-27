@@ -529,6 +529,7 @@
     "optimizeSpeech": "話す前に訳文を整える",
     "optimizeSpeechAid": "テキストモデルを使って、話す前に自分の訳文を自然な表現に整え、明らかな語の誤りを直します。「話す前に確認」をオンにする必要があります。",
     "optimizeSpeechNeedsReview": "話す前に訳文を整えるには「話す前に確認」をオンにしてください。この設定は保持されます。",
+    "optimizeSpeechOneService": "このサービスは翻訳と読み上げを一度に行うため、話す前に訳文を整えられません。翻訳と音声に別々のサービスを選んでください。この設定は保持されます。",
     "optimizeSpeechNeedsTextModel": "訳文を整えるには、「アカウントとキー」でテキストモデル（OpenAI、Gemini、または互換サービス）を選ぶか入力してください。",
     "optimizeSpeechPrompt": "整え方の指示",
     "optimizeSpeechPromptAid": "テキストモデルが各訳文をどう整えるかの指示です。空欄にすると既定の指示を使います。",

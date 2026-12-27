@@ -529,6 +529,7 @@
     "optimizeSpeech": "Melhorar a tradução antes de falar",
     "optimizeSpeechAid": "Utilizar o seu modelo de texto para tornar a minha fala traduzida natural e corrigir erros evidentes de palavras antes de falar. Requer “Rever antes de falar”.",
     "optimizeSpeechNeedsReview": "Ative “Rever antes de falar” para melhorar as traduções antes de serem ditas. A sua definição é mantida.",
+    "optimizeSpeechOneService": "Este serviço traduz e fala num só passo, pelo que a tradução não pode ser melhorada antes de ser dita. Escolha serviços separados para a tradução e a fala. A sua definição é mantida.",
     "optimizeSpeechNeedsTextModel": "Escolha ou introduza um modelo de texto em “Contas e chaves” (OpenAI, Gemini ou um serviço compatível) para melhorar as traduções.",
     "optimizeSpeechPrompt": "Instruções de melhoria",
     "optimizeSpeechPromptAid": "Como o modelo de texto deve aperfeiçoar cada tradução. Deixe em branco para utilizar a instrução predefinida.",

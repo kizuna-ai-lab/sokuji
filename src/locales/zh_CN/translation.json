@@ -529,6 +529,7 @@
     "optimizeSpeech": "发送前润色译文",
     "optimizeSpeechAid": "用你的文本模型把我的译文改得更自然，并改正明显的用词错误，然后再播报。需要先开启“发送前确认”。",
     "optimizeSpeechNeedsReview": "开启“发送前确认”后，译文才会在播报前润色。你的设置会保留。",
+    "optimizeSpeechOneService": "这个服务一步完成翻译和播报，译文无法在播报前润色。请为翻译和语音选择不同的服务。你的设置会保留。",
     "optimizeSpeechNeedsTextModel": "在“账号与密钥”中选择或填写文本模型（OpenAI、Gemini 或兼容服务），才能润色译文。",
     "optimizeSpeechPrompt": "润色要求",
     "optimizeSpeechPromptAid": "告诉文本模型怎样润色每句译文。留空则使用默认要求。",

@@ -529,6 +529,7 @@
     "optimizeSpeech": "Vertaling verbeteren vóór het spreken",
     "optimizeSpeechAid": "Je tekstmodel gebruiken om mijn vertaalde spraak natuurlijk te maken en duidelijke woordfouten te herstellen vóór het spreken. Vereist ‘Controleren vóór spreken’.",
     "optimizeSpeechNeedsReview": "Zet ‘Controleren vóór spreken’ aan om vertalingen te verbeteren voordat ze worden uitgesproken. Je instelling blijft bewaard.",
+    "optimizeSpeechOneService": "Deze dienst vertaalt en spreekt in één stap, dus de vertaling kan niet worden verbeterd voordat ze wordt uitgesproken. Kies aparte diensten voor vertaling en spraak. Je instelling blijft bewaard.",
     "optimizeSpeechNeedsTextModel": "Kies een tekstmodel of voer er een in bij ‘Accounts en sleutels’ (OpenAI, Gemini of een compatibele dienst) om vertalingen te verbeteren.",
     "optimizeSpeechPrompt": "Instructies voor verbetering",
     "optimizeSpeechPromptAid": "Hoe het tekstmodel elke vertaling moet bijwerken. Laat leeg om de standaardinstructie te gebruiken.",

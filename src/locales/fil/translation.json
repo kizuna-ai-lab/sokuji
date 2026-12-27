@@ -529,6 +529,7 @@
     "optimizeSpeech": "Pagandahin ang salin bago magsalita",
     "optimizeSpeechAid": "Gamitin ang iyong text model para maging natural ang isinalin kong pananalita at itama ang mga halatang mali sa salita bago magsalita. Kailangan ang “Review before speaking”.",
     "optimizeSpeechNeedsReview": "I-on ang “Review before speaking” para mapaganda ang mga salin bago sabihin. Mananatili ang iyong setting.",
+    "optimizeSpeechOneService": "Sabay na nagsasalin at nagsasalita ang serbisyong ito, kaya hindi mapapaganda ang salin bago ito sabihin. Pumili ng magkahiwalay na serbisyo para sa salin at pananalita. Mananatili ang iyong setting.",
     "optimizeSpeechNeedsTextModel": "Pumili o maglagay ng text model sa “Mga account at key” (OpenAI, Gemini, o katugmang serbisyo) para mapaganda ang mga salin.",
     "optimizeSpeechPrompt": "Mga tagubilin sa pagpapaganda",
     "optimizeSpeechPromptAid": "Kung paano pakikinisin ng text model ang bawat salin. Iwanang blangko para gamitin ang default na tagubilin.",

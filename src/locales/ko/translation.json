@@ -529,6 +529,7 @@
     "optimizeSpeech": "말하기 전에 번역 다듬기",
     "optimizeSpeechAid": "텍스트 모델로 내 번역을 자연스럽게 다듬고 명백한 단어 오류를 고친 뒤 말합니다. ‘말하기 전 검토’를 켜야 합니다.",
     "optimizeSpeechNeedsReview": "말하기 전에 번역을 다듬으려면 ‘말하기 전 검토’를 켜세요. 이 설정은 유지됩니다.",
+    "optimizeSpeechOneService": "이 서비스는 번역과 말하기를 한 번에 처리하므로 말하기 전에 번역을 다듬을 수 없습니다. 번역과 음성에 서로 다른 서비스를 선택하세요. 이 설정은 유지됩니다.",
     "optimizeSpeechNeedsTextModel": "번역을 다듬으려면 ‘계정과 키’에서 텍스트 모델(OpenAI, Gemini 또는 호환 서비스)을 선택하거나 입력하세요.",
     "optimizeSpeechPrompt": "다듬기 지침",
     "optimizeSpeechPromptAid": "텍스트 모델이 각 번역을 어떻게 다듬을지 정합니다. 비워 두면 기본 지침을 사용합니다.",

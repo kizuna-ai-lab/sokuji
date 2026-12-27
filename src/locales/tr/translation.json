@@ -529,6 +529,7 @@
     "optimizeSpeech": "Konuşmadan önce çeviriyi iyileştir",
     "optimizeSpeechAid": "Çevrilen konuşmamı doğal hâle getirmek ve belirgin sözcük hatalarını düzeltmek için konuşmadan önce metin modelinizi kullanır. “Konuşmadan önce incele” gerektirir.",
     "optimizeSpeechNeedsReview": "Çevirileri söylenmeden önce iyileştirmek için “Konuşmadan önce incele” seçeneğini açın. Ayarınız korunur.",
+    "optimizeSpeechOneService": "Bu hizmet çeviriyi ve konuşmayı tek adımda yapar; bu nedenle çeviri söylenmeden önce iyileştirilemez. Çeviri ve konuşma için ayrı hizmetler seçin. Ayarınız korunur.",
     "optimizeSpeechNeedsTextModel": "Çevirileri iyileştirmek için “Hesaplar ve anahtarlar” bölümünde bir metin modeli seçin veya girin (OpenAI, Gemini ya da uyumlu bir hizmet).",
     "optimizeSpeechPrompt": "İyileştirme yönergeleri",
     "optimizeSpeechPromptAid": "Metin modelinin her çeviriyi nasıl düzelteceği. Varsayılan yönergeyi kullanmak için boş bırakın.",

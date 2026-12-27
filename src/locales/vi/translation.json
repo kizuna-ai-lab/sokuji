@@ -529,6 +529,7 @@
     "optimizeSpeech": "Cải thiện bản dịch trước khi nói",
     "optimizeSpeechAid": "Dùng mô hình văn bản của bạn để lời dịch của tôi tự nhiên hơn và sửa lỗi từ rõ ràng trước khi nói. Cần bật “Xem lại trước khi nói”.",
     "optimizeSpeechNeedsReview": "Bật “Xem lại trước khi nói” để cải thiện bản dịch trước khi được nói ra. Cài đặt của bạn vẫn được giữ.",
+    "optimizeSpeechOneService": "Dịch vụ này dịch và nói trong một bước, nên không thể cải thiện bản dịch trước khi được nói ra. Hãy chọn dịch vụ riêng cho phần dịch và giọng nói. Cài đặt của bạn vẫn được giữ.",
     "optimizeSpeechNeedsTextModel": "Chọn hoặc nhập một mô hình văn bản trong “Tài khoản và khóa” (OpenAI, Gemini hoặc dịch vụ tương thích) để cải thiện bản dịch.",
     "optimizeSpeechPrompt": "Hướng dẫn cải thiện",
     "optimizeSpeechPromptAid": "Cách mô hình văn bản trau chuốt từng bản dịch. Để trống để dùng hướng dẫn mặc định.",

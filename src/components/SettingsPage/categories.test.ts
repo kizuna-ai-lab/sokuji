@@ -84,6 +84,12 @@ describe('the settings categories', () => {
     expect(filterCategories('麦克风', zh).map((c) => c.id)).toEqual(['lineup']);
   });
 
+  it("finds the session page by its Translation card's optimize switch, by the name the interface shows", () => {
+    expect(filterCategories('polish', t).map((c) => c.id)).toEqual(['lineup']);
+    const named = (key: string) => (key === 'simpleConfig.optimizeSpeech' ? '发送前润色译文' : key);
+    expect(filterCategories('润色', named).map((c) => c.id)).toEqual(['lineup']);
+  });
+
   // Three views (spec 2026-12-09): the Display page is found by their names, as its search words say.
   it("finds Display by its views' names", () => {
     expect(filterCategories('focus view', t).map((c) => c.id)).toEqual(['display']);

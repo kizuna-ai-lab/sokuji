@@ -529,6 +529,7 @@
     "optimizeSpeech": "Paranna käännöstä ennen puhumista",
     "optimizeSpeechAid": "Käytä tekstimalliasi tekemään käännetystä puheestani luontevaa ja korjaamaan selvät sanavirheet ennen puhumista. Vaatii asetuksen ”Tarkista ennen puhumista”.",
     "optimizeSpeechNeedsReview": "Ota ”Tarkista ennen puhumista” käyttöön, jotta käännöksiä parannetaan ennen puhumista. Asetuksesi säilyy.",
+    "optimizeSpeechOneService": "Tämä palvelu kääntää ja puhuu yhdessä vaiheessa, joten käännöstä ei voi parantaa ennen puhumista. Valitse käännökselle ja puheelle eri palvelut. Asetuksesi säilyy.",
     "optimizeSpeechNeedsTextModel": "Valitse tai kirjoita tekstimalli kohdassa ”Tilit ja avaimet” (OpenAI, Gemini tai yhteensopiva palvelu), jotta käännöksiä voidaan parantaa.",
     "optimizeSpeechPrompt": "Parannusohjeet",
     "optimizeSpeechPromptAid": "Miten tekstimallin tulee viimeistellä kukin käännös. Jätä tyhjäksi, jos haluat käyttää oletusohjetta.",

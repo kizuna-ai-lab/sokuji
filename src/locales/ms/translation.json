@@ -529,6 +529,7 @@
     "optimizeSpeech": "Perbaik terjemahan sebelum bercakap",
     "optimizeSpeechAid": "Gunakan model teks anda supaya pertuturan terjemahan saya kedengaran semula jadi dan betulkan kesilapan perkataan yang jelas sebelum bercakap. Memerlukan “Semak sebelum bercakap”.",
     "optimizeSpeechNeedsReview": "Hidupkan “Semak sebelum bercakap” untuk memperbaik terjemahan sebelum dituturkan. Tetapan anda dikekalkan.",
+    "optimizeSpeechOneService": "Perkhidmatan ini menterjemah dan bertutur dalam satu langkah, jadi terjemahannya tidak boleh diperbaik sebelum dituturkan. Pilih perkhidmatan berasingan untuk terjemahan dan pertuturan. Tetapan anda dikekalkan.",
     "optimizeSpeechNeedsTextModel": "Pilih atau masukkan model teks dalam “Akaun dan kunci” (OpenAI, Gemini atau perkhidmatan yang serasi) untuk memperbaik terjemahan.",
     "optimizeSpeechPrompt": "Arahan pembaikan",
     "optimizeSpeechPromptAid": "Cara model teks menggilap setiap terjemahan. Biarkan kosong untuk menggunakan arahan lalai.",

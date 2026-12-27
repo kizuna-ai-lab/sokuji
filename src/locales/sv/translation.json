@@ -529,6 +529,7 @@
     "optimizeSpeech": "Förbättra översättningen före tal",
     "optimizeSpeechAid": "Använd din textmodell för att göra mitt översatta tal naturligt och rätta uppenbara ordfel innan det sägs. Kräver ”Granska innan du talar”.",
     "optimizeSpeechNeedsReview": "Slå på ”Granska innan du talar” för att förbättra översättningar innan de sägs. Din inställning sparas.",
+    "optimizeSpeechOneService": "Den här tjänsten översätter och talar i ett steg, så översättningen kan inte förbättras innan den sägs. Välj separata tjänster för översättning och tal. Din inställning sparas.",
     "optimizeSpeechNeedsTextModel": "Välj eller ange en textmodell under ”Konton och nycklar” (OpenAI, Gemini eller en kompatibel tjänst) för att förbättra översättningar.",
     "optimizeSpeechPrompt": "Instruktioner för förbättring",
     "optimizeSpeechPromptAid": "Hur textmodellen ska putsa varje översättning. Lämna tomt för att använda standardinstruktionen.",

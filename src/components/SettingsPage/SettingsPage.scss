@@ -893,6 +893,19 @@ $lineup-rows-min: 600px;
     &.setting-row--greyed .setting-row__desc { opacity: 0.7; }
   }
   .speech-card .setting-row__text .setting-description { margin: 4px 0 0; font-size: 12px; }
+  // The Translation card's own row, under the service's options: a thin line apart, its reason and text as the audio page's.
+  .lineup-optimize {
+    border-top: 1px solid vars.$border-subtle;
+    // No control beside the text here, only the switch: the text takes the width.
+    .setting-row--inline { grid-template-columns: minmax(0, 1fr) auto; padding: 9px 0 0; .setting-row__control { display: none; } }
+    .setting-row:not(.setting-row--inline) { margin: 10px 0 0; }
+    .setting-row__reason, .setting-description { margin: 4px 0 0; font-size: 12px; }
+    &__link {
+      padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
+      text-decoration: underline; text-underline-offset: 2px;
+      &:focus-visible { @include vars.focus-ring; }
+    }
+  }
   .speech-card > .setting-row__reason,
   .speech-card > .ears-hint { margin: 4px 0 8px; font-size: 12px; }
 }
