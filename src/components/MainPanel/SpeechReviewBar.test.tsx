@@ -80,12 +80,12 @@ describe('SpeechReviewBar', () => {
     expect(screen.getByText('Waiting for your OK')).toBeInTheDocument();
   });
 
-  it('shows the same optimized and original comparison alone in the visible row, or alone in the bar when the row is offscreen', () => {
+  it('shows the optimized words in the visible row, and beside their original in the bar when the row is offscreen', () => {
     const item = { leg: 'speaker' as const, ref: 2, id: 's1', source: 'Hello', translation: 'Polished', originalTranslation: 'Raw', ready: true, optimized: true };
     useSpeechReviewStore.getState().update([item]);
     const row = render(<SpeechReviewLine id="s1" controls={{ send: approveSpeech, skip: skipSpeech }} />);
     expect(screen.getByText('Polished')).toBeInTheDocument();
-    expect(screen.getByText('Raw')).toBeInTheDocument();
+    expect(screen.queryByText('Raw')).toBeNull();
     expect(screen.getByText('Will be spoken')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(1);
     row.unmount();

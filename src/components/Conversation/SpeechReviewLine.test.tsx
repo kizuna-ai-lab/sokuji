@@ -79,7 +79,7 @@ describe('SpeechReviewLine', () => {
     expect(screen.getByText('Sent')).not.toHaveAttribute('aria-live');
   });
 
-  it('shows the polished text being approved and its original alongside in the visible row', () => {
+  it('shows the polished text being approved, and leaves its original to the row above', () => {
     const optimized = {
       ...item(1), translation: 'Polished words', originalTranslation: 'Raw words', optimized: true, ready: true,
     };
@@ -87,11 +87,18 @@ describe('SpeechReviewLine', () => {
     render(<SpeechReviewLine id="s1" controls={controls} text="Raw bubble words" />);
     expect(screen.getByText('Will be spoken')).toBeInTheDocument();
     expect(screen.getByText('Polished words')).toBeInTheDocument();
-    expect(screen.getByText('Original translation')).toBeInTheDocument();
-    expect(screen.getByText('Raw words')).toBeInTheDocument();
-    expect(screen.queryByText('Raw bubble words')).toBeNull();
+    expect(screen.queryByText('Original translation')).toBeNull();
+    expect(screen.queryByText('Raw words')).toBeNull();
+    // A joined line names its sentence by the words it has in the row.
+    expect(screen.getByText('Raw bubble words')).toHaveClass('row-review__text');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(approveSpeech).toHaveBeenCalledWith(optimized);
+  });
+
+  it('adds no line when optimization changed nothing', () => {
+    store().update([{ ...item(1), optimized: true }]);
+    render(<SpeechReviewLine id="s1" controls={controls} />);
+    expect(screen.queryByText('Will be spoken')).toBeNull();
   });
 
   it('shows only the optimizing status while polish runs, and keeps non-optimized rows compact', () => {

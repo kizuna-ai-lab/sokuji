@@ -23,8 +23,7 @@ export function SpeechReviewLine({ id, controls, text }: {
   const mark = useSpeechReviewMark(id);
   const item = useSpeechReviewStore((s) => s.items.find((entry) => entry.id === id));
   const optimizing = item?.optimizing === true;
-  const showOptimized = item !== undefined && !item.optimizing
-    && (item.optimized === true || item.originalTranslation !== undefined);
+  const polished = item && !item.optimizing && item.originalTranslation !== undefined ? item.translation : undefined;
   const labelId = useId();
   const line = useRef<HTMLDivElement>(null);
   const oldest = mark === 'ready' || mark === 'open';
@@ -48,20 +47,14 @@ export function SpeechReviewLine({ id, controls, text }: {
       className={`row-review row-review--${mark}`}
       {...(oldest ? { 'data-review-oldest': '', role: 'group', 'aria-label': label, tabIndex: -1 } : {})}
     >
-      {showOptimized ? (
-        <div className="row-review__speech">
-          <p className="speech-review__row">
-            <span className="speech-review__label">{t('simpleConfig.reviewSpeechWillSpeak', 'Will be spoken')}</span>
-            <span className="speech-review__words" dir="auto">{item.translation}</span>
-          </p>
-          {item.originalTranslation !== undefined && (
-            <p className="speech-review__row">
-              <span className="speech-review__label">{t('simpleConfig.reviewSpeechOriginal', 'Original translation')}</span>
-              <span className="speech-review__words" dir="auto">{item.originalTranslation}</span>
-            </p>
-          )}
-        </div>
-      ) : text !== undefined && <span className="row-review__text" dir="auto">{text}</span>}
+      {text !== undefined && <span className="row-review__text" dir="auto">{text}</span>}
+      {/* The row above has the translation as it came: here only the words that take its place. */}
+      {polished !== undefined && (
+        <p className="speech-review__row row-review__speech">
+          <span className="speech-review__label">{t('simpleConfig.reviewSpeechWillSpeak', 'Will be spoken')}</span>
+          <span className="speech-review__words" dir="auto">{polished}</span>
+        </p>
+      )}
       <div className="row-review__decide">
         <SpeechReviewState mark={mark} label={label} id={labelId} live={oldest || mark === 'behind'} />
         {oldest && <SpeechReviewActions controls={controls} reason={labelId} onDecided={carryReviewFocus} />}

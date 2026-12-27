@@ -1,8 +1,9 @@
 // src/components/Settings/sections/SpeechOutputSection.tsx
 import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Info, Play, RefreshCw } from 'lucide-react';
+import { Info, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
+import './LocalSettingsControls.scss';
 import { useFilteredDevices } from '../shared/hooks';
 import { ownProps, useProviderEntry, useRunPair, useStageProvider } from '../../providers/useProviderEntry';
 import { openLocalVoices } from '../../providers/openTtsSlot';
@@ -378,11 +379,12 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
             <>
               <button
                 type="button"
-                className="preview-toggle"
+                className="vad-settings__restore vad-settings__restore--below"
                 disabled={isSessionActive || promptDraft === DEFAULT_OPTIMIZE_INSTRUCTION}
                 onClick={() => { promptRef.current = DEFAULT_OPTIMIZE_INSTRUCTION; setPromptDraft(DEFAULT_OPTIMIZE_INSTRUCTION); unsavedPrompt.current = true; savePrompt(DEFAULT_OPTIMIZE_INSTRUCTION); }}
               >
-                {t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}
+                <RotateCcw size={12} aria-hidden="true" />
+                <span>{t('simpleConfig.optimizeSpeechResetPrompt', 'Restore default')}</span>
               </button>
               {optimizeTarget ? (
                 <p className="setting-description">

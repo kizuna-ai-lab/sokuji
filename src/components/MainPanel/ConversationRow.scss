@@ -292,9 +292,6 @@
 
   &__speech {
     margin-block: 1px 3px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
     font-size: 12px;
     line-height: 18px;
     color: vars.$text-primary;

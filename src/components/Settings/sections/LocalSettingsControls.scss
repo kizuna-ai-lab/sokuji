@@ -59,6 +59,9 @@
     opacity: vars.$disabled-opacity;
     cursor: not-allowed;
   }
+
+  // Under a text box, at its start.
+  &--below { margin: 8px 0 4px; }
 }
 
 // The model's own length limit, under the Max speech slider.
