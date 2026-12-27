@@ -545,17 +545,19 @@ describe('runner — optimize translation before review', () => {
     h.runner.approveSpeech('speaker', 2);
     h.runner.approveSpeech('speaker', 11);
     h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408', ref: 2 });
+    // One segment's loss alone is not row completion: nothing is retired until the row's synthesis ends.
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+    h.firstVoice().events.speechEnded?.({ ref: 2 }); // ref 2's row ended with zero synthesized clips
     expect(h.reviewOutcome).toHaveBeenCalledWith(firstId, 'unsent');
     expect(h.reviewOutcome).not.toHaveBeenCalledWith(secondId, 'unsent');
 
-    // The other approved sentence's late audio still plays; the lost one never does.
+    // The other approved sentence's audio still plays; ref 2 produced none and never blocks or plays.
     h.firstVoice().audio(11, [0, 5]);
-    h.firstVoice().audio(2, [0, 5]);
     expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
     await h.runner.stop();
   });
 
-  it('retires a ready optimized sentence whose speech segment is lost before Send so Send cannot approve dead audio', async () => {
+  it('retires a ready optimized sentence at row completion when its segment loss left zero audio so Send cannot approve dead audio', async () => {
     const h = setup();
     await h.runner.start();
     exchange(h.speakerEvents(), 1, 'Lost before send', '元の文章です', 'o1');
@@ -563,11 +565,120 @@ describe('runner — optimize translation before review', () => {
     const item = h.waiting()[0]!;
     expect(item.ready).toBe(true);
     h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'Soniox TTS 408: lost', reason: 'tts_408', ref: 2 });
+    expect(h.waiting()).toHaveLength(1); // stretch/segment loss alone does not skip the row yet
+    h.firstVoice().events.speechEnded?.({ ref: 2 }); // whole row finished synthesis with zero clips
     expect(h.waiting()).toEqual([]);
     expect(h.reviewOutcome).toHaveBeenCalledWith(item.id, 'unsent');
     h.runner.approveSpeech('speaker', 2);
     h.firstVoice().audio(2, [0, 5]);
     expect(h.playbackAudio).not.toHaveBeenCalled();
+    await h.runner.stop();
+  });
+
+  it('preserves later stretch audio after an earlier stretch fails for the same ref and never retires or releases early', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Multi stretch source', '複数の文章', 'o1'); // ref 2
+    exchange(h.speakerEvents(), 10, 'Later sentence source', '後の文', 'o2'); // ref 11
+    await h.model!.respond(0, 'Polished multi');
+    await h.model!.respond(1, 'Polished later');
+    h.runner.approveSpeech('speaker', 2); // early-approved ref 2
+
+    // First stretch fails without PCM: neither retires ref 2 nor marks its synthesis complete.
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'stretch one failed', reason: 'tts_408', ref: 2 });
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+    // Later approved row is still blocked (ref 2 neither finished nor skipped).
+    h.runner.approveSpeech('speaker', 11);
+    h.firstVoice().audio(11, [0, 5]);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    // A later stretch of ref 2 succeeds: its clip plays for the early-approved row and order holds until speechEnded.
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+    h.firstVoice().events.speechEnded?.({ ref: 2 });
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
+    await h.runner.stop();
+  });
+
+  it('releases finished rows after a fresh approval when synthesis ended while approval was stale (CR 5065985446)', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Original words', '一文目', 'o1');
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+    await h.model!.respond(0, 'Polished one');
+    await h.model!.respond(1, 'Polished two');
+
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(2, [0, 5]); // approved clip 1 plays, sets reviewStreaming
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+    h.speakerEvents().segmentText({ ref: 1, text: 'Changed source words' }); // approval invalidated while streaming
+    await flush();
+    h.firstVoice().events.speechEnded?.({ ref: 2 }); // synthesis finished while approval stale -> reviewStreaming left set
+    h.firstVoice().audio(11, [0, 5]);
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]); // ref 11 still blocked by stale streaming flag
+
+    // Fresh Send on ref 2 (no retained clips): synthesisDone is true -> clears streaming, marks released, flushes ref 11.
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
+    await h.runner.stop();
+  });
+
+  it('completes socket-drop lostRefs while retaining held PCM and releasing later rows in order (CR 5065985448)', async () => {
+    const k = setup();
+    await k.runner.start();
+    exchange(k.speakerEvents(), 1, 'First source', '一文目', 'o1');
+    exchange(k.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+    await k.model!.respond(0, 'Polished one');
+    await k.model!.respond(1, 'Polished two');
+    k.runner.approveSpeech('speaker', 11);
+    k.firstVoice().audio(11, [0, 5]); // ref 11 PCM deferred behind unapproved ref 2 (or held): neither plays yet
+    k.firstVoice().audio(2, [0, 5]); // ref 2 PCM held for review
+
+    // Socket drop reports ref 2 in lostRefs (end marker discarded): completion recorded WITHOUT discarding held PCM.
+    k.speakerEvents().degraded({ code: 'tts_stopped', message: 'Soniox TTS socket_closed: closed unexpectedly', reason: 'tts_socket_closed', lostRefs: [2] });
+    expect(k.waiting().map((i) => i.ref)).toContain(2);
+
+    k.runner.approveSpeech('speaker', 2); // Send retained ref 2 PCM: plays and releases later approved ref 11 in order
+    expect(k.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
+    expect(k.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+    await k.runner.stop();
+  });
+
+  it('does not retire ordinary-review rows on one stretch loss before row completion (CR 5065985444)', async () => {
+    const h = setup({ optimize: false, review: true });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Ordinary source', '通常の一文目', 'o1'); // ref 2 held audio review
+
+    h.speakerEvents().degraded({ code: 'tts_segment_lost', message: 'stretch one failed', reason: 'tts', ref: 2 });
+    expect(h.reviewOutcome).not.toHaveBeenCalledWith(expect.any(String), 'unsent');
+    // Later stretch of the same ref synthesizes successfully: held and sendable, never discarded.
+    h.firstVoice().audio(2, [0, 5]);
+    expect(h.waiting().map((i) => i.ref)).toEqual([2]);
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+    await h.runner.stop();
+  });
+
+  it('reuses one per-leg review view per publishReview rather than rebuilding L1 ReviewView per approved ref (CP 5065981725)', async () => {
+    const h = setup();
+    await h.runner.start();
+    const conv = h.runner.conversation.get('speaker')!;
+    exchange(h.speakerEvents(), 1, 'One', '一', 'o1');
+    exchange(h.speakerEvents(), 10, 'Two', '二', 'o2');
+    exchange(h.speakerEvents(), 20, 'Three', '三', 'o3');
+    await h.model!.respond(0, 'P1');
+    await h.model!.respond(1, 'P2');
+    await h.model!.respond(2, 'P3');
+    for (const r of [2, 11, 21]) h.runner.approveSpeech('speaker', r); // all approved -> skipped from items by isApproved
+
+    const spy = vi.spyOn(conv, 'snapshot');
+    // A content revision triggers publishReview: its reviewRefs() filter checks isApproved for 3 approved refs.
+    h.speakerEvents().segmentText({ ref: 1, text: 'One revised' });
+    spy.mockClear();
+    h.speakerEvents().segmentText({ ref: 10, text: 'Second revised' });
+    expect(spy.mock.calls.length).toBeLessThanOrEqual(2); // cached view reused across all isApproved checks and items.map
+    spy.mockRestore();
     await h.runner.stop();
   });
 

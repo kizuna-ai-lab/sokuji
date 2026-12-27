@@ -19,7 +19,7 @@ import { TEXT_MODEL_DEFAULTS } from '../lib/textModel/unit';
 import { useProviderStore } from '../stores/providerStore';
 import useSettingsStore from '../stores/settingsStore';
 import { runsOn } from '../stores/lineUpStore.testing';
-import { OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS, prepareSpeechOptimize } from './loadStores';
+import { OPTIMIZE_MODEL_LIST_TIMEOUT_MS, OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS, prepareSpeechOptimize } from './loadStores';
 import { createVirtualClock } from '../lib/contract/clock';
 
 const auth = { signedIn: false, getToken: async () => null };
@@ -54,7 +54,7 @@ describe('prepareSpeechOptimize', () => {
 
     expect(load.mock.calls.map(([p]) => p.id)).toEqual(expect.arrayContaining(['openai_text', 'gemini_text', 'openai_compatible']));
     expect(textModelList).toHaveBeenCalledTimes(1);
-    expect(textModelList).toHaveBeenCalledWith({ service: 'openai', apiKey: 'sk-cold' });
+    expect(textModelList).toHaveBeenCalledWith({ service: 'openai', apiKey: 'sk-cold' }, false, expect.anything());
     const target = optimizeTargetFromStore(auth, useProviderStore.getState().entries, useProviderStore.getState().models, []);
     expect(target).toMatchObject({ providerId: 'openai_text', service: 'openai', model: 'gpt-6-luna', apiKey: 'sk-cold' });
   });
@@ -90,7 +90,7 @@ describe('prepareSpeechOptimize', () => {
   });
 
   it('bounds a hanging optional provider load on the clock and still resolves an already usable target', async () => {
-    const clock = createVirtualClock(0); setTimeout(() => console.log("TIMEOUT TICK now=" + clock.now()), 500);
+    const clock = createVirtualClock(0);
     let geminiLoaded = 0;
     useProviderStore.setState({
       load: vi.fn(async (p: { id: string }) => {
@@ -134,5 +134,84 @@ describe('prepareSpeechOptimize', () => {
     await prepareSpeechOptimize(auth, clock); // resolves without advancing the clock
     expect(started).toEqual(expect.arrayContaining(['openai_text', 'openai_compatible']));
     expect(clock.now()).toBe(0);
+  });
+});
+
+describe('prepareSpeechOptimize model-list clock deadline and supersession', () => {
+  beforeEach(() => {
+    textModelList.mockReset();
+    forgetOptimizeModelIds();
+    awaitsKeysMock.mockReturnValue(false);
+    runsOn('soniox');
+    useSettingsStore.setState({ optimizeSpeech: true, reviewSpeech: true, textOnly: false });
+    useProviderStore.setState({ entries: {}, models: {} });
+  });
+
+  const withAutomaticOpenAI = (apiKey: string) => {
+    useProviderStore.setState({
+      entries: {
+        openai_text: { settings: TEXT_MODEL_DEFAULTS, credentials: { apiKey }, pair: { source: "en", target: "ja" } } as never,
+      },
+      load: vi.fn(async () => {}) as never,
+    });
+  };
+
+  it('expires a never-settling model-list wait on the supplied virtual clock and leaves no timers armed', async () => {
+    withAutomaticOpenAI('sk-clock');
+    textModelList.mockImplementation(() => new Promise(() => {})); // transport never settles, even on abort
+    const clock = createVirtualClock(0);
+    let done = false;
+    const work = prepareSpeechOptimize(auth, clock).then(() => { done = true; });
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    clock.advance(OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS); // pass provider-load bound for any other providers
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect(textModelList).toHaveBeenCalledTimes(1);
+    expect(done).toBe(false); // model-list deadline (15s) not yet reached
+
+    clock.advance(OPTIMIZE_MODEL_LIST_TIMEOUT_MS);
+    await work;
+    expect(done).toBe(true);
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('settles immediately when its signal aborts and never lets an older request overwrite a newer key model list', async () => {
+    withAutomaticOpenAI('sk-A');
+    let resolve1!: (r: { ok: true; ids: string[] }) => void;
+    let resolve2!: (r: { ok: true; ids: string[] }) => void;
+    const p1 = new Promise<{ ok: true; ids: string[] }>((r) => { resolve1 = r; });
+    const p2 = new Promise<{ ok: true; ids: string[] }>((r) => { resolve2 = r; });
+    textModelList.mockImplementationOnce(() => p1).mockImplementationOnce(() => p2);
+
+    const c1 = new AbortController();
+    const clock1 = createVirtualClock(0);
+    const first = prepareSpeechOptimize(auth, clock1, c1.signal);
+    clock1.advance(OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS); // flush provider-load phase immediately
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(textModelList).toHaveBeenCalledTimes(1);
+
+    // Credential changed to key B: newer preparation starts and finishes first.
+    useProviderStore.setState({
+      entries: {
+        ...useProviderStore.getState().entries,
+        openai_text: { settings: TEXT_MODEL_DEFAULTS, credentials: { apiKey: 'sk-B' }, pair: { source: 'en', target: 'ja' } } as never,
+      },
+    });
+    const c2 = new AbortController();
+    const clock2 = createVirtualClock(0);
+    const second = prepareSpeechOptimize(auth, clock2, c2.signal);
+    clock2.advance(OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS);
+    for (let i = 0; i < 30; i++) await Promise.resolve();
+    expect(textModelList).toHaveBeenCalledTimes(2);
+    resolve2({ ok: true, ids: ['gpt-from-key-B'] });
+    await second;
+
+    // Settings effect cleanup aborts superseded preparation 1 before its slow answer arrives.
+    c1.abort();
+    await first;
+    resolve1({ ok: true, ids: ['gpt-from-key-A'] });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+
+    expect(optimizeTargetFromStore(auth, useProviderStore.getState().entries, useProviderStore.getState().models, ['gpt-from-key-B']))
+      .toMatchObject({ providerId: 'openai_text', apiKey: 'sk-B', model: 'gpt-from-key-B' });
   });
 });

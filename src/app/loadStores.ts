@@ -79,6 +79,8 @@ export async function loadLineUpProviders(offered: readonly AnyProvider[], keysC
 
 /** How long `prepareSpeechOptimize` waits for one optional text-model provider's entry/keychain load. */
 export const OPTIMIZE_PROVIDER_LOAD_TIMEOUT_MS = 5_000;
+/** Deadline on the run clock for one optimizer model-list wait (never waits past this even if the transport ignores abort). */
+export const OPTIMIZE_MODEL_LIST_TIMEOUT_MS = 15_000;
 
 /** Settles `work` immediately when `signal` aborts (an underlying list/load still finishes on its own timer, ignored). */
 function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
@@ -91,6 +93,21 @@ function abortable<T>(work: Promise<T>, signal?: AbortSignal): Promise<T | undef
       (value) => { signal.removeEventListener('abort', onAbort); resolve(value); },
       (error) => { signal.removeEventListener('abort', onAbort); reject(error); },
     );
+  });
+}
+
+/** Bounds `work` on `clock` and `signal`, cancelling the deadline timer whenever `work` settles first. */
+function boundedOnClock<T>(work: Promise<T>, ms: number, clock: Clock, signal?: AbortSignal): Promise<T | undefined> {
+  return new Promise<T | undefined>((resolve, reject) => {
+    const finish = (fn: () => void) => {
+      cancel();
+      signal?.removeEventListener('abort', onAbort);
+      fn();
+    };
+    const onAbort = () => finish(() => resolve(undefined));
+    const cancel = clock.setTimeout(() => finish(() => resolve(undefined)), ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    work.then((value) => finish(() => resolve(value)), (error) => finish(() => reject(error)));
   });
 }
 
@@ -148,7 +165,12 @@ export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = re
     const read = readCredentials(p, settings, entry.credentials, auth);
     if (isMissing(read)) return;
     try {
-      const result = await abortable(textModelList({ service, ...(read.apiKey !== undefined ? { apiKey: read.apiKey } : {}) }), signal);
+      const result = await boundedOnClock(
+        textModelList({ service, ...(read.apiKey !== undefined ? { apiKey: read.apiKey } : {}) }, false, clock),
+        OPTIMIZE_MODEL_LIST_TIMEOUT_MS,
+        clock,
+        signal,
+      );
       if (signal?.aborted) return;
       if (result?.ok) rememberOptimizeModelIds(p.id, result.ids);
     } catch (error) {

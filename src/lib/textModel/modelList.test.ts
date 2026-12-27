@@ -96,3 +96,27 @@ describe('a fingerprint', () => {
     expect(fingerprint([KEY]).length).toBeLessThanOrEqual(11);
   });
 });
+
+describe('textModelList deadline clock', () => {
+  it('uses the supplied clock for its deadline and cancels it once the list settles', async () => {
+    const { createVirtualClock } = await import('../contract/clock');
+    const { LIST_TIMEOUT_MS } = await import('./modelList');
+    const clock = createVirtualClock(0);
+    const s = service(['gpt-clock'], true);
+    const work = textModelList(at('https://clock.example.com/v1', KEY, s.transport), true, clock);
+    expect(clock.pending()).toBe(1);
+    s.release();
+    await expect(work).resolves.toEqual({ ok: true, ids: ['gpt-clock'] });
+    expect(clock.pending()).toBe(0);
+
+    // Never-settling transport: advancing only the virtual clock triggers the deadline controller.
+    let sawAbort = false;
+    const hanging: TextModelTransport = (_url, init) => new Promise<TextModelAnswer>(() => {
+      init.signal?.addEventListener('abort', () => { sawAbort = true; });
+    });
+    textModelList(at('https://hang.example.com/v1', KEY, hanging), true, clock);
+    clock.advance(LIST_TIMEOUT_MS);
+    expect(sawAbort).toBe(true);
+    expect(clock.pending()).toBe(0);
+  });
+});

@@ -162,12 +162,12 @@ export class LegSpeech {
       this.spoken = '';
     }
     if (!this.on) {
-      if (ref !== undefined) this.o.events.speechEnded?.({ ref });
+      if (ref !== undefined) this.finishRow(ref);
       return;
     }
     if (this.connecting) this.pending.push({ kind: 'end', ...(ref !== undefined ? { ref } : {}) });
     else if (this.stream?.isOpen()) this.stream.endUtterance(ref);
-    else if (ref !== undefined) this.o.events.speechEnded?.({ ref });
+    else if (ref !== undefined) this.finishRow(ref);
   }
 
   /**
@@ -230,6 +230,18 @@ export class LegSpeech {
     this.frame('out', 'tts.recycle');
     const stream = this.stream;
     this.stream = null;
+    // Refs whose end markers live on this stream (or alone in pending with no text that would retry) are discarded here
+    // and never synthesize further: report their row completion without saying a degradation for the deliberate recycle.
+    const endedOnStream = stream?.endedRowRefs() ?? [];
+    const pendingTextRefs = new Set(this.pending.filter((op): op is Extract<Pending, { kind: 'text' }> => op.kind === 'text').map((op) => op.tag.ref));
+    const orphanedPendingEnds = this.pending
+      .filter((op): op is Pending & { kind: 'end'; ref: number } => op.kind === 'end' && op.ref !== undefined && !pendingTextRefs.has(op.ref))
+      .map((op) => op.ref);
+    if (orphanedPendingEnds.length > 0) {
+      // Removed from `pending` too so the let-go connect's `ensure()` catch does not report them a second time.
+      const orphanedSet = new Set(orphanedPendingEnds);
+      this.pending = this.pending.filter((op) => !(op.kind === 'end' && op.ref !== undefined && orphanedSet.has(op.ref)));
+    }
     const ended = stream?.close() ?? null;
     if (ended !== null) this.frame('out', 'tts.end', { streamId: ended });
     this.segments = new Map();
@@ -239,6 +251,7 @@ export class LegSpeech {
     const opening = this.opening;
     this.opening = null;
     opening?.close();
+    for (const ref of new Set([...endedOnStream, ...orphanedPendingEnds])) if (!this.closed) this.finishRow(ref);
   }
 
   /** The speed a new stream for `ref` opens at: pacing's, within Soniox's 0.7..1.3; the user's own when there is none, or it fails (the speed-up is lost, not the speech). */
@@ -259,6 +272,18 @@ export class LegSpeech {
     }
   }
 
+  /** Delivers a row's completion to its home events and then lets go of the row's cross-leg mapping. */
+  private finishRow(ref: Ref): void {
+    const home = this.homes.get(ref);
+    this.homes.delete(ref);
+    this.homeLegs.delete(ref);
+    (home ?? this.o.events).speechEnded?.({ ref });
+  }
+
+  private pendingEndRefs(): number[] {
+    return this.pending.filter((op): op is Pending & { kind: 'end'; ref: number } => op.kind === 'end' && op.ref !== undefined).map((op) => op.ref);
+  }
+
   private newStream(): SonioxTtsStream {
     const stream = new SonioxTtsStream(
       { apiKey: this.o.key, region: this.o.region, voice: this.o.voice, model: SONIOX_TTS_MODEL, sampleRate: SAMPLE_RATE, speed: this.o.speed, ...(this.o.pacing ? { speedFor: (ref) => this.speedFor(ref) } : {}), clientReferenceId: this.o.clientReferenceId },
@@ -267,7 +292,7 @@ export class LegSpeech {
     stream.setHandlers({
       onAudio: (pcm, info) => { if (stream === this.stream) this.onAudio(pcm, info.streamId, info.ref, info.span, info.speed); },
       onSegmentEnd: (end) => { if (stream === this.stream) this.onSegmentEnd(end); },
-      onRowEnd: (ref) => { if (stream === this.stream && !this.closed) (this.homes.get(ref) ?? this.o.events).speechEnded?.({ ref }); },
+      onRowEnd: (ref) => { if (stream === this.stream && !this.closed) this.finishRow(ref); },
       onError: (code, message, hadActiveStream, scope, ref, lostRefs) => { if (stream === this.stream) this.failure(code, message, hadActiveStream, scope, ref, lostRefs); },
       onUnreadable: (error) => { if (stream === this.stream) this.unreadable(error); },
     });
@@ -290,6 +315,7 @@ export class LegSpeech {
     const stream = this.newStream();
     this.opening = stream;
     let retry = false;
+    const droppedEndRefs: number[] = [];
     try {
       await stream.connect();
       if (this.closed) {
@@ -323,6 +349,7 @@ export class LegSpeech {
       if (this.opening !== stream) {
         // Let go by `recycle()`: deliberate, so nothing is said. Text that waited goes on a fresh socket.
         retry = this.pending.some((op) => op.kind === 'text');
+        if (!retry) droppedEndRefs.push(...this.pendingEndRefs());
         if (!retry) this.pending = [];
       } else if (atStart) {
         // Silent until the first translation (choice 6): the Logs only. Text
@@ -330,13 +357,16 @@ export class LegSpeech {
         // An utterance end alone needs no socket.
         this.frame('in', 'tts.connect_failed', { message: describeCause(error) });
         retry = this.pending.some((op) => op.kind === 'text');
+        if (!retry) droppedEndRefs.push(...this.pendingEndRefs());
         if (!retry) this.pending = [];
       } else {
         const lostRefs = [...new Set(this.pending.filter((op): op is Extract<Pending, { kind: 'text' }> => op.kind === 'text').map((op) => op.tag.ref))];
+        droppedEndRefs.push(...this.pendingEndRefs());
         this.pending = [];
         // Trying to resume speech and failing is speech lost, whatever was active (the old client passed true).
         this.failure('connect_failed', describeCause(error), true, 'all', undefined, lostRefs);
       }
+      for (const ref of droppedEndRefs) if (!this.closed) this.finishRow(ref);
       // What waited and was dropped here will never be spoken: its text goes too.
       this.holdOnlyPending();
     } finally {
@@ -386,11 +416,8 @@ export class LegSpeech {
     // already: the text its chunks were placed in stands in, so a boundary still snaps past a surrogate pair.
     const held = end.ref !== undefined && end.span ? this.release(end.ref, end.span) : '';
     // The home of a ref whose chunks are all spoken is let go with them; a late chunk names it again (`speak`).
+    // Kept until row completion (`finishRow`) delivers `speechEnded` through it: `onSegmentEnd` runs before `onRowEnd`.
     const home = end.ref !== undefined ? this.homes.get(end.ref) : undefined;
-    if (end.ref !== undefined && !this.texts.has(end.ref)) {
-      this.homes.delete(end.ref);
-      this.homeLegs.delete(end.ref);
-    }
     const text = held.length > 0 ? held : sweep?.text ?? '';
     if (this.closed || !end.span || end.ref === undefined || !entries || entries.length === 0) return;
     // Clean or not, the chunks that arrived take the span: an unclean end (a kill, a lost socket,
@@ -450,7 +477,7 @@ export class LegSpeech {
     this.reported = scope;
     this.reportedLossRefs.clear();
     this.frame('out', 'tts.degraded', { code, message, scope });
-    this.o.events.degraded({ code: 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}`, ...(lostRefs && lostRefs.length > 0 ? { lostRefs } : {}) });
+    this.o.events.degraded({ code: 'tts_stopped', message: `Soniox TTS ${code}: ${message}`, reason: `tts_${code}`, ...(lostRefs && lostRefs.length > 0 ? { lostRefs } : {}), ...(ref !== undefined ? { ref } : {}) });
   }
 
   /** The Logs only, on the ok → failing transition (choice 7): the old client dropped such a frame silently, and it costs the user nothing to act on. */

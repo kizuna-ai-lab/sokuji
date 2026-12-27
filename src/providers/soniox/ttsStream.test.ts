@@ -589,3 +589,70 @@ describe('SonioxTtsStream regional endpoints', () => {
       .toBe(`wss://${sonioxHosts(region).ttsRt}/tts-websocket`);
   });
 });
+
+describe('round-4 SonioxTtsStream per-ref completion and loss scope', () => {
+  it('a stream-specific non-408 error reports only the failed stream ref as lost and still synthesizes queued refs', async () => {
+    const { t, ws } = await openTts();
+    const errors: Array<{ code: string; scope?: string; ref?: number; lostRefs?: number[] }> = [];
+    const audioRefs: Array<number | undefined> = [];
+    t.setHandlers({
+      onAudio: (_pcm, info) => audioRefs.push(info.ref),
+      onError: (code, _message, _hadActive, scope, ref, lostRefs) => { errors.push({ code, scope, ref, ...(lostRefs ? { lostRefs } : {}) }); },
+    });
+
+    t.sendText('First.', 'en', { ref: 2, span: [0, 6] }); // ends segment -> utt-1-1 draining
+    t.sendText('Second.', 'en', { ref: 4, span: [0, 7] }); // queued behind draining utt-1-1 for ref 4
+
+    ws.message({ stream_id: 'utt-1-1', error_code: 500, error_message: 'Internal error' });
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.lostRefs ?? []).not.toContain(4); // queued ref 4 is NOT discarded
+    // Queue flushed onto a new stream for ref 4, which synthesizes and delivers audio normally.
+    expect(opened(ws).length).toBeGreaterThanOrEqual(2);
+    const secondId = last(opened(ws))!;
+    ws.message({ stream_id: secondId, audio: pcmB64() });
+    expect(audioRefs).toContain(4);
+    t.close();
+  });
+
+  it('an unexpected socket drop completes rows whose end markers were still queued and reports live text refs lost', async () => {
+    const { t, ws } = await openTts();
+    const rowEnds: number[] = [];
+    const errors: Array<{ code: string; lostRefs?: number[] }> = [];
+    t.setHandlers({
+      onRowEnd: (ref) => rowEnds.push(ref),
+      onError: (code, _message, _hadActive, _scope, _ref, lostRefs) => { errors.push({ code, ...(lostRefs ? { lostRefs } : {}) }); },
+    });
+
+    t.sendText('Hello.', 'en', { ref: 2, span: [0, 6] }); // draining segment utt-1-1
+    t.endUtterance(2); // end marker for ref 2 queues behind draining segment (never enters endedRefs)
+    ws.close(); // unexpected close discards the queue and remaining synthesis
+
+    expect(rowEnds).toEqual([2]); // speechEnded emitted once for the ended row despite discarded marker
+    expect(errors).toHaveLength(1);
+    expect(errors[0]!.code).toBe('socket_closed');
+    expect(errors[0]!.lostRefs).toEqual(expect.arrayContaining([2]));
+
+  });
+
+  it('intentional stream close stays silent for queued end markers and errors', async () => {
+    const { t } = await openTts();
+    const rowEnds: number[] = [];
+    t.setHandlers({ onRowEnd: (ref) => rowEnds.push(ref) });
+    t.sendText('Quiet.', 'en', { ref: 5, span: [0, 6] });
+    t.endUtterance(5);
+    t.close();
+    expect(rowEnds).toEqual([]);
+  });
+
+  it('recycle via close() stays silent while endedRowRefs lists queued end markers for the session to complete', async () => {
+    const { t } = await openTts();
+    const rowEnds: number[] = [];
+    t.setHandlers({ onRowEnd: (ref) => rowEnds.push(ref) });
+    t.sendText('Draining.', 'en', { ref: 3, span: [0, 9] });
+    t.endUtterance(3);
+    expect(t.endedRowRefs()).toEqual([3]);
+    t.close(); // intentional close: stream itself emits nothing; LegSpeech.recycle handles the notification
+    expect(rowEnds).toEqual([]);
+  });
+});

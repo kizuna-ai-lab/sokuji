@@ -23,6 +23,7 @@ vi.mock('../../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: settingsWrites.setSetting }) },
 }));
 import { forgetOptimizeModelIds, rememberOptimizeModelIds, optimizeTargetFromStore } from '../../../lib/textModel/optimizeTarget';
+import type * as LoadStoresModule from '../../../app/loadStores';
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
 const shapeOverride = vi.hoisted(() => ({ provider: null as null | { id: string; speech: 'always' | 'optional' | 'never'; participantSpeech?: boolean; speedLimit?: number } }));
@@ -91,6 +92,8 @@ beforeEach(() => {
   preview.mockClear();
   settingsWrites.setSetting.mockReset();
   settingsWrites.setSetting.mockImplementation(async () => ({ success: true }));
+  optimizePrepMock.prepare.mockReset();
+  optimizePrepMock.prepare.mockImplementation(async () => {});
   useLineUpStore.setState({ lineUp: null, stored: false });
   pick('soniox');
   useAudioStore.setState({
@@ -104,6 +107,13 @@ beforeEach(() => {
   useSettingsStore.setState({ textOnly: false, keepReplayAudio: false, playbackSpeedMode: 'auto', autoMaxSpeed: 1.5, fixedSpeed: 1 });
   useTurnModeStore.setState({ turnMode: 'auto' });
 });
+
+const optimizePrepMock = vi.hoisted(() => ({ prepare: vi.fn(async (..._args: unknown[]) => {}) }));
+vi.mock('../../../app/loadStores', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../app/loadStores')>()),
+  prepareSpeechOptimize: (...args: Parameters<typeof LoadStoresModule.prepareSpeechOptimize>) =>
+    optimizePrepMock.prepare(...args),
+}));
 
 const mount = (isSessionActive = false) => render(<SpeechOutputSection isSessionActive={isSessionActive} />);
 // The row named so (the drawing above the rows repeats some names).
@@ -1028,5 +1038,33 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     });
     expect(screen.queryByText(/Choose or enter a text model in Accounts and keys/)).toBeNull();
     expect(screen.getByText(/gpt-4\.1-mini.*before you choose Send/)).toBeInTheDocument();
+  });
+});
+
+describe('optimize recipient preparation cancellation', () => {
+  it('passes an AbortSignal to prepareSpeechOptimize and aborts it on credential change or unmount', async () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    const view = mount();
+    await act(async () => { await Promise.resolve(); });
+    const signals = () => optimizePrepMock.prepare.mock.calls.map((c) => c[2]).filter((s): s is AbortSignal => s instanceof AbortSignal);
+    expect(signals().length).toBeGreaterThanOrEqual(1);
+    // Mount-time entry loads may supersede an earlier preparation; the latest signal is the active one.
+    const activeBefore = signals()[signals().length - 1]!;
+    expect(activeBefore.aborted).toBe(false);
+
+    // Credential change updates providerEntries and re-runs the effect: active preparation's signal is aborted.
+    act(() => {
+      useProviderStore.setState((state) => ({
+        entries: {
+          ...state.entries,
+          openai_text: { settings: { translationModel: { listed: '', typed: 'gpt-x' } }, credentials: { apiKey: '{{SECRET_6jmvq4ta}}' }, pair: { source: 'en', target: 'ja' } } as never,
+        },
+      }));
+    });
+    await act(async () => { await Promise.resolve(); });
+    expect(activeBefore.aborted).toBe(true);
+
+    view.unmount();
+    for (const sig of signals()) expect(sig.aborted).toBe(true);
   });
 });

@@ -203,7 +203,10 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const optimizeReviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
   useEffect(() => {
     if (!optimizeSpeech || !optimizeReviewOn) return;
-    void prepareSpeechOptimize(SIGNED_OUT_AUTH);
+    // Superseded preparation (credentials/provider change or unmount) is aborted so a stale key's list never overwrites a newer one.
+    const controller = new AbortController();
+    void prepareSpeechOptimize(SIGNED_OUT_AUTH, undefined, controller.signal);
+    return () => { controller.abort(); };
   }, [optimizeSpeech, optimizeReviewOn, providerEntries]);
   const optimizeTarget = useMemo(
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels, optimizePreferredIds),

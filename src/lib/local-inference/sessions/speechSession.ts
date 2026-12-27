@@ -71,6 +71,8 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
   let queue: Job[] = [];
   const pendingByRef = new Map<Ref, number>();
   const endedRefs = new Set<Ref>();
+  /** Home leg of a cross-leg row read by this voice; kept until the row's completion is emitted. */
+  const homeByRef = new Map<Ref, LegName>();
   let reading = false;
   /** Settles when the session closes or its engine is gone: nothing guarantees an engine settles what it was synthesizing. */
   let settleOver: () => void = () => {};
@@ -84,24 +86,29 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     disposed = true;
     tts.dispose();
   };
+  const completeRow = (ref: Ref) => {
+    endedRefs.delete(ref);
+    pendingByRef.delete(ref);
+    const home = homeByRef.get(ref);
+    homeByRef.delete(ref);
+    events.speechEnded?.({ ref, ...(home !== undefined ? { home } : {}) });
+  };
   const lost = (message: string, cause?: unknown) => {
     if (closed || gone) return;
     gone = true;
     queue = [];
     settleOver();
     dispose();
+    const refs = new Set([...pendingByRef.keys(), ...endedRefs]);
     events.degraded({ code: 'tts_degraded', message, terminal: true, ...(cause === undefined ? {} : { cause }) });
-    for (const ref of new Set([...pendingByRef.keys(), ...endedRefs])) events.speechEnded?.({ ref });
-    pendingByRef.clear();
-    endedRefs.clear();
+    for (const ref of refs) completeRow(ref);
+    homeByRef.clear();
   };
 
   /** Emits `speechEnded` once a row's utterance ended and every stretch queued for it has settled. */
   const finishIfDone = (ref: Ref) => {
     if (closed || !endedRefs.has(ref) || (pendingByRef.get(ref) ?? 0) > 0) return;
-    endedRefs.delete(ref);
-    pendingByRef.delete(ref);
-    events.speechEnded?.({ ref });
+    completeRow(ref);
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */
@@ -155,14 +162,19 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     try {
       while (queue.length > 0 && !closed && !gone) {
         const job = queue.shift()!;
+        const jobEpoch = epoch;
         try {
           await read(job);
         } catch (error) {
           // A listener that throws, or a splitter that does: this stretch is left out and the next is read.
           if (!closed && !gone) frame('in', 'local.tts.error', { error: describeCause(error) });
         } finally {
-          pendingByRef.set(job.ref, (pendingByRef.get(job.ref) ?? 1) - 1);
-          finishIfDone(job.ref);
+          // Only the epoch that owns the counters touches them: an old epoch's read settling after off/on must not
+          // decrement a new stretch's count for the same ref and finish the row early.
+          if (!closed && !gone && jobEpoch === epoch) {
+            pendingByRef.set(job.ref, (pendingByRef.get(job.ref) ?? 1) - 1);
+            finishIfDone(job.ref);
+          }
         }
       }
     } finally {
@@ -201,6 +213,7 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     open: () => (opening ??= open().catch((error: unknown) => lost(ttsLoadFailed(describeCause(error)), error))),
     speak(ref, text, span, language, home) {
       if (closed || gone || !on) return;
+      if (home !== undefined) homeByRef.set(ref, home);
       pendingByRef.set(ref, (pendingByRef.get(ref) ?? 0) + 1);
       queue.push({ ref, text, span, language, ...(home ? { home } : {}) });
       void drain();
@@ -214,17 +227,19 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     setOn(next) {
       on = next;
       if (next) return;
-      for (const ref of new Set([...pendingByRef.keys(), ...endedRefs])) events.speechEnded?.({ ref });
+      const refs = new Set([...pendingByRef.keys(), ...endedRefs]);
       pendingByRef.clear();
       endedRefs.clear();
       queue = [];
       epoch++;
+      for (const ref of refs) completeRow(ref);
     },
     close() {
       if (closed) return;
       closed = true;
       pendingByRef.clear();
       endedRefs.clear();
+      homeByRef.clear();
       queue = [];
       settleOver();
       dispose();

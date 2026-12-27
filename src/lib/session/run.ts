@@ -1174,7 +1174,9 @@ export class Run {
       for (const { leg, ref } of refs) merged.set(reviewKey(leg, ref), { leg, ref });
       for (const { leg, ref } of this.speechOptimizer.reviewRefs()) {
         const key = reviewKey(leg, ref);
-        if (this.reviewSkipped.has(key) || this.isApproved(leg, ref)) continue;
+        const view = views.get(leg) ?? this.reviewView(leg);
+        views.set(leg, view);
+        if (this.reviewSkipped.has(key) || this.isApproved(leg, ref, view)) continue;
         if (this.terminalTtsVoices.has(leg) && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) {
           // Synthesis on this voice is already permanently gone: mark unsent and abort, never offer a dead Send.
           // Safe now because SpeechOptimizer.start begins runJob (registering settle/transport) before onChange.
@@ -1213,7 +1215,16 @@ export class Run {
     this.reviewApproved.set(key, { source: item.source, translation: item.translation });
     if (!pending) {
       // Optimizer-only item ready before TTS delivered audio: Send still advances review and releases later clips.
-      if (this.speechOptimizer) this.reviewEarlyApproved.set(key, { leg, ref });
+      if (this.speechOptimizer) {
+        if (this.synthesisDone.has(key)) {
+          // Row's synthesis already finished (e.g. before a fresh approval following an edit): release its barrier now.
+          this.reviewStreaming.delete(key);
+          this.reviewOrderReleased.add(key);
+        } else {
+          this.reviewEarlyApproved.set(key, { leg, ref });
+        }
+        this.flushOrderedReview(leg);
+      }
       this.publishReview();
       return;
     }
@@ -1334,9 +1345,13 @@ export class Run {
   private onReviewSynthesisEnded(leg: LegName, ref: number): void {
     const key = reviewKey(leg, ref);
     this.synthesisDone.add(key);
-    if (!this.speechOptimizer || this.reviewSkipped.has(key)) return;
-    if (!this.speechOptimizer.itemFor(leg, ref) && !this.reviewEarlyApproved.has(key) && !this.reviewDeferred.has(key)) {
-      this.flushOrderedReview(leg);
+    if (this.reviewSkipped.has(key)) return;
+    if (!this.speechOptimizer) {
+      // Ordinary review: row synthesis is over — a row approved before any clip arrived that ended with zero clips is unsent.
+      if (this.reviewApproved.has(key) && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key) && (this.synthesisClips.get(key) ?? 0) === 0) {
+        this.retireReviewSpeech(leg, ref);
+      }
+      this.publishReview();
       return;
     }
     if (this.isApproved(leg, ref) && !this.hasBlockingEarlier(leg, ref)) {
@@ -1357,7 +1372,8 @@ export class Run {
       }
     }
     // Synthesis produced no audio at all and none is retained: nothing can ever be sent for it, so never block the queue.
-    if ((this.synthesisClips.get(key) ?? 0) === 0 && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) {
+    const reviewedRow = this.reviewApproved.has(key) || this.reviewEarlyApproved.has(key) || this.speechOptimizer.itemFor(leg, ref) !== undefined;
+    if (reviewedRow && (this.synthesisClips.get(key) ?? 0) === 0 && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) {
       this.retireReviewSpeech(leg, ref);
     }
     this.flushOrderedReview(leg);
@@ -1675,7 +1691,7 @@ export class Run {
         // per-sentence and per-utterance failures would otherwise send one
         // event each. A source's degradation is not an adapter's: it tracks
         // nothing, as before.
-        const { code, message, reason, ref: lostRef, terminal, lostRefs } = event.payload;
+        const { code, message, reason, terminal, lostRefs } = event.payload;
         if (terminal === true) {
           // Genuinely terminal voice loss only: later optimized results on this voice never offer a dead Send,
           // but already-synthesized clips (held or deferred) stay approvable and release in order.
@@ -1691,35 +1707,24 @@ export class Run {
           this.flushOrderedReview(leg);
           this.publishReview();
         } else if (code === 'tts_stopped') {
-          // Recoverable socket drop (Soniox reconnects on its next speak): never mark the voice terminal.
-          // Retire only in-flight speech this drop lost; held/deferred PCM and later optimized rows survive.
+          // Recoverable drop (Soniox reconnects on its next speak): never mark the voice terminal.
           if (lostRefs !== undefined) {
-            for (const ref of lostRefs) {
-              const key = reviewKey(leg, ref);
-              if (this.reviewHeld.has(key) || this.reviewDeferred.has(key)) continue;
-              this.retireReviewSpeech(leg, ref);
-            }
-          } else {
+            // Refs this drop actually discarded have finished synthesis on that socket: complete them normally,
+            // which keeps and can release held/deferred PCM and retires only zero-audio reviewed rows.
+            for (const ref of lostRefs) this.onReviewSynthesisEnded(leg, ref);
+          } else if (event.payload.ref === undefined) {
             for (const entry of [...this.reviewEarlyApproved.values()]) {
               const key = reviewKey(entry.leg, entry.ref);
               if (entry.leg === leg && !this.reviewHeld.has(key) && !this.reviewDeferred.has(key)) this.retireReviewSpeech(entry.leg, entry.ref);
             }
+            this.flushOrderedReview(leg);
+            this.publishReview();
           }
-          this.flushOrderedReview(leg);
-          this.publishReview();
-        } else if (code === 'tts_segment_lost' && lostRef !== undefined) {
-          // One lost segment retires only its own ref on the emitting voice — never sibling queued sentences.
-          const key = reviewKey(leg, lostRef);
-          this.synthesisDone.add(key);
-          if (this.reviewHeld.has(key) || this.reviewDeferred.has(key)) {
-            // Some clips of this row were already synthesized and retained: never discard usable PCM.
-            this.reviewEarlyApproved.delete(key);
-          } else {
-            this.retireReviewSpeech(leg, lostRef);
-          }
-          this.flushOrderedReview(leg);
-          this.publishReview();
+          // Stream-specific failure on one ref (event.payload.ref, no lostRefs): the stream continues other rows and
+          // row-level speechEnded settles zero-audio or retained rows, so no review item is retired here.
         }
+        // `tts_segment_lost` (with or without ref) is ONE stretch/segment's loss, not the end of the row: later stretches
+        // of the same row may still synthesize valid PCM, and row-level `speechEnded` retires it only if zero clips arrived.
         const key = `${leg}:${code}`;
         const now = this.deps.clock.now();
         const last = this.degradedTrackedAt.get(key);

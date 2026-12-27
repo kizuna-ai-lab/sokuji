@@ -264,6 +264,9 @@ describe("a session of Soniox's speech unit", () => {
     tts().receive(terminated('utt-2-1'));
     expect(audioOf(log)[1]).not.toHaveProperty('home');
     expect(rangesOf(log)[1]).toEqual({ ref: 8, ranges: [{ index: 0, range: [0, 6] }] });
+    // Row completion also names its home: `onSegmentEnd` ran before `onRowEnd` and the home mapping was kept.
+    const endedOf = (log as Array<{ kind: string; payload?: unknown }>).filter((e) => e.kind === 'speechEnded').map((e) => e.payload);
+    expect(endedOf).toEqual([{ ref: 7, home: 'speaker' }, { ref: 8 }]);
     expect(checkSpeech(log)).toEqual([]);
   });
 

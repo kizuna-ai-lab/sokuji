@@ -269,7 +269,9 @@ export class SonioxTtsStream {
             const scope: SonioxTtsErrorScope =
               !connectionLevel && String(data.error_code) === SEGMENT_KILL_CODE ? 'segment' : 'all';
             const ref = (id ? this.segments.get(id)?.ref : undefined) ?? this.activeRef;
-            const lostRefs = scope === 'all' ? this.liveTextRefs() : undefined;
+            // A stream-specific error ends only stream `id`: `handleStreamFailure(id)` continues queued text refs on
+            // the next stream, so report `lostRefs` only for a connection-level failure that clears every stream.
+            const lostRefs = scope === 'all' && connectionLevel ? this.liveTextRefs() : undefined;
             this.reportError(String(data.error_code), data.error_message ?? '', hadActiveStream, scope, ref, lostRefs);
             this.handleStreamFailure(connectionLevel ? undefined : id);
           }
@@ -308,14 +310,16 @@ export class SonioxTtsStream {
           return;
         }
         if (!this.intentionalClose) {
-          // Snapshot BEFORE clearing — same seam as the error branch above.
+          // Snapshot BEFORE clearing — queued `end` markers never entered `endedRefs`, and resetStreams drops both.
           const hadActiveStream = this.hasLiveStream();
           const lostRefs = this.liveTextRefs();
+          const endedBeforeDrop = this.endedRowRefs();
           if (this.activeStreamId) this.segmentEnded(this.activeStreamId, false);
           if (this.drainingStreamId) this.segmentEnded(this.drainingStreamId, false);
           this.resetStreams();
-          this.endedRefs.clear();
           this.reportError('socket_closed', 'Soniox TTS socket closed unexpectedly', hadActiveStream, 'all', undefined, lostRefs);
+          // Their remaining synthesis is gone: report row completion so retained PCM is not left marked streaming.
+          for (const ref of endedBeforeDrop) this.handlers.onRowEnd?.(ref);
         }
       };
     });
@@ -573,6 +577,13 @@ export class SonioxTtsStream {
       }
     }
     this.checkEndedRows();
+  }
+
+  /** Refs whose utterance end was requested on this stream and not yet reported complete (ended or queued end markers). */
+  endedRowRefs(): number[] {
+    const refs = new Set<number>(this.endedRefs);
+    for (const item of this.queue) if (item.kind === 'end' && item.ref !== undefined) refs.add(item.ref);
+    return [...refs];
   }
 
   private resetStreams(): void {

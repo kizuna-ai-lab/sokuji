@@ -869,7 +869,7 @@ describe('LegSpeech — each stream opens at the speed pacing gives (auto speed,
     const answers = [1.3, 1];
     const { speech, tts } = await setup({ speed: 1.2, pacing: { speedFor: (o) => { asked.push(o); return answers.shift()!; } } });
     speech.speak(3, 'One. ', [0, 5], 'en');
-    tts().receive(terminated('utt-1-1'));
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
     speech.speak(5, 'Two. ', [0, 5], 'en');
     expect(asked).toEqual([
       { voice: 'speaker', leg: 'speaker', ref: 3, speed: 1.2, min: 0.7, max: 1.3 },
@@ -959,5 +959,49 @@ describe('LegSpeech — each stream opens at the speed pacing gives (auto speed,
 
     speech.speak(9, 'Fresh words.', [0, 11], 'en');
     expect(sockets.all).toHaveLength(2); // next speak opened a fresh socket
+  });
+});
+
+describe('LegSpeech round-4 row completion and home routing', () => {
+  it('recycle emits speechEnded once per discarded ended row without any degraded event', async () => {
+    const { speech, tts, kinds, degraded } = await setup();
+    speech.speak(2, 'First row.', [0, 10], 'en');
+    speech.endUtterance(2); // queued or active end marker on the live stream
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(1200) })); // some PCM arrives before recycle
+    speech.recycle();
+
+    expect(kinds('speechEnded').map((e) => e.payload)).toEqual([{ ref: 2 }]);
+    expect(degraded()).toEqual([]); // deliberate recycle says nothing to the user
+    close();
+  });
+
+  it('routes speechEnded of a foreign row through its home events on immediate and stream-ended paths, keeping homes until then', async () => {
+    const { speech, tts } = await setup();
+    const home = recordEvents();
+    speech.speak(7, 'Hola mundo.', [0, 10], 'es', home.events, 'speaker');
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(2400) }));
+    speech.endUtterance(7);
+    tts().receive(terminated('utt-1-1'));
+
+    // Audio, ranges and speechEnded all reached the foreign home's events (none leaked as own-leg speechEnded without home).
+    expect(home.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 7 }]);
+
+    // Immediate completion path when speech is switched off: still routed to home.
+    const home2 = recordEvents();
+    speech.speak(9, 'Otra.', [0, 5], 'es', home2.events, 'speaker');
+    speech.setOn(false);
+    speech.endUtterance(9);
+    expect(home2.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 9 }]);
+    close();
+  });
+
+  it('emits speechEnded on recycle for a pending end marker with no pending text when a connect is let go', async () => {
+    const made = create(); // connect still pending (fake socket not opened)
+    made.speech.endUtterance(4); // lands in LegSpeech.pending with no text op
+    made.speech.recycle(); // lets go of the connect and drops that orphaned end marker
+    await flush();
+    expect(made.kinds('speechEnded').map((e) => e.payload)).toEqual([{ ref: 4 }]);
+    expect(made.degraded()).toEqual([]); // silent recycle, no degradation reported
+    made.speech.close();
   });
 });
