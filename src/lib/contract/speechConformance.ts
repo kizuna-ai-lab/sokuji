@@ -14,8 +14,8 @@ import type { Ref, TextRange } from './adapter';
 import type { Violation } from './conformance';
 import type { SpeechEvents, SpeechSession, SpeechStartRequest } from './speech';
 
-type PayloadOf<K extends keyof SpeechEvents> = Parameters<SpeechEvents[K]>[0];
-type SpeechEvent = { [K in keyof SpeechEvents]: { kind: K; payload: PayloadOf<K> } }[keyof SpeechEvents];
+type PayloadOf<K extends keyof SpeechEvents> = Parameters<Required<SpeechEvents>[K]>[0];
+type SpeechEvent = { [K in keyof SpeechEvents]-?: { kind: K; payload: PayloadOf<K> } }[keyof SpeechEvents];
 
 /** A call on the session, recorded before it is made. `closed`: `close()` has returned. */
 export type SpeechCall =
@@ -50,6 +50,7 @@ export function recordSpeech<C, K>(
   const events: SpeechEvents = {
     audio: (payload) => { note({ kind: 'audio', payload }); forward?.audio(payload); },
     speechRanges: (payload) => { note({ kind: 'speechRanges', payload }); forward?.speechRanges(payload); },
+    speechEnded: (payload) => { note({ kind: 'speechEnded', payload }); forward?.speechEnded?.(payload); },
     degraded: (payload) => { note({ kind: 'degraded', payload }); forward?.degraded(payload); },
     frame: (payload) => { note({ kind: 'frame', payload }); forward?.frame(payload); },
   };
@@ -70,7 +71,7 @@ export function recordSpeech<C, K>(
   return { session, log };
 }
 
-const EVENT_KINDS: ReadonlySet<string> = new Set(['audio', 'speechRanges', 'degraded', 'frame']);
+const EVENT_KINDS: ReadonlySet<string> = new Set(['audio', 'speechRanges', 'speechEnded', 'degraded', 'frame']);
 const validRange = ([start, end]: TextRange) => start >= 0 && start <= end;
 
 /**

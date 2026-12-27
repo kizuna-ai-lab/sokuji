@@ -1,5 +1,5 @@
 // src/components/Settings/sections/SpeechOutputSection.tsx
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Info, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
@@ -21,7 +21,8 @@ import { presentProviders } from '../../../providers/registry';
 import useSettingsStore, { useKeepReplayAudio, useNavigateToSettings, useOptimizeSpeech, useOptimizeSpeechPrompt, usePlaybackSpeed, useSetAutoMaxSpeed, useSetFixedSpeed, useSetKeepReplayAudio, useSetOptimizeSpeech, useSetOptimizeSpeechPrompt, useSetPlaybackSpeedMode } from '../../../stores/settingsStore';
 import { useProviderStore } from '../../../stores/providerStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../../lib/textModel/optimize';
-import { optimizeTargetFromStore } from '../../../lib/textModel/optimizeTarget';
+import { optimizeModelIdsVersion, optimizeTargetFromStore, subscribeOptimizeModelIds } from '../../../lib/textModel/optimizeTarget';
+import { prepareSpeechOptimize } from '../../../app/loadStores';
 import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { getEnvironment } from '../../../utils/environment';
 import { useFaceToFace } from '../../MainPanel/useFaceToFace';
@@ -154,21 +155,21 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const savePrompt = (raw: string) => {
     clearPromptTimer();
     const value = raw.trim() ? raw : DEFAULT_OPTIMIZE_INSTRUCTION;
-    if (promptRef.current !== value) { promptRef.current = value; setPromptDraft(value); }
+    // Keep a blank draft visible while the user is still editing; blur normalizes what the textarea displays.
     const token = {};
     promptSaveToken.current = token;
     void setOptimizePrompt(value).then(() => {
       if (promptSaveToken.current !== token) return; // a newer local save owns the draft now
       promptSaveToken.current = null;
-      // `writeInOrder` settles its storage write and any rollback before its promise resolves.
-      unsavedPrompt.current = useSettingsStore.getState().optimizeSpeechPrompt !== value || promptRef.current !== value;
+      const current = promptRef.current;
+      unsavedPrompt.current = useSettingsStore.getState().optimizeSpeechPrompt !== value || (current.trim() ? current : DEFAULT_OPTIMIZE_INSTRUCTION) !== value;
     });
   };
   const savePromptRef = useRef(savePrompt);
   savePromptRef.current = savePrompt;
   useEffect(() => {
     if (unsavedPrompt.current || promptSaveToken.current !== null || promptTimer.current !== null) return;
-    if (promptRef.current === optimizePrompt) return;
+    if (promptRef.current === optimizePrompt || (promptRef.current.trim() === '' && optimizePrompt === DEFAULT_OPTIMIZE_INSTRUCTION)) return;
     promptRef.current = optimizePrompt;
     setPromptDraft(optimizePrompt);
   }, [optimizePrompt]);
@@ -196,9 +197,17 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
     () => planState.state === 'ready' ? planState.plan.units.filter((u) => u.stages.includes('translation')).map((u) => u.provider.id) : [],
     [planState],
   );
+  // Recompute whenever `prepareSpeechOptimize` caches fetched model lists (e.g. Automatic resolving after fetch),
+  // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
+  const modelIdsVersion = useSyncExternalStore(subscribeOptimizeModelIds, optimizeModelIdsVersion, optimizeModelIdsVersion);
+  const optimizeReviewOn = switches.reviewSpeech.on && !switches.reviewSpeech.dim;
+  useEffect(() => {
+    if (!optimizeSpeech || !optimizeReviewOn) return;
+    void prepareSpeechOptimize(SIGNED_OUT_AUTH);
+  }, [optimizeSpeech, optimizeReviewOn, providerEntries]);
   const optimizeTarget = useMemo(
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerModels, optimizePreferredIds),
-    [providerEntries, providerModels, optimizePreferredIds],
+    [providerEntries, providerModels, optimizePreferredIds, modelIdsVersion],
   );
   const optimizeProviderLabel = optimizeTarget?.providerId
     ? t(providerNameKey(optimizeTarget.providerId), optimizeTarget.providerId)
@@ -398,7 +407,11 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
                 savePromptRef.current(promptRef.current);
               }, OPTIMIZE_PROMPT_DEBOUNCE_MS);
             }}
-            onBlur={() => { if (unsavedPrompt.current) savePrompt(promptRef.current); }}
+            onBlur={() => {
+              const value = promptRef.current.trim() ? promptRef.current : DEFAULT_OPTIMIZE_INSTRUCTION;
+              if (promptRef.current !== value) { promptRef.current = value; setPromptDraft(value); }
+              if (unsavedPrompt.current || useSettingsStore.getState().optimizeSpeechPrompt !== value) savePrompt(value);
+            }}
             disabled={isSessionActive}
           />
         </SettingRow>

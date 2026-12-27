@@ -210,7 +210,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     audioTap: { pcm: (leg, pcm) => recordingTap.recorder?.pcm(leg, pcm) },
     platform: getEnvironment(),
     network: createBrowserNetwork(),
-    prepareShape: (clock) => prepareSpeechOptimize(bridges.auth, clock),
+    prepareShape: (clock, signal) => prepareSpeechOptimize(bridges.auth, clock, signal),
     readShape: () => (options.refuse?.() ? null : readShapeFromStores(bridges.auth)),
     planRefusal: () => (options.refuse?.() ? null : planRefusalFromStores()),
     ensureReady: ensureReadyFromStores,

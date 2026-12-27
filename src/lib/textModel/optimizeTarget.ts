@@ -27,15 +27,32 @@ interface Candidate {
 
 /** Model ids fetched from a service's model list when its stored check has listed none yet, by provider id. */
 const preparedModelIds = new Map<string, readonly string[]>();
+const modelListeners = new Set<() => void>();
+let modelCacheVersion = 0;
+
+/** Subscribes a UI (the recipient hint) to model-list cache updates so it recomputes from the same resolver as Start. */
+export function subscribeOptimizeModelIds(listener: () => void): () => void {
+  modelListeners.add(listener);
+  return () => { modelListeners.delete(listener); };
+}
+
+/** Snapshot version of the fetched-model-id cache, for `useSyncExternalStore`. */
+export function optimizeModelIdsVersion(): number {
+  return modelCacheVersion;
+}
 
 /** Remembers a service's fetched text-model ids so `optimizeTargetFromStore` resolves Automatic from them too. */
 export function rememberOptimizeModelIds(providerId: string, ids: readonly string[]): void {
   preparedModelIds.set(providerId, ids);
+  modelCacheVersion += 1;
+  for (const listener of [...modelListeners]) listener();
 }
 
 /** Forgets remembered model lists: a test starts from none. */
 export function forgetOptimizeModelIds(): void {
   preparedModelIds.clear();
+  modelCacheVersion += 1;
+  for (const listener of [...modelListeners]) listener();
 }
 
 /** The first candidate with a usable model and credentials; null when none has one. */

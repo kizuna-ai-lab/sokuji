@@ -1,6 +1,6 @@
 import type { AdapterEventKind, AdapterEvents } from './adapter';
 
-type PayloadOf<K extends AdapterEventKind> = Parameters<AdapterEvents[K]>[0];
+type PayloadOf<K extends AdapterEventKind> = Parameters<Required<AdapterEvents>[K]>[0];
 
 /**
  * One adapter event as a value: `{ kind, payload }`. What L1 folds. `lateSpeech` is not one of them: it is for a
@@ -11,7 +11,7 @@ export type AdapterEvent = {
 }[AdapterEventKind];
 
 const KINDS = {
-  segmentOpened: true, segmentText: true, segmentClosed: true, audio: true, speechRanges: true,
+  segmentOpened: true, segmentText: true, segmentClosed: true, audio: true, speechRanges: true, speechEnded: true,
   closed: true, reconnecting: true, reconnected: true, failed: true, degraded: true,
   loading: true, busy: true, frame: true,
 } satisfies Record<AdapterEventKind, true>;

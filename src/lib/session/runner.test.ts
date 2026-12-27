@@ -252,6 +252,23 @@ describe('runner — starting', () => {
     await h.runner.stop();
   });
 
+  it('Stop during prepareShape settles the original Start promise immediately even if prepareShape never settles', async () => {
+    const seenSignals: AbortSignal[] = [];
+    const prepareShape = vi.fn((_clock: unknown, signal: AbortSignal) => {
+      seenSignals.push(signal);
+      return new Promise<void>(() => {}); // never resolves and ignores signal internally
+    });
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    expect(h.runner.state.getState().phase).toBe('starting');
+    await h.runner.stop();
+    // Resolves now without waiting for prepareShape and without a 15s model-list timeout.
+    await first;
+    expect(seenSignals[0]?.aborted).toBe(true);
+    expect(h.runner.state.getState().phase).toBe('idle');
+    expect(h.startRequests).toEqual([]);
+  });
+
   it('abandon during prepareShape releases the handle and restores idle so a fresh Start works', async () => {
     const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
     const g1 = deferred<void>();

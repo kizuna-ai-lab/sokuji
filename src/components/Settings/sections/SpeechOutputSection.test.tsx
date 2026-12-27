@@ -22,6 +22,7 @@ const settingsWrites = vi.hoisted(() => ({ setSetting: vi.fn(async (_key: string
 vi.mock('../../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: settingsWrites.setSetting }) },
 }));
+import { forgetOptimizeModelIds, rememberOptimizeModelIds, optimizeTargetFromStore } from '../../../lib/textModel/optimizeTarget';
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
 const shapeOverride = vi.hoisted(() => ({ provider: null as null | { id: string; speech: 'always' | 'optional' | 'never'; participantSpeech?: boolean; speedLimit?: number } }));
@@ -82,6 +83,7 @@ const pick = (id: string) => {
 };
 
 beforeEach(() => {
+  forgetOptimizeModelIds();
   shapeOverride.provider = null;
   runSpeech.value = null;
   env.platform = 'electron';
@@ -895,6 +897,71 @@ describe('SpeechOutputSection — optimize translation before review', () => {
     // A session preset reloads stored settings into the store (including the default prompt).
     act(() => { useSettingsStore.setState({ optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION }); });
     expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+  });
+
+  it('keeps a blank prompt blank in the focused box across debounce and normalizes it to default on blur', async () => {
+    vi.useFakeTimers();
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true, optimizeSpeechPrompt: 'Before blank' });
+    mount();
+    const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '' } });
+    await act(async () => { vi.advanceTimersByTime(OPTIMIZE_PROMPT_DEBOUNCE_MS); });
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+
+    // Persisted as default for the run, but the focused editor still shows what the user typed (nothing yet).
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    expect(box.value).toBe('');
+
+    fireEvent.blur(box);
+    await act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+    expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
+  });
+
+  it('re-resolves the disclosed Automatic recipient when a model list arrives after initial render, matching Start', () => {
+    useSettingsStore.setState({ reviewSpeech: true, optimizeSpeech: true });
+    mount();
+    const prevUnstored = useLineUpStore.getState().unstoredProvider;
+    try {
+      act(() => {
+        forgetOptimizeModelIds();
+        useProviderStore.setState({
+          entries: {
+            ...useProviderStore.getState().entries,
+            openai_text: {
+              settings: { translationModel: { listed: '', typed: '' } }, // Automatic: needs a model list
+              credentials: { apiKey: 'sk-openai' },
+              pair: { source: 'en', target: 'ja' },
+            } as never,
+            gemini_text: {
+              settings: { translationModel: { listed: '', typed: 'gemini-typed-model' } },
+              credentials: { apiKey: 'gk-gemini' },
+              pair: { source: 'en', target: 'ja' },
+            } as never,
+          },
+        });
+        useLineUpStore.setState({
+          lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null },
+          stored: true,
+        });
+      });
+      // Before OpenAI's model list arrives, Automatic cannot resolve -> Gemini is the only usable target.
+      expect(screen.getByText(/sent to gemini_text \(gemini-typed-model\)/)).toBeInTheDocument();
+      expect(screen.queryByText(/sent to openai_text/)).toBeNull();
+
+      // OpenAI's model list lands (as prepareSpeechOptimize fetches it at Start or on mount): hint updates to OpenAI.
+      act(() => { rememberOptimizeModelIds('openai_text', ['gpt-4.1-mini']); });
+      const expected = optimizeTargetFromStore({ signedIn: false, getToken: async () => null }, useProviderStore.getState().entries, useProviderStore.getState().models);
+      expect(expected?.providerId).toBe('openai_text');
+      expect(screen.getByText(new RegExp(`sent to openai_text \\(${expected!.model}\\)`))).toBeInTheDocument();
+      expect(screen.queryByText(/sent to gemini_text/)).toBeNull();
+    } finally {
+      act(() => {
+        forgetOptimizeModelIds();
+        useLineUpStore.setState({ lineUp: null, stored: false });
+        runsOn(prevUnstored);
+      });
+    }
   });
 
   it('names the same translation-priority recipient as Start when OpenAI and Gemini are both usable', () => {

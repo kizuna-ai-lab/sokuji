@@ -933,7 +933,7 @@ class LocalSession implements AdapterSession {
     this.emit('frame', { direction, type, payload: framePayload(payload) });
   }
 
-  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
+  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<Required<AdapterEvents>[K]>[0]): void {
     if (this.ended) return;
     (this.events[kind] as (p: typeof payload) => void)(payload);
   }

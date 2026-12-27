@@ -103,7 +103,7 @@ describe("Local Native's speech session", () => {
     const h = create({ off: true, unavailable: 'speaker_tts_missing' });
     await h.session.open();
     await h.session.open();
-    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'speaker_tts_missing', params: { target: 'en' } })]);
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'speaker_tts_missing', params: { target: 'en' }, terminal: true })]);
     expect(h.madeOn()).toBeNull();
     const quiet = create({ off: true });
     await quiet.session.open();
@@ -272,4 +272,40 @@ describe("Local Native's speech session", () => {
     expect(checkSpeech(h.log)).toEqual([]);
   });
 
+  it('emits tts_segment_lost with the ref and speechEnded when native synthesis fails without producing audio', async () => {
+    const h = await opened();
+    h.session.speak(7, 'Only sentence.', [0, 14], 'en');
+    h.session.endUtterance(7);
+    await flush();
+    h.tts.failSpeech('engine exploded');
+    await flush();
+
+    expect(h.of('degraded').map((d) => ({ code: (d as { code: string }).code, ref: (d as { ref?: number }).ref }))).toEqual([
+      { code: 'tts_degraded', ref: undefined },
+      { code: 'tts_segment_lost', ref: 7 },
+    ]);
+    expect(h.of('speechEnded')).toEqual([{ ref: 7 }]);
+    expect(audio(h.log)).toEqual([]);
+    h.session.close();
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('preserves partial native clips without a tts_segment_lost event and reports speechEnded once after endUtterance', async () => {
+    const h = await opened();
+    h.session.speak(8, 'One. Two.', [0, 9], 'en');
+    await flush();
+    h.tts.failSpeech('first sentence failed');
+    await flush();
+    h.tts.say(); // second sentence succeeds
+    await flush();
+    expect(h.of('speechEnded')).toEqual([]);
+    h.session.endUtterance(8);
+    await flush();
+
+    expect(h.of('degraded').map((d) => (d as { code: string }).code)).toEqual(['tts_degraded']);
+    expect(audio(h.log)).toHaveLength(1);
+    expect(h.of('speechEnded')).toEqual([{ ref: 8 }]);
+    h.session.close();
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
 });

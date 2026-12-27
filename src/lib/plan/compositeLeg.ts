@@ -298,6 +298,10 @@ export class CompositeLeg {
     if (!this.ended) this.events.speechRanges(e);
   }
 
+  rowSpeechEnded(e: { ref: Ref }): void {
+    if (!this.ended) this.events.speechEnded?.(e);
+  }
+
   private stop(text: AdapterSession): Promise<void> {
     this.cut();
     try {
@@ -329,6 +333,9 @@ export class CompositeLeg {
       speechRanges: ({ ref, ranges, home }) => {
         if (this.voiceState === 'live') this.row(home)?.rowRanges({ ref, ranges });
       },
+      speechEnded: ({ ref, home }) => {
+        if (this.voiceState === 'live') this.row(home)?.rowSpeechEnded({ ref });
+      },
       degraded: (e) => { if (this.voiceState === 'live') this.degraded(e); },
       frame: (e) => { if (this.voiceState === 'live' || this.voiceState === 'closing') this.events.frame({ ...e, runStage: 'speech' }); },
     };
@@ -336,7 +343,7 @@ export class CompositeLeg {
 
   /** Speech is gone for this leg and its subtitles go on (spec §7.5). */
   private voiceLost(error: unknown): void {
-    this.degraded({ code: 'tts_degraded', message: `Translated speech could not start: ${describeCause(error)}`, cause: error });
+    this.degraded({ code: 'tts_degraded', message: `Translated speech could not start: ${describeCause(error)}`, cause: error, terminal: true });
   }
 
   /** Speech is degraded: said at once on an open leg, held while the text unit is still opening, dropped once the leg is over. */

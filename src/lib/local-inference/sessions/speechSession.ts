@@ -41,7 +41,7 @@ function silentSession(request: SpeechStartRequest<LocalSpeechConfig, unknown>, 
       if (said || closed || !unavailable) return;
       said = true;
       const { target } = request.context.direction;
-      events.degraded({ code: unavailable, message: ttsMissing(unavailable, target), params: { target } });
+      events.degraded({ code: unavailable, message: ttsMissing(unavailable, target), params: { target }, terminal: true });
     },
     speak() {},
     endUtterance() {},
@@ -69,6 +69,8 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
   /** Moves each time speech is switched off: what was being read before the switch is not heard after it. */
   let epoch = 0;
   let queue: Job[] = [];
+  const pendingByRef = new Map<Ref, number>();
+  const endedRefs = new Set<Ref>();
   let reading = false;
   /** Settles when the session closes or its engine is gone: nothing guarantees an engine settles what it was synthesizing. */
   let settleOver: () => void = () => {};
@@ -89,6 +91,17 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     settleOver();
     dispose();
     events.degraded({ code: 'tts_degraded', message, terminal: true, ...(cause === undefined ? {} : { cause }) });
+    for (const ref of new Set([...pendingByRef.keys(), ...endedRefs])) events.speechEnded?.({ ref });
+    pendingByRef.clear();
+    endedRefs.clear();
+  };
+
+  /** Emits `speechEnded` once a row's utterance ended and every stretch queued for it has settled. */
+  const finishIfDone = (ref: Ref) => {
+    if (closed || !endedRefs.has(ref) || (pendingByRef.get(ref) ?? 0) > 0) return;
+    endedRefs.delete(ref);
+    pendingByRef.delete(ref);
+    events.speechEnded?.({ ref });
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */
@@ -96,6 +109,8 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     const mine = epoch;
     // Checked before every sentence and again when one settles: a clip that arrives after the switch is dropped.
     const stale = () => closed || gone || epoch !== mine;
+    let clipsEmitted = 0;
+    let failureMessage: string | null = null;
     const spoken = speakTranslation(
       tts,
       text,
@@ -104,13 +119,17 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
       {
         audio: (pcm, range) => {
           if (stale()) return;
+          clipsEmitted += 1;
           // The entry is counted before it is said: its place among the row's audio is the count before it.
           counts.set(ref, (counts.get(ref) ?? 0) + 1);
           // A sentence's range is counted in the stretch; the row's whole translation starts `span[0]` earlier.
           events.audio({ pcm, ref, ...(range ? { range: [range[0] + span[0], range[1] + span[0]] as TextRange } : {}), ...(home ? { home } : {}), speed: config.speed });
         },
         degraded: (message, cause) => {
-          if (!stale()) events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
+          if (!stale()) {
+            failureMessage = message;
+            events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
+          }
         },
         frame: (direction, type, payload) => { if (!stale()) frame(direction, type, payload); },
       },
@@ -120,6 +139,10 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     // A failure after the session is over is nobody's news.
     spoken.catch(() => {});
     await Promise.race([spoken, over]);
+    // A stretch whose synthesis failed and yielded no usable clip leaves review a ref-scoped loss rather than dead Send.
+    if (!stale() && failureMessage !== null && clipsEmitted === 0) {
+      events.degraded({ code: 'tts_segment_lost', message: failureMessage, ref });
+    }
   };
 
   /**
@@ -131,11 +154,15 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     reading = true;
     try {
       while (queue.length > 0 && !closed && !gone) {
+        const job = queue.shift()!;
         try {
-          await read(queue.shift()!);
+          await read(job);
         } catch (error) {
           // A listener that throws, or a splitter that does: this stretch is left out and the next is read.
           if (!closed && !gone) frame('in', 'local.tts.error', { error: describeCause(error) });
+        } finally {
+          pendingByRef.set(job.ref, (pendingByRef.get(job.ref) ?? 1) - 1);
+          finishIfDone(job.ref);
         }
       }
     } finally {
@@ -174,20 +201,30 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     open: () => (opening ??= open().catch((error: unknown) => lost(ttsLoadFailed(describeCause(error)), error))),
     speak(ref, text, span, language, home) {
       if (closed || gone || !on) return;
+      pendingByRef.set(ref, (pendingByRef.get(ref) ?? 0) + 1);
       queue.push({ ref, text, span, language, ...(home ? { home } : {}) });
       void drain();
     },
-    // A row's stretches are read as they come and nothing is held back for its end: what is still queued for the row is read.
-    endUtterance() {},
+    // A row's stretches are read as they come; once the utterance ends and its last stretch settles, report the row ended.
+    endUtterance(ref) {
+      if (closed) return;
+      endedRefs.add(ref);
+      finishIfDone(ref);
+    },
     setOn(next) {
       on = next;
       if (next) return;
+      for (const ref of new Set([...pendingByRef.keys(), ...endedRefs])) events.speechEnded?.({ ref });
+      pendingByRef.clear();
+      endedRefs.clear();
       queue = [];
       epoch++;
     },
     close() {
       if (closed) return;
       closed = true;
+      pendingByRef.clear();
+      endedRefs.clear();
       queue = [];
       settleOver();
       dispose();

@@ -21,8 +21,8 @@ function items() {
     else if (m.type === 'output_audio_data') it.audio(outputAudioOf(m.data), pcm ?? new Int16Array(4_800));
   };
   /** The payloads of one kind of event, in order. */
-  const of = <K extends AdapterEvent['kind']>(kind: K): Array<Parameters<AdapterEvents[K]>[0]> =>
-    log.filter((e) => e.kind === kind).map((e) => e.payload as Parameters<AdapterEvents[K]>[0]);
+  const of = <K extends AdapterEvent['kind']>(kind: K): Array<Parameters<Required<AdapterEvents>[K]>[0]> =>
+    log.filter((e) => e.kind === kind).map((e) => e.payload as Parameters<Required<AdapterEvents>[K]>[0]);
   return { items: it, log, feed, of };
 }
 

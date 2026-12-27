@@ -54,7 +54,8 @@ function legEvents(events: SpeechEvents, home?: LegName): AdapterEvents {
       if (ref !== undefined) events.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...at });
     },
     speechRanges: ({ ref, ranges }) => events.speechRanges({ ref, ranges, ...at }),
-    degraded: ({ code, message, cause, reason, ref, terminal }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }), ...(ref === undefined ? {} : { ref }), ...(terminal === undefined ? {} : { terminal }) }),
+    speechEnded: ({ ref }) => events.speechEnded?.({ ref, ...at }),
+    degraded: ({ code, message, cause, reason, ref, terminal, lostRefs }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }), ...(ref === undefined ? {} : { ref }), ...(terminal === undefined ? {} : { terminal }), ...(lostRefs === undefined ? {} : { lostRefs }) }),
     frame: (e) => events.frame(e),
     segmentOpened: stray('segmentOpened'),
     segmentText: stray('segmentText'),
@@ -133,8 +134,7 @@ function startSonioxSpeech(openSocket: OpenSocket, request: SpeechStartRequest<S
       }
       speech.speak(ref, text, span, wire, home === undefined ? undefined : homeEvents(home), home);
     },
-    // One utterance is open at a time on a leg's voice: the row it belongs to needs no naming.
-    endUtterance: () => speech.endUtterance(),
+    endUtterance: (ref) => speech.endUtterance(ref),
     setOn: (on) => speech.setOn(on),
     recycle: () => speech.recycle(),
     close() {

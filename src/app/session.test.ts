@@ -32,6 +32,15 @@ const { playback, getAppAudio } = vi.hoisted(() => {
 });
 // The logger reached through the session resolves outlets with the real `outletContext`.
 vi.mock('../lib/audio/appAudio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/audio/appAudio')>()), getAppAudio }));
+const optimizePrep = vi.hoisted(() => ({ override: null as null | (() => Promise<void>) }));
+vi.mock('./loadStores', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./loadStores')>();
+  return {
+    ...actual,
+    prepareSpeechOptimize: (...args: Parameters<typeof actual.prepareSpeechOptimize>) =>
+      optimizePrep.override ? optimizePrep.override() : actual.prepareSpeechOptimize(...args),
+  };
+});
 
 // The app's own capture, over stand-ins for the devices, as appCapture.test.ts
 // mocks them: a test that routes a leg through it (`capture: (app) => app`)
@@ -579,6 +588,37 @@ describe('start — screen context (spec 2026-10-22 §3.1)', () => {
     });
     return { clock, session, order, carried, pickScreenSource };
   }
+
+  it('Cancel during slow optimizer preparation settles AppSession.start at once so an immediate second Start reaches runner.start', async () => {
+    const { clock, session } = await qwen(true);
+    const origRunnerStart = session.runner.start;
+    const runnerStartSpy = vi.spyOn(session.runner, 'start').mockImplementation((m) => origRunnerStart(m));
+    // First attempt: picker resolves at once, then runner's prepareShape hangs forever.
+    let calls = 0;
+    optimizePrep.override = () => (++calls === 1 ? new Promise<void>(() => {}) : Promise.resolve());
+    try {
+      let firstSettled = false;
+      const first = session.start('button').then(() => { firstSettled = true; });
+      await beats(clock, 1);
+      expect(runnerStartSpy).toHaveBeenCalledTimes(1);
+      expect(session.runner.state.getState().phase).toBe('starting'); // in prepareShape
+
+      await session.runner.stop('button'); // Cancel while preparation is still pending
+      await first;
+      expect(firstSettled).toBe(true); // settled without resolving the canceled preparation
+      expect(session.runner.state.getState().phase).toBe('idle');
+
+      // Immediate second Start: AppSession's `choosing` was released, so it calls runner.start afresh.
+      const second = session.start('button');
+      await beats(clock, 1);
+      await second;
+      expect(runnerStartSpy).toHaveBeenCalledTimes(2);
+      expect(calls).toBe(2);
+    } finally {
+      optimizePrep.override = null;
+      runnerStartSpy.mockRestore();
+    }
+  });
 
   /** The sampler's beats, a second at a time; the pick and its capture land before the first. */
   async function beats(clock: ReturnType<typeof createVirtualClock>, seconds: number) {

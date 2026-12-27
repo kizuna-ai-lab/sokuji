@@ -912,4 +912,52 @@ describe('LegSpeech — each stream opens at the speed pacing gives (auto speed,
     // Said once in the Logs, whatever the cause: the first.
     expect(frames('tts.pacing_failed').map((f) => payloadOf(f).message)).toEqual([expect.stringContaining('boom')]);
   });
+
+  it('delivers tts_segment_lost for each distinct ref on consecutive 408s without intervening audio, keeping frame logging deduplicated', async () => {
+    const { speech, tts, degraded, frames, log } = await setup();
+    speech.speak(2, 'First.', [0, 6], 'en');
+    speech.speak(4, 'Second.', [0, 7], 'en'); // different ref, next segment queued behind utt-1-1
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' }));
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
+    // Stream flushes and starts utt-1-2 for ref 4, which is killed before producing any audio.
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-2', error_code: 408, error_message: 'Request timeout' }));
+
+    expect(degraded()).toEqual(['tts_segment_lost', 'tts_segment_lost']);
+    const refs = log.flatMap((e) => (e.kind === 'degraded' ? [(e.payload as { ref?: number }).ref] : []));
+    expect(refs).toEqual([2, 4]);
+    expect(frames('tts.degraded')).toHaveLength(1); // episode-level wire log stays deduplicated
+  });
+
+  it('emits speechEnded for a row only after all of its segments have ended following endUtterance, never after close()', async () => {
+    const { speech, tts, kinds } = await setup();
+    const ended = () => kinds('speechEnded').map((e) => e.payload);
+    speech.speak(2, 'First sentence.', [0, 15], 'en');
+    speech.speak(2, ' Second sentence.', [15, 32], 'en');
+    speech.endUtterance(2);
+
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
+    expect(ended()).toEqual([]); // segment 2 of ref 2 still open/queued
+
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-2', terminated: true }));
+    expect(ended()).toEqual([{ ref: 2 }]); // emitted once, after all ref 2 segments
+
+    speech.speak(6, 'Never spoken.', [0, 13], 'en');
+    speech.close();
+    expect(ended()).toEqual([{ ref: 2 }]); // intentional close emits no row-end events
+  });
+
+  it('tags a recoverable socket-drop tts_stopped with lostRefs of in-flight refs and reconnects on the next speak', async () => {
+    const { speech, tts, sockets, log } = await setup();
+    speech.speak(7, 'Active words.', [0, 12], 'en');
+    tts().drop(); // unexpected socket close mid-utterance
+    await flush();
+
+    const stopped = log.filter((e) => e.kind === 'degraded').map((e) => e.payload as { code: string; lostRefs?: number[]; terminal?: boolean });
+    expect(stopped).toHaveLength(1);
+    expect(stopped[0]).toMatchObject({ code: 'tts_stopped', lostRefs: [7] });
+    expect(stopped[0].terminal).toBeUndefined(); // recoverable, never terminal
+
+    speech.speak(9, 'Fresh words.', [0, 11], 'en');
+    expect(sockets.all).toHaveLength(2); // next speak opened a fresh socket
+  });
 });

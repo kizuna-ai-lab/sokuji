@@ -18,6 +18,7 @@ import type { SharedSettings } from '../run/types';
 import type { TextModelTransport } from '../textModel/client';
 import { DEFAULT_OPTIMIZE_INSTRUCTION, type TextModelOptimizeTarget } from '../textModel/optimize';
 import { createRunner } from './runner';
+import { MAX_PENDING_REVIEW_BYTES } from './run';
 import type { PlaybackPort, SpeechReviewItem } from './ports';
 import type { RunShape } from './types';
 
@@ -609,12 +610,12 @@ describe('runner — optimize translation before review', () => {
   it('retires new optimizer results immediately when the voice is already known to be gone', async () => {
     const h = setup();
     await h.runner.start();
-    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Spoken translation has stopped' });
+    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Spoken translation has stopped', terminal: true });
     exchange(h.speakerEvents(), 1, 'New after stop', '停止後', 'o1');
     await flush();
     expect(h.waiting()).toEqual([]);
     expect(h.reviewOutcome).toHaveBeenCalledWith(expect.any(String), 'unsent');
-    expect(h.model!.calls).toHaveLength(0); // cancelled before spending a request on a voice that cannot speak
+    expect(h.model!.calls[0]?.signal.aborted).toBe(true); // started then immediately aborted on a voice that cannot speak
     await h.runner.stop();
   });
 
@@ -652,6 +653,8 @@ describe('runner — optimize translation before review', () => {
     expect(h.playbackAudio).not.toHaveBeenCalled(); // sentence 11's held audio waits for sentence 2
 
     h.firstVoice().audio(2, [0, 11]); // sentence 1's audio arrives late
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]); // row 2 still synthesizing: row 11 waits
+    h.firstVoice().events.speechEnded?.({ ref: 2 }); // row 2's voice finished synthesis: now all of its clips precede row 11
     expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
     expect(h.waiting()).toEqual([]);
     await h.runner.stop();
@@ -708,6 +711,222 @@ describe('runner — optimize translation before review', () => {
     h.runner.approveSpeech('speaker', 2);
     h.firstVoice().audio(2, [6, 11]);
     expect(agentTexts).toEqual(['Hello', 'world']);
+    await h.runner.stop();
+  });
+
+  it('keeps every streaming clip of an earlier row ahead of a later approved row until synthesis ends', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'First source', '一文目', 'o1');   // translation ref 2
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2'); // translation ref 11
+    await h.model!.respond(0, 'Polished one');
+    await h.model!.respond(1, 'Polished two');
+
+    h.firstVoice().audio(11, [0, 6]); // later row's audio already held
+    h.runner.approveSpeech('speaker', 2); // early approval of row 2 (no PCM yet)
+    h.runner.approveSpeech('speaker', 11); // row 11 deferred behind row 2
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    // Soniox-style multi-chunk row 2: two clips arrive before synthesis ends.
+    h.firstVoice().audio(2, [0, 3]);
+    h.firstVoice().audio(2, [3, 6]);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 2]); // row 11 never interleaves
+
+    h.firstVoice().events.speechEnded?.({ ref: 2 }); // row 2 synthesis complete -> row 11 now follows
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 2, 11]);
+    await h.runner.stop();
+  });
+
+  it('keeps an invalidated early approval blocking later approved audio until re-approved or skipped', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Original words', '一文目', 'o1');
+    exchange(h.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+    await h.model!.respond(0, 'Polished one');
+    await h.model!.respond(1, 'Polished two');
+
+    h.runner.approveSpeech('speaker', 2); // early approval bound to 'Original words'
+    h.speakerEvents().segmentText({ ref: 1, text: 'Changed source words' });
+    await flush();
+    expect(h.waiting().map((i) => i.ref).sort((a, b) => a - b)).toEqual([2, 11]); // stale early approval stays in review alongside ref 11
+    expect(h.waiting().find((i) => i.ref === 2)?.source).toBe('Changed source words');
+
+    h.firstVoice().audio(11);
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio).not.toHaveBeenCalled(); // later approved row still waits for ref 2's fresh decision
+
+    // Fresh decision on row 2 (re-approve): later row only follows once row 2's synthesis finishes.
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+    h.firstVoice().events.speechEnded?.({ ref: 2 });
+        expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2, 11]);
+    await h.runner.stop();
+
+    // Or a fresh Skip decision also releases the later approved row.
+    const k = setup();
+    await k.runner.start();
+    exchange(k.speakerEvents(), 1, 'Original words', '一文目', 'o1');
+    exchange(k.speakerEvents(), 10, 'Second source', '二文目', 'o2');
+    await k.model!.respond(0, 'Polished one');
+    await k.model!.respond(1, 'Polished two');
+    k.runner.approveSpeech('speaker', 2);
+    k.speakerEvents().segmentText({ ref: 1, text: 'Changed source words' });
+    await flush();
+    k.firstVoice().audio(11);
+    k.runner.approveSpeech('speaker', 11);
+    expect(k.playbackAudio).not.toHaveBeenCalled();
+    k.runner.skipSpeech('speaker', 2);
+    expect(k.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
+    await k.runner.stop();
+  });
+
+  it('retires an early-approved row whose synthesis ends with zero audio and releases later approved rows', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Silent synthesis', '無音の文', 'o1');
+    exchange(h.speakerEvents(), 10, 'Next source', '次の文', 'o2');
+    await h.model!.respond(0, 'Polished silent');
+    await h.model!.respond(1, 'Polished next');
+    const silentId = h.waiting().find((i) => i.ref === 2)!.id;
+
+    h.runner.approveSpeech('speaker', 2);
+    h.firstVoice().audio(11);
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    // Synthesis ends with zero clips for row 2: its early approval cannot hang later approved speech forever.
+    h.firstVoice().events.speechEnded?.({ ref: 2 });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(silentId, 'unsent');
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
+
+    h.firstVoice().audio(2); // any late audio for the retired row is still discarded
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]);
+    await h.runner.stop();
+  });
+
+  it('counts deferred optimized PCM toward the pending byte ceiling and expires oldest deferred entries with a warning', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Blocker source', '妨げる文', 'o1');  // ref 2
+    exchange(h.speakerEvents(), 10, 'Old deferred', '古い延期', 'o2');   // ref 11
+    exchange(h.speakerEvents(), 20, 'New deferred', '新しい延期', 'o3'); // ref 21
+    await h.model!.respond(0, 'Polished blocker');
+    await h.model!.respond(1, 'Polished old deferred');
+    await h.model!.respond(2, 'Polished new deferred');
+
+    // Approve all three before any PCM: ref 2 blocks 11 and 21, whose clips therefore defer.
+    h.runner.approveSpeech('speaker', 2);
+    h.runner.approveSpeech('speaker', 11);
+    h.runner.approveSpeech('speaker', 21);
+
+    const half = new Int16Array(MAX_PENDING_REVIEW_BYTES / 4 + 16);
+    h.firstVoice().events.audio({ pcm: half, ref: 11 }); // >32 MiB deferred under ref 11
+    h.firstVoice().events.audio({ pcm: half, ref: 11 }); // combined > MAX -> ref 11's deferred PCM expires
+    expect(h.runner.conversation.get('speaker')!.snapshot().notices).toEqual([
+      expect.objectContaining({ severity: 'warning', code: 'review_audio_expired' }),
+    ]);
+    // Oldest deferred ref 11 expired and is marked skipped, never sendable or playable later.
+    expect(h.waiting().map((i) => i.ref)).not.toContain(11);
+    h.runner.approveSpeech('speaker', 11);
+    h.firstVoice().events.audio({ pcm: new Int16Array(240), ref: 21 }); // later approved ref 21's clip also deferred behind ref 2
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+    h.runner.skipSpeech('speaker', 2); // release remaining approved deferred audio (ref 21 only)
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([21]);
+    await h.runner.stop();
+  });
+
+  it('keeps already-synthesized held optimized audio approvable after terminal voice loss', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Already spoken text', 'すでに音声あり', 'o1');
+    await h.model!.respond(0, 'Polished held audio');
+    h.firstVoice().audio(2, [0, 6]); // held PCM for ref 2, waiting for Send
+    expect(h.waiting()).toHaveLength(1);
+
+    h.speakerEvents().degraded({ code: 'tts_degraded', message: 'TTS permanently gone', terminal: true });
+    const item = h.waiting().find((i) => i.ref === 2);
+    expect(item).toBeDefined();
+    expect(item!.ready).toBe(true); // NOT stuck at ready:false behind a dead Send
+
+    h.runner.approveSpeech('speaker', 2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([2]);
+
+    // A later sentence that never synthesized still never offers a dead Send.
+    exchange(h.speakerEvents(), 10, 'Unsynthesizable', '合成不可', 'o2');
+    await flush();
+    await h.model!.respond(1, 'Polished after death');
+    expect(h.waiting().map((i) => i.ref)).not.toContain(11);
+    await h.runner.stop();
+  });
+
+  it('merges existing deferred clips with new clips when a corrected sentence is approved again', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Blocker source', '最初の文', 'o1'); // ref 2
+    exchange(h.speakerEvents(), 10, 'Second words', '二番目の文', 'o2');  // ref 11
+    await h.model!.respond(0, 'Polished one');
+    await h.model!.respond(1, 'Polished two');
+
+    // Ref 11 approved while ref 2 undecided -> ref 11's first clip sits in reviewDeferred.
+    h.firstVoice().audio(11, [0, 3]);
+    h.runner.approveSpeech('speaker', 11);
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    // Source correction invalidates the approval; another clip arrives for ref 11.
+    h.speakerEvents().segmentText({ ref: 10, text: 'Corrected second words' });
+    await flush();
+    h.firstVoice().audio(11, [3, 6]);
+
+    // Re-approve ref 11 (still behind undecided ref 2 -> re-deferred), then Skip ref 2.
+    h.runner.approveSpeech('speaker', 11);
+    h.runner.skipSpeech('speaker', 2);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11, 11]); // neither clip lost
+    await h.runner.stop();
+  });
+
+  it('preserves synthesized clips in reviewDeferred on terminal loss and releases them once the failed earlier row retires', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Failing first row', '失敗する一文', 'o1'); // ref 2
+    exchange(h.speakerEvents(), 10, 'Synthesized second', '合成済み二文', 'o2'); // ref 11
+    await h.model!.respond(0, 'Polished first');
+    await h.model!.respond(1, 'Polished second');
+    const firstId = h.waiting().find((i) => i.ref === 2)!.id;
+
+    h.firstVoice().audio(11); // ref 11's synthesized PCM ready
+    h.runner.approveSpeech('speaker', 2); // ref 2 early-approved with no PCM
+    h.runner.approveSpeech('speaker', 11); // ref 11 approved with PCM in reviewDeferred
+    expect(h.playbackAudio).not.toHaveBeenCalled();
+
+    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Voice stopped permanently', terminal: true });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(firstId, 'unsent');
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([11]); // ref 11 PCM survived and played
+    await h.runner.stop();
+  });
+
+  it('treats nonterminal tts_stopped as recoverable: retires only lost in-flight refs and later optimized rows still synthesize and play', async () => {
+    const h = setup();
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Lost in socket drop', '切断で消失', 'o1'); // ref 2
+    exchange(h.speakerEvents(), 10, 'Surviving second', '残る二文', 'o2');     // ref 11
+    await h.model!.respond(0, 'Polished lost');
+    await h.model!.respond(1, 'Polished survivor');
+    const lostId = h.waiting().find((i) => i.ref === 2)!.id;
+
+    h.runner.approveSpeech('speaker', 2); // early approval with no PCM
+    h.speakerEvents().degraded({ code: 'tts_stopped', message: 'Soniox TTS socket_closed: closed unexpectedly', reason: 'tts_socket_closed', lostRefs: [2] });
+    expect(h.reviewOutcome).toHaveBeenCalledWith(lostId, 'unsent');
+    expect(h.waiting().map((i) => i.ref)).toEqual([11]); // ref 11 not in lostRefs survives ready
+
+    // Next sentence reaches TTS normally (voice never added to terminalTtsVoices) and its audio can be sent.
+    exchange(h.speakerEvents(), 20, 'After reconnect', '再接続後', 'o3'); // ref 21
+    await h.model!.respond(2, 'Polished after reconnect');
+    expect(h.voiceSpeaks().map((c) => c[2])).toContain(21);
+    h.runner.skipSpeech('speaker', 11);
+    h.runner.approveSpeech('speaker', 21);
+    h.firstVoice().audio(21);
+    expect(h.playbackAudio.mock.calls.map((c) => c[1])).toEqual([21]);
     await h.runner.stop();
   });
 });

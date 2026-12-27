@@ -167,6 +167,8 @@ export interface AdapterEvents {
    * without overlapping. The segment may already be closed.
    */
   speechRanges(e: { ref: Ref; ranges: ReadonlyArray<{ index: number; range: TextRange }> }): void;
+  /** Synthesis of row `ref`'s utterance on this leg finished; all of its `audio` events already arrived. Optional: voices that do not report it emit none. */
+  speechEnded?(e: { ref: Ref }): void;
   closed(e: { reason: string }): void;
   /** `attempt`/`drop` absent: an adapter that reconnects on its own and has nothing to report. */
   reconnecting(e?: { attempt: number; drop?: DropInfo }): void;
@@ -184,7 +186,7 @@ export interface AdapterEvents {
    * (Stage 2 Kizuna Soniox, ruling 8). `params`: the values the notice's
    * words name (`{{target}}`), which L1 records on the notice.
    */
-  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number>; ref?: Ref; terminal?: boolean } & FromStage): void;
+  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number>; ref?: Ref; terminal?: boolean; lostRefs?: Ref[] } & FromStage): void;
   /** `stage`: what is loading, in the adapter's own words; not a stage of the plan (that is `runStage`). */
   loading(e: { stage: string; done: number; total: number } & FromStage): void;
   busy(e: boolean): void;

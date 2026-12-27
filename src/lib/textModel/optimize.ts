@@ -156,8 +156,10 @@ export class SpeechOptimizer {
       controller, externallyCancelled: false,
     };
     this.jobs.set(key, job);
-    this.deps.onChange();
+    // Start (and register `job.settle` / the abortable call) before notifying: a listener such as review may
+    // immediately skip/cancel this job for a voice already known to be gone, and must have a live call to abort.
     void this.runJob(job, deliver);
+    this.deps.onChange();
   }
 
   /** Skips one sentence's optimization: aborts its request and forgets it, never delivering a result. */
