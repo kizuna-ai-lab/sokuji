@@ -121,6 +121,24 @@ describe('textModelList deadline clock', () => {
     expect(clock.pending()).toBe(0);
   });
 
+  it('hands on no list that another ask replaced while it was on its way', async () => {
+    forgetTextModelLists();
+    forgetListedModels();
+    const answers: Array<(ids: string[]) => void> = [];
+    const ask = (apiKey: string) => textModelList({
+      service: 'openai', apiKey,
+      transport: () => new Promise((resolve) => { answers.push((ids) => resolve({ status: 200, text: async () => JSON.stringify({ data: ids.map((id) => ({ id })) }) })); }),
+    });
+    const older = ask(KEY);
+    void ask(OTHER);
+    const newer = ask(KEY);
+    answers[2](['gpt-6-luna']);
+    await newer;
+    answers[0](['gpt-4.1-mini']);
+    await older;
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-6-luna']);
+  });
+
   it('hands every list that comes, a fresh one too, to what Automatic polishing resolves from; a failure changes nothing', async () => {
     forgetListedModels();
     const ask = (ids: string[], again: boolean) => textModelList({ service: 'openai', apiKey: KEY, transport: service(ids).transport }, again);

@@ -28,6 +28,7 @@ import { optimizeTargetFromStore } from '../lib/textModel/optimizeTarget';
 import { forgetListedModels } from '../lib/textModel/listedModels';
 import { TEXT_MODEL_DEFAULTS } from '../lib/textModel/unit';
 import { useProviderStore } from '../stores/providerStore';
+import useAudioStore from '../stores/audioStore';
 import useSettingsStore from '../stores/settingsStore';
 import { useLineUpStore } from '../stores/lineUpStore';
 import { planFromStores } from '../lib/plan/fromStores';
@@ -122,6 +123,32 @@ describe('prepareSpeechOptimize', () => {
       await prepareSpeechOptimize(auth);
       expect(load, JSON.stringify(off)).not.toHaveBeenCalled();
       expect(textModelList).not.toHaveBeenCalled();
+    }
+  });
+
+  it('does nothing where nothing of mine is translated aloud: only the other side runs, or my Translate is off', async () => {
+    const entries = Object.fromEntries(['soniox', 'edge'].map((id) => {
+      const p = presentProviders().find((x) => x.id === id)!;
+      return [id, { settings: p.settings.defaults, credentials: {}, pair: { source: 'en', target: 'ja' } }];
+    }));
+    const load = vi.fn(async () => {});
+    useProviderStore.setState({ load: load as never, entries: entries as never });
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'edge', summarisation: null };
+    try {
+      useAudioStore.setState({ mode: 'participant' });
+      await prepareSpeechOptimize(auth);
+      useLineUpStore.setState({ lineUp, stored: true });
+      await prepareSpeechOptimize(auth);
+      useAudioStore.setState({ mode: 'both' });
+      useLineUpStore.setState({ lineUp: { ...lineUp, translateBySide: { speaker: false, participant: true } } as never, stored: true });
+      await prepareSpeechOptimize(auth);
+      expect(load).not.toHaveBeenCalled();
+      useLineUpStore.setState({ lineUp, stored: true });
+      await prepareSpeechOptimize(auth);
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally {
+      useAudioStore.setState({ mode: 'speaker' });
+      useLineUpStore.setState({ lineUp: null, stored: false });
     }
   });
 

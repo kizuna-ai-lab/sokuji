@@ -14,7 +14,7 @@ import { optionFor } from '../lib/lineup/catalog';
 import { RUN_STAGES } from '../lib/lineup/types';
 import type { AnyProvider } from '../lib/provider/types';
 import { legacyTurnModeKey, migrateTurnMode } from '../lib/session/storedSettings';
-import { planFromStores } from '../lib/plan/fromStores';
+import { planFromStores, polishAskedFromStores } from '../lib/plan/fromStores';
 import { asSonioxRegion } from '../lib/soniox/regions';
 import { awaitsKeys, migrateAll } from '../lib/keys/migrate';
 import { isMissing, readCredentials } from '../lib/provider/credentials';
@@ -22,7 +22,7 @@ import type { Clock } from '../lib/contract/clock';
 import { realClock } from '../lib/contract/clock';
 import type { AuthContext } from '../lib/run/types';
 import { textModelList } from '../lib/textModel/modelList';
-import { optimizeAsked, optimizeBlockedBy } from '../lib/textModel/optimizeScope';
+import { optimizeBlockedBy } from '../lib/textModel/optimizeScope';
 import { TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
 import { migrateTextModelSettings } from '../lib/textModel/unit';
 import { presentProviders, PROVIDERS } from '../providers/registry';
@@ -142,9 +142,8 @@ function boundedProviderLoad(p: AnyProvider, ms: number, clock: Clock, signal?: 
  * `signal` (the start's abort signal) settles the whole wait promptly on Stop/abandon.
  */
 export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = realClock, signal?: AbortSignal): Promise<void> {
-  const settings = useSettingsStore.getState();
-  const { optimizeSpeechProvider } = settings;
-  if (!optimizeAsked(settings) || signal?.aborted) return;
+  const { optimizeSpeechProvider } = useSettingsStore.getState();
+  if (!polishAskedFromStores() || signal?.aborted) return;
   // A translation that is never optimized needs no text model: nothing to read or wait for.
   const planned = planFromStores();
   if (planned.state === 'ready' && optimizeBlockedBy(planned.plan) !== null) return;

@@ -73,6 +73,19 @@ function speechApartFor(legs: readonly LegName[], mineTranslates: boolean): bool
   return mineTranslates && legs.includes('speaker') && optimizeAsked(useSettingsStore.getState());
 }
 
+/** The line-up a start runs now, chosen or shown meanwhile on this device; null when one provider runs alone. */
+function runningLineUp(): LineUp | null {
+  const { lineUp, stored, unstoredProvider } = useLineUpStore.getState();
+  return stored || unstoredProvider === 'local_inference' ? lineUp : null;
+}
+
+/** `speechApartFor` as the stores stand: a start that polishes nothing of mine has no text model to prepare. */
+export function polishAskedFromStores(): boolean {
+  const lineUp = runningLineUp();
+  // One provider alone has no per-side Translate.
+  return speechApartFor(runningLegs(), lineUp ? translateSidesOf(lineUp).speaker : true);
+}
+
 /** A plan with the entry of each of its providers; loading while one of them has not loaded. */
 function ready(plan: RunPlan, legPlans: Readonly<Partial<Record<LegName, RunPlan>>>, entries: Readonly<Record<string, ProviderEntry>>): PlanState {
   const accounts: Record<string, ProviderEntry> = {};

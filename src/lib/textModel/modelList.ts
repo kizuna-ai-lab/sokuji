@@ -67,8 +67,9 @@ export function textModelList(q: ModelListQuery, again = false, clock: Clock = r
   };
   void asked.then((result) => {
     settle(result.ok);
-    // A compatible service has no Automatic, and its lists differ by address.
-    if (result.ok && q.service !== 'compatible') rememberListedModels(q.service, apiKey, result.ids);
+    // A compatible service has no Automatic, and its lists differ by address. A list another ask replaced meanwhile is
+    // older than the one shown.
+    if (result.ok && lists.get(place) === entry && q.service !== 'compatible') rememberListedModels(q.service, apiKey, result.ids);
   }, () => settle(false));
   return asked;
 }
