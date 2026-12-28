@@ -31,6 +31,7 @@ import useAudioStore from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { usePresetStore } from '../../lib/presets/store';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
 import { forgetListedModels, rememberListedModels } from '../../lib/textModel/listedModels';
@@ -265,6 +266,33 @@ describe('OptimizeSpeech', () => {
     await act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
     const writes = settingsWrites.setSetting.mock.calls.filter(([k]) => k === 'settings.common.optimizeSpeechPrompt');
     expect(writes.map(([, v]) => v)).toContain('Unsaved draft');
+  });
+
+  it('drops a draft that failed to save when another preset is switched to, and keeps it when one is only made', async () => {
+    const settled = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
+    const promptWrites = () => settingsWrites.setSetting.mock.calls.filter(([k]) => k === 'settings.common.optimizeSpeechPrompt').map(([, v]) => v);
+    for (const switched of [true, false]) {
+      useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', optimizeSpeechPrompt: 'Prompt of A' });
+      usePresetStore.setState({ current: 'a', busy: false });
+      const view = mount();
+      unfold(PROMPT);
+      const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
+      settingsWrites.setSetting.mockImplementationOnce(async () => ({ success: false }) as never);
+      fireEvent.change(box, { target: { value: 'Draft of A' } });
+      fireEvent.blur(box);
+      await settled();
+      expect(box.value).toBe('Draft of A');
+      settingsWrites.setSetting.mockClear();
+      act(() => { usePresetStore.setState({ busy: switched }); });
+      act(() => { usePresetStore.setState({ current: 'b' }); });
+      if (switched) act(() => { useSettingsStore.setState({ optimizeSpeechPrompt: 'Prompt of B' }); });
+      act(() => { usePresetStore.setState({ busy: false }); });
+      expect(box.value).toBe(switched ? 'Prompt of B' : 'Draft of A');
+      view.unmount();
+      await settled();
+      expect(promptWrites()).toEqual(switched ? [] : ['Draft of A']);
+    }
+    usePresetStore.setState({ current: null });
   });
 
   it('accepts an external preset restoring the default after a local custom save settled', async () => {

@@ -10,6 +10,7 @@ import { ChevronDown, ChevronRight, CircleHelp, Info, Plus, RotateCcw, X } from 
 import { useTranslation } from 'react-i18next';
 import { prepareSpeechOptimize } from '../../app/loadStores';
 import { usePlan } from '../../lib/plan/fromStores';
+import { usePresetStore } from '../../lib/presets/store';
 import { onThisComputer, sendsInClear } from '../../lib/textModel/address';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
 import { optimizeBlockedBy } from '../../lib/textModel/optimizeScope';
@@ -75,6 +76,16 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
     promptRef.current = optimizePrompt;
     setPromptDraft(optimizePrompt);
   }, [optimizePrompt]);
+  // A draft whose save failed belongs to the preset it was typed in: a switch to another drops it, so that it is not
+  // saved into that one. Only a switch (`busy`) restores settings; making or deleting a preset keeps them, and the draft.
+  useEffect(() => usePresetStore.subscribe((now, before) => {
+    if (!now.busy || now.current === before.current) return;
+    clearPromptTimer();
+    promptSaveToken.current = null;
+    unsavedPrompt.current = false;
+    promptRef.current = useSettingsStore.getState().optimizeSpeechPrompt;
+    setPromptDraft(promptRef.current);
+  }), []);
   useEffect(() => () => {
     clearPromptTimer();
     if (unsavedPrompt.current) {
