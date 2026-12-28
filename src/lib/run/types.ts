@@ -267,8 +267,8 @@ export interface RunShapeOf<P> {
   reviewSpeech?: boolean;
   /**
    * Polish the speaker's closed translations with `optimizeModel`: the row's translation becomes the polished text,
-   * and only then is it spoken (review, if on, comes after). Active only on composite legs with a `SpeechSession`;
-   * ignored on end-to-end direct-audio legs.
+   * and only then is it spoken, where the leg speaks (review, if on, comes after). Active only on composite legs, text
+   * only too; ignored on a leg one unit runs whole.
    */
   optimizeSpeech?: boolean;
   /** The text model `optimizeSpeech` asks; absent (unconfigured): optimization is bypassed cleanly. */

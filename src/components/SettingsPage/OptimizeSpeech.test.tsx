@@ -123,14 +123,14 @@ describe('OptimizeSpeech', () => {
     }
   });
 
-  it('says the same with Review before speaking on or off: polish comes before speech, and speech starts a little later; where nothing is spoken, it says that', () => {
+  it('says the same with Review before speaking on or off: polish comes before speech, and speech starts a little later', () => {
     useSettingsStore.setState({ reviewSpeech: false, optimizeSpeechProvider: 'openai_text' });
     mount();
     set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
     expect(screen.queryByText(/Turn on Review before speaking/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
     const said = () => [
-      screen.getByText(/to polish each sentence before it is spoken/).textContent,
+      screen.getByText(/to polish each sentence/).textContent,
       screen.getByText(/Polishing makes speech start a little later/).textContent,
       screen.getByText(/Captions, records and speech all use the polished translation/).textContent,
     ];
@@ -139,8 +139,26 @@ describe('OptimizeSpeech', () => {
     act(() => { useSettingsStore.setState({ reviewSpeech: true }); });
     expect(said()).toEqual(off);
     expect(screen.queryByText(/before you choose Send/)).toBeNull();
-    act(() => { useSettingsStore.setState({ textOnly: true }); });
+  });
+
+  it('works the same where my translation is not spoken, and says nothing of a later start of speech', async () => {
+    useSettingsStore.setState({ textOnly: true });
+    mount();
+    set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ADD })); });
+    expect(screen.getByRole('combobox', { name: 'Polish' })).toBeEnabled();
+    expect(screen.getByText(/are sent to openai_text \(gpt-polish\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/Polishing makes speech start/)).toBeNull();
+    expect(optimizePrepMock.prepare).toHaveBeenCalled();
+  });
+
+  it('is not offered where nothing of mine is translated; added before, it is greyed with the reason', () => {
+    useAudioStore.setState({ mode: 'participant' });
+    mount();
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull();
+    act(() => { useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text' }); });
     expect(screen.getByRole('combobox')).toBeDisabled();
+    expect(screen.getByText(/Not in "Other" mode/)).toBeInTheDocument();
   });
 
   it('is locked during a session', () => {
@@ -182,7 +200,7 @@ describe('OptimizeSpeech', () => {
     unfold(PROMPT);
     const box = screen.getByRole('textbox', { name: PROMPT }) as HTMLTextAreaElement;
     expect(box.value).toBe(DEFAULT_OPTIMIZE_INSTRUCTION);
-    expect(screen.getByText(/Not ready yet, so translations are spoken as they are/)).toBeInTheDocument();
+    expect(screen.getByText(/Not ready yet, so translations are used as they are/)).toBeInTheDocument();
 
     fireEvent.change(box, { target: { value: 'Keep it very short' } });
     expect(box.value).toBe('Keep it very short');

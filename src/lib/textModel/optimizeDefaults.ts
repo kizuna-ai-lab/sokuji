@@ -1,6 +1,6 @@
 // src/lib/textModel/optimizeDefaults.ts
 //
-// What polishing a translation before it is spoken asks of a model where the user does not choose: its own values, so
+// What polishing a translation asks of a model where the user does not choose: its own values, so
 // tuning the translation's (`choice.ts`, `models.ts`) never changes polishing, nor the other way round (owner,
 // 2026-12-28). They start equal to the translation's.
 

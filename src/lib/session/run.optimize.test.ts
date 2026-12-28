@@ -372,7 +372,7 @@ describe('runner — polish, the step after translation', () => {
     await h.runner.stop();
   });
 
-  it('bypasses cleanly when polish is off, Text only is on, or no text model is configured', async () => {
+  it('bypasses cleanly when polish is off or no text model is configured', async () => {
     // Off: spoken as translated, no model asked, no polish on the row.
     {
       const h = setup({ review: false, optimize: false });
@@ -398,18 +398,29 @@ describe('runner — polish, the step after translation', () => {
       expect(h.playbackAudio).toHaveBeenCalledTimes(1);
       await h.runner.stop();
     }
-    // Text only: no speech, so nothing to polish for.
-    {
-      const h = setup({ review: true, optimize: true, textOnly: true });
-      await h.runner.start();
-      exchange(h.speakerEvents(), 1, 'Source', '字幕だけ。', 'o1');
-      expect(h.model!.calls).toEqual([]);
-      expect(h.voiceSpeaks()).toEqual([]);
-      expect(segment(h, 2)).toMatchObject({ text: '字幕だけ。', final: true });
-      expect(segment(h, 2)!.polishing).toBeUndefined();
-      await h.runner.stop();
-    }
   });
+
+  for (const planKind of ['textAndSpeech', 'separate'] as const) {
+    it(`polishes the row in text only too, and speaks nothing (${planKind})`, async () => {
+      const h = setup({ planKind, review: true, textOnly: true });
+      await h.runner.start();
+      if (planKind === 'separate') {
+        const t = h.translation.sessions[0].events;
+        h.speakerEvents().segmentOpened({ ref: 1, side: 'source', origin: 'u1' });
+        h.speakerEvents().segmentText({ ref: 1, text: 'Source' });
+        h.speakerEvents().segmentClosed({ ref: 1, origin: 'u1' });
+        t.translationOpened({ ref: 1, origin: 'u1' });
+        t.translationText({ ref: 1, text: '字幕だけ。', stableLen: 5 });
+        t.translationClosed({ ref: 1 });
+      } else exchange(h.speakerEvents(), 1, 'Source', '字幕だけ。', 'o1');
+      expect(segment(h, 2)).toMatchObject({ text: '字幕だけ。', polishing: true, final: false });
+      await h.model!.respond(0, '磨いた字幕。');
+      expect(segment(h, 2)).toMatchObject({ text: '磨いた字幕。', polishedFrom: '字幕だけ。', final: true });
+      expect(h.voiceSpeaks()).toEqual([]);
+      expect(h.waiting()).toEqual([]);
+      await h.runner.stop();
+    });
+  }
 
   it('an end-to-end direct-audio leg (one unit that speaks itself) is never polished and still reviews normally', async () => {
     const model = fakeModel();

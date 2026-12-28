@@ -14,7 +14,7 @@ import type { SpeechOptimizer } from '../textModel/optimize';
 
 /** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
 export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> & {
-  /** Post-translation polish of this leg's rows, spoken once polished (`optimizeSpeech`); absent: as translated. */
+  /** Post-translation polish of this leg's rows (`optimizeSpeech`), spoken once polished where the leg speaks; absent: as translated. */
   speechOptimizer?: SpeechOptimizer;
 };
 
@@ -135,7 +135,7 @@ export class CompositeLeg {
   private ended = false;
   private unexpectedAudio = false;
   private readonly feed: SpeechFeed;
-  /** Present when this leg's closed translations are polished before they are spoken (speaker leg, speech on). */
+  /** Present when this leg's closed translations are polished (speaker leg), before they are spoken where it speaks. */
   private readonly optimizer?: SpeechOptimizer;
   /** Translation rows still buffered for polish. Rows in another language or routed to another voice leave for `feed`. */
   private readonly optimizingRows = new Map<Ref, OptimizingRow>();
@@ -156,7 +156,7 @@ export class CompositeLeg {
     private readonly events: AdapterEvents,
     private readonly voices: Voices = OWN_VOICE,
   ) {
-    this.optimizer = request.context.speech && request.speechOptimizer?.affects(this.name) ? request.speechOptimizer : undefined;
+    this.optimizer = request.speechOptimizer?.affects(this.name) ? request.speechOptimizer : undefined;
     const optimizer = this.optimizer;
     this.feed = createSpeechFeed({
       speak: (ref, stretch, span, language) => this.read(ref, stretch, span, language),

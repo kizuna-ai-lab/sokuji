@@ -50,7 +50,7 @@ beforeEach(() => {
   useLineUpStore.setState({ lineUp: null, stored: false, unstoredProvider: null });
 });
 
-describe('an all-local line-up with my translation polished before it is spoken', () => {
+describe('an all-local line-up with my translation polished', () => {
   const units = () => {
     const found = planFromStores();
     if (found.state !== 'ready') throw new Error(`expected a ready plan, got ${found.state}`);
@@ -74,16 +74,16 @@ describe('an all-local line-up with my translation polished before it is spoken'
     expect(units()).toEqual(ONE);
     useSettingsStore.setState(asked);
     expect(units()).toEqual(TWO);
-    for (const off of [{ optimizeSpeechProvider: '' }, { textOnly: true }]) {
-      useSettingsStore.setState({ ...asked, ...off });
-      expect(units(), JSON.stringify(off)).toEqual(ONE);
+    useSettingsStore.setState({ ...asked, optimizeSpeechProvider: '' });
+    expect(units()).toEqual(ONE);
+    // Polish is the step after translation: with or without review, spoken or not, still two units.
+    for (const other of [{ reviewSpeech: false }, { textOnly: true }]) {
+      useSettingsStore.setState({ ...asked, ...other });
+      expect(units(), JSON.stringify(other)).toEqual(TWO);
     }
-    // Without review, each sentence is spoken once polished: still two units.
-    useSettingsStore.setState({ ...asked, reviewSpeech: false });
-    expect(units()).toEqual(TWO);
   });
 
-  it('is one unit where my side does not run or only transcribes: only my speech is polished', () => {
+  it('is one unit where my side does not run or only transcribes: only my translation is polished', () => {
     useSettingsStore.setState(asked);
     useAudioStore.setState({ mode: 'participant' });
     expect(units()).toEqual(ONE);

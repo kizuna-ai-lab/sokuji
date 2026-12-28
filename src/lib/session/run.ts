@@ -230,7 +230,7 @@ export class Run {
   private readonly speed: PlaybackSpeed;
   /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
   private readonly reviewSpeech: boolean;
-  /** Polish of the speaker's translations (`optimizeSpeech`), after translation and before speech; present only with a text model. */
+  /** Polish of the speaker's translations (`optimizeSpeech`), after translation and before speech, if any; present only with a text model. */
   private readonly speechOptimizer?: SpeechOptimizer;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
@@ -319,7 +319,7 @@ export class Run {
       }
     })();
     this.reviewSpeech = shape.reviewSpeech === true && deps.speechReview !== undefined;
-    this.speechOptimizer = shape.optimizeSpeech === true && !shape.textOnly && shape.optimizeModel !== undefined
+    this.speechOptimizer = shape.optimizeSpeech === true && shape.optimizeModel !== undefined
       ? new SpeechOptimizer({
           clock: deps.clock,
           signal: this.signal,
