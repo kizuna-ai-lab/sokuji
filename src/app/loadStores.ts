@@ -23,7 +23,7 @@ import { realClock } from '../lib/contract/clock';
 import type { AuthContext } from '../lib/run/types';
 import { textModelList } from '../lib/textModel/modelList';
 import { optimizeAsked, optimizeBlockedBy } from '../lib/textModel/optimizeScope';
-import { rememberOptimizeModelIds, TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
+import { TEXT_MODEL_IDS } from '../lib/textModel/optimizeTarget';
 import { migrateTextModelSettings } from '../lib/textModel/unit';
 import { presentProviders, PROVIDERS } from '../providers/registry';
 import { reconcileSonioxVoiceField } from '../providers/soniox/voiceFieldReconcile';
@@ -170,14 +170,13 @@ export async function prepareSpeechOptimize(auth: AuthContext, clock: Clock = re
     const read = readCredentials(p, settings, entry.credentials, auth);
     if (isMissing(read)) return;
     try {
-      const result = await boundedOnClock(
+      // What it lists is what Automatic resolves from (`listedModels`).
+      await boundedOnClock(
         textModelList({ service, ...(read.apiKey !== undefined ? { apiKey: read.apiKey } : {}) }, false, clock),
         OPTIMIZE_MODEL_LIST_TIMEOUT_MS,
         clock,
         signal,
       );
-      if (signal?.aborted) return;
-      if (result?.ok) rememberOptimizeModelIds(p.id, read.apiKey, result.ids);
     } catch (error) {
       reportWarning('AppSession', `Listing text models for speech optimization failed: ${describeCause(error)}`, { cause: error, dedupeKey: `load:optimize-models:${p.id}` });
     }

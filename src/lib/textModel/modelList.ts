@@ -11,6 +11,7 @@
 import { realClock, type Clock } from '../contract/clock';
 import { listModels, textModelTimeout, type ListModelsResult, type TextModelService, type TextModelTransport } from './client';
 import { fingerprint } from './fingerprint';
+import { rememberListedModels } from './listedModels';
 import { textModelIds } from './models';
 
 /** How long a list may take. */
@@ -64,7 +65,11 @@ export function textModelList(q: ModelListQuery, again = false, clock: Clock = r
     entry.settled = true;
     if (!keep && lists.get(place) === entry) lists.delete(place);
   };
-  void asked.then((result) => settle(result.ok), () => settle(false));
+  void asked.then((result) => {
+    settle(result.ok);
+    // A compatible service has no Automatic, and its lists differ by address.
+    if (result.ok && q.service !== 'compatible') rememberListedModels(q.service, apiKey, result.ids);
+  }, () => settle(false));
   return asked;
 }
 

@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TextModelAnswer, TextModelTransport } from './client';
 import { fingerprint } from './fingerprint';
+import { forgetListedModels, listedModelIds, listedModelsVersion } from './listedModels';
 import { forgetTextModelLists, textModelList } from './modelList';
 
 const KEY = 'test-key-0000';
@@ -118,5 +119,19 @@ describe('textModelList deadline clock', () => {
     clock.advance(LIST_TIMEOUT_MS);
     expect(sawAbort).toBe(true);
     expect(clock.pending()).toBe(0);
+  });
+
+  it('hands every list that comes, a fresh one too, to what Automatic polishing resolves from; a failure changes nothing', async () => {
+    forgetListedModels();
+    const ask = (ids: string[], again: boolean) => textModelList({ service: 'openai', apiKey: KEY, transport: service(ids).transport }, again);
+    await ask(['gpt-4.1-mini'], false);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini']);
+    const before = listedModelsVersion();
+    await ask(['gpt-4.1-mini', 'gpt-6-luna'], true);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini', 'gpt-6-luna']);
+    expect(listedModelsVersion()).toBeGreaterThan(before);
+    expect(listedModelIds('openai', OTHER)).toEqual([]);
+    await textModelList({ service: 'openai', apiKey: KEY, transport: async () => ({ status: 500, text: async () => 'down' }) }, true);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini', 'gpt-6-luna']);
   });
 });

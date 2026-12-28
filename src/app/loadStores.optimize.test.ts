@@ -3,7 +3,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const textModelList = vi.hoisted(() => vi.fn());
 const awaitsKeysMock = vi.hoisted(() => vi.fn((_p: unknown): boolean => false));
-vi.mock('../lib/textModel/modelList', () => ({ textModelList }));
+// As the real one: a list that comes is remembered, for its service and key.
+vi.mock('../lib/textModel/modelList', async () => {
+  const { rememberListedModels } = await import('../lib/textModel/listedModels');
+  return {
+    textModelList: async (q: { service: 'openai'; apiKey?: string }, ...rest: unknown[]) => {
+      const result = await textModelList(q, ...rest) as { ok: boolean; ids: string[] };
+      if (result.ok) rememberListedModels(q.service, q.apiKey, result.ids);
+      return result;
+    },
+  };
+});
 vi.mock('../lib/keys/migrate', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/keys/migrate')>()),
   awaitsKeys: awaitsKeysMock,
@@ -14,7 +24,8 @@ vi.mock('../utils/environment', async (importOriginal) => ({
   isElectron: () => true,
 }));
 
-import { optimizeTargetFromStore, forgetOptimizeModelIds } from '../lib/textModel/optimizeTarget';
+import { optimizeTargetFromStore } from '../lib/textModel/optimizeTarget';
+import { forgetListedModels } from '../lib/textModel/listedModels';
 import { TEXT_MODEL_DEFAULTS } from '../lib/textModel/unit';
 import { useProviderStore } from '../stores/providerStore';
 import useSettingsStore from '../stores/settingsStore';
@@ -32,7 +43,7 @@ describe('prepareSpeechOptimize', () => {
 
   beforeEach(() => {
     textModelList.mockReset();
-    forgetOptimizeModelIds();
+    forgetListedModels();
     awaitsKeysMock.mockReturnValue(false);
     runsOn('soniox');
     useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: true, textOnly: false });
@@ -155,7 +166,7 @@ describe('prepareSpeechOptimize', () => {
 describe('prepareSpeechOptimize model-list clock deadline and supersession', () => {
   beforeEach(() => {
     textModelList.mockReset();
-    forgetOptimizeModelIds();
+    forgetListedModels();
     awaitsKeysMock.mockReturnValue(false);
     runsOn('soniox');
     useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: true, textOnly: false });

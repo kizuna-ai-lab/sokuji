@@ -13,7 +13,8 @@ import { usePlan } from '../../lib/plan/fromStores';
 import { onThisComputer, sendsInClear } from '../../lib/textModel/address';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
 import { optimizeBlockedBy } from '../../lib/textModel/optimizeScope';
-import { optimizeModelIdsVersion, optimizeTargetFromStore, subscribeOptimizeModelIds, TEXT_MODEL_IDS } from '../../lib/textModel/optimizeTarget';
+import { listedModelsVersion, subscribeListedModels } from '../../lib/textModel/listedModels';
+import { optimizeTargetFromStore, TEXT_MODEL_IDS } from '../../lib/textModel/optimizeTarget';
 import type { TextModelSettings } from '../../lib/textModel/unit';
 import { providerNameKey } from '../../providers/nameKey';
 import { presentProviders } from '../../providers/registry';
@@ -91,9 +92,9 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   useEffect(() => {
     if (provider && !blocked && !useProviderStore.getState().entries[provider.id]) void useProviderStore.getState().load(provider);
   }, [provider, blocked]);
-  // Recompute whenever `prepareSpeechOptimize` caches fetched model lists (e.g. Automatic resolving after fetch),
+  // Recompute whenever a service's model list comes, from `prepareSpeechOptimize` or the options below,
   // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
-  const modelIdsVersion = useSyncExternalStore(subscribeOptimizeModelIds, optimizeModelIdsVersion, optimizeModelIdsVersion);
+  const modelIdsVersion = useSyncExternalStore(subscribeListedModels, listedModelsVersion, listedModelsVersion);
   // Nothing of mine is spoken: the reason review before speaking gives for the same thing.
   const review = switches.reviewSpeech;
   const notSpoken = review.dim ? review.row.greyed : undefined;

@@ -16,7 +16,8 @@ vi.mock('./optimizeDefaults', () => ({
   DEFAULT_OPTIMIZE_REASONING_CHOICE: { level: 'low', typed: '' },
 }));
 
-import { forgetOptimizeModelIds, optimizeTargetFromStore, rememberOptimizeModelIds } from './optimizeTarget';
+import { optimizeTargetFromStore } from './optimizeTarget';
+import { forgetListedModels, rememberListedModels } from './listedModels';
 import { buildTextModelTranslation, migrateTextModelSettings, TEXT_MODEL_DEFAULTS } from './unit';
 
 describe("polishing's own parameters", () => {
@@ -25,8 +26,8 @@ describe("polishing's own parameters", () => {
     const settings = migrateTextModelSettings({});
     expect(settings).toEqual(TEXT_MODEL_DEFAULTS);
 
-    forgetOptimizeModelIds();
-    rememberOptimizeModelIds('openai_text', 'sk-live', ids);
+    forgetListedModels();
+    rememberListedModels('openai', 'sk-live', ids);
     const entries = { openai_text: { settings, credentials: { apiKey: 'sk-live' }, pair: { source: 'en', target: 'ja' } } } as never;
     const polish = optimizeTargetFromStore({ signedIn: false, getToken: async () => null } as never, entries, 'openai_text');
     // Low reasoning doubles the room.

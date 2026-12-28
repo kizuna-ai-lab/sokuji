@@ -8,44 +8,13 @@ import { presentProviders } from '../../providers/registry';
 import type { ProviderEntry } from '../../stores/providerStore';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AuthContext } from '../run/types';
-import { fingerprint } from './fingerprint';
 import { maxTokensFor, modelToUse, optimizeTemperature, reasoningAskOf } from './choice';
+import { listedModelIds } from './listedModels';
 import { textModelIds } from './models';
 import { OPTIMIZE_ANSWER_TOKENS } from './optimizeDefaults';
 import type { TextModelService } from './service';
 import { migrateTextModelSettings } from './unit';
 import type { TextModelOptimizeTarget } from './optimizeTypes';
-
-/** Model ids fetched from a service's model list, by provider and key: another key's list says nothing of this one's. */
-const preparedModelIds = new Map<string, readonly string[]>();
-const listKey = (providerId: string, apiKey: string | undefined) => `${providerId}:${fingerprint([apiKey?.trim() ?? ''])}`;
-const modelListeners = new Set<() => void>();
-let modelCacheVersion = 0;
-
-/** Subscribes a UI (the recipient hint) to model-list cache updates so it recomputes from the same resolver as Start. */
-export function subscribeOptimizeModelIds(listener: () => void): () => void {
-  modelListeners.add(listener);
-  return () => { modelListeners.delete(listener); };
-}
-
-/** Snapshot version of the fetched-model-id cache, for `useSyncExternalStore`. */
-export function optimizeModelIdsVersion(): number {
-  return modelCacheVersion;
-}
-
-/** Remembers a service's text-model ids, fetched with `apiKey`, so `optimizeTargetFromStore` resolves Automatic from them too. */
-export function rememberOptimizeModelIds(providerId: string, apiKey: string | undefined, ids: readonly string[]): void {
-  preparedModelIds.set(listKey(providerId, apiKey), ids);
-  modelCacheVersion += 1;
-  for (const listener of [...modelListeners]) listener();
-}
-
-/** Forgets remembered model lists: a test starts from none. */
-export function forgetOptimizeModelIds(): void {
-  preparedModelIds.clear();
-  modelCacheVersion += 1;
-  for (const listener of [...modelListeners]) listener();
-}
 
 export const TEXT_MODEL_IDS: Readonly<Record<string, TextModelService>> = {
   openai_text: 'openai',
@@ -68,7 +37,7 @@ export function optimizeTargetFromStore(
   if (isMissing(credentials)) return null;
   const apiKey = credentials.apiKey?.trim();
   if (service === 'compatible' ? !credentials.baseUrl?.trim() : !apiKey) return null;
-  const ids = preparedModelIds.get(listKey(providerId, apiKey)) ?? [];
+  const ids = listedModelIds(service, apiKey);
   const model = modelToUse(service, settings.optimizeModel, textModelIds(service, ids), 'optimize');
   if (model === null) return null;
   const reasoning = reasoningAskOf(settings.optimizeReasoning);

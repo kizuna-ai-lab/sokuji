@@ -33,7 +33,7 @@ import { runsOn } from '../../stores/lineUpStore.testing';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
-import { forgetOptimizeModelIds, rememberOptimizeModelIds } from '../../lib/textModel/optimizeTarget';
+import { forgetListedModels, rememberListedModels } from '../../lib/textModel/listedModels';
 import { TEXT_MODEL_DEFAULTS } from '../../lib/textModel/unit';
 import { presentProviders } from '../../providers/registry';
 import { REALTIME_DEFAULTS } from '../../providers/openai/settings';
@@ -46,7 +46,7 @@ const pick = (id: string, settings: unknown = SONIOX_DEFAULTS) => {
 };
 
 beforeEach(() => {
-  forgetOptimizeModelIds();
+  forgetListedModels();
   settingsWrites.setSetting.mockReset();
   settingsWrites.setSetting.mockImplementation(async () => ({ success: true }));
   optimizePrepMock.prepare.mockReset();
@@ -307,9 +307,9 @@ describe('OptimizeSpeech', () => {
     useSettingsStore.setState({ reviewSpeech: true, optimizeSpeechProvider: 'openai_text' });
     mount();
     set({ openai_text: entry({ apiKey: 'sk-new' }) });
-    act(() => { rememberOptimizeModelIds('openai_text', 'sk-old', ['gpt-old']); });
+    act(() => { rememberListedModels('openai', 'sk-old', ['gpt-old']); });
     expect(screen.getByText(/Not ready yet/)).toBeInTheDocument();
-    act(() => { rememberOptimizeModelIds('openai_text', 'sk-new', ['gpt-4.1-mini']); });
+    act(() => { rememberListedModels('openai', 'sk-new', ['gpt-4.1-mini']); });
     expect(screen.getByText(/sent to openai_text \(gpt-4\.1-mini\)/)).toBeInTheDocument();
   });
 
