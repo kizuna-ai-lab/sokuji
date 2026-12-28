@@ -227,8 +227,8 @@ test('@real native session: all three stages on the native engine, each translat
     for (const sentence of said) {
       await say(page, clip(sentence.file));
       await expect(send, `${sentence.file} waits for Send`).toBeEnabled({ timeout: 60_000 });
-      const words = page.locator('[data-review-oldest] .row-review__speech .speech-review__words');
-      pairs.push(await words.count() > 0 ? await words.first().innerText() : '');
+      const words = page.locator('.conversation-row:has([data-review-oldest]) .row-text.tr');
+      pairs.push((await words.first().innerText()).trim());
       await send.click();
       await expect(send).toHaveCount(0, { timeout: 30_000 });
     }
@@ -239,13 +239,15 @@ test('@real native session: all three stages on the native engine, each translat
     await sokuji.close();
 
     const [record] = readHistory(userData);
-    // What was kept (the engine's own translations), then what was spoken in their place.
-    const kept = side(record, 'translation').map((s) => s.text);
-    test.info().annotations.push({ type: 'polished', description: `${kept.join(' | ')} => ${pairs.join(' | ')}` });
+    // What was kept: the polished words, and the engine's own translation where polish changed it.
+    const kept = side(record, 'translation');
+    test.info().annotations.push({ type: 'polished', description: kept.map((s) => `${s.polishedFrom ?? '='} => ${s.text}`).join(' | ') });
     const services = JSON.parse(record.services) as { stages?: Record<string, string> };
     expect(services.stages).toEqual({ transcription: 'local_native', translation: 'local_native', speech: 'local_native' });
-    expect(pairs.filter((words) => words !== '').length, 'polished words are shown under the translation').toBeGreaterThanOrEqual(1);
-    for (const words of pairs) if (words !== '') expect(kept, 'the record keeps the translation, not the polished words').not.toContain(words);
+    expect(kept.map((s) => s.text.trim()), 'the record keeps the words that were reviewed').toEqual(pairs);
+    const changed = kept.filter((s) => s.polishedFrom !== null);
+    expect(changed.length, 'polish changed a translation').toBeGreaterThanOrEqual(1);
+    for (const s of changed) expect(s.polishedFrom, 'with the original beside it').not.toBe(s.text);
     expect(sokuji.errors).toEqual([]);
   } finally {
     await sokuji.kill();

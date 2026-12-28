@@ -15,9 +15,10 @@ export interface StoredRecord {
   /**
    * The conversation as the session wrote it, in order: what was heard (`source`) and what it was translated to, with the
    * clock time each began (`openedAt`, ms on the run's clock, which is `Date.now()`). `startMs`/`endMs` are the segment's
-   * timing (the `start_ms`/`end_ms` columns of `segments`), or null where the service gave none.
+   * timing (the `start_ms`/`end_ms` columns of `segments`), or null where the service gave none. `polishedFrom`: the
+   * translation as it came, where polish changed it; `text` is then the polished one.
    */
-  segments: { side: 'source' | 'translation'; text: string; openedAt: number; startMs: number | null; endMs: number | null }[];
+  segments: { side: 'source' | 'translation'; text: string; polishedFrom: string | null; openedAt: number; startMs: number | null; endMs: number | null }[];
   /**
    * What was heard, as the sentences the session cut it into (the `original` transcript), in order, with the span each
    * covers in ms from the record's start. A local recognizer gives its segments no timing (`startMs`/`endMs` above stay
@@ -46,8 +47,8 @@ export function readHistory(userData: string): StoredRecord[] {
             fileBytes: fs.existsSync(onDisk) ? fs.statSync(onDisk).size : null,
           };
         });
-      const segments = (db.prepare('select side, text, opened_at as openedAt, start_ms as startMs, end_ms as endMs from segments where record_id = ? order by leg, position').all(id) as Record<string, unknown>[])
-        .map((row) => ({ side: row.side as 'source' | 'translation', text: String(row.text), openedAt: Number(row.openedAt),
+      const segments = (db.prepare('select side, text, polished_from as polishedFrom, opened_at as openedAt, start_ms as startMs, end_ms as endMs from segments where record_id = ? order by leg, position').all(id) as Record<string, unknown>[])
+        .map((row) => ({ side: row.side as 'source' | 'translation', text: String(row.text), polishedFrom: row.polishedFrom === null ? null : String(row.polishedFrom), openedAt: Number(row.openedAt),
           startMs: row.startMs === null ? null : Number(row.startMs), endMs: row.endMs === null ? null : Number(row.endMs),
         }));
       const heard = (db.prepare("select s.text as text, s.start_ms as startMs, s.end_ms as endMs, s.time_kind as timeKind from sentences s join transcripts t on t.id = s.transcript_id where t.record_id = ? and t.text_kind = 'original' order by t.id, s.start_ms").all(id) as Record<string, unknown>[])
