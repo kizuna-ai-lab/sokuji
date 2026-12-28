@@ -725,16 +725,106 @@ describe('startComposite over a text unit and a speech unit: polish', () => {
     expect(spoken(h)).toEqual([['voice.endUtterance', 'speaker', 2]]);
   });
 
-  it("shows none of the text unit's later words for a row closed into polish, and reads none of its late speech", async () => {
+  /** A late stretch as Soniox says it: to be read, then in the closed row's whole text. */
+  const later = (h: ReturnType<typeof leg>, ref: number, before: string, text: string) => {
+    h.emit().lateSpeech!({ ref, text, span: [before.length, before.length + text.length], language: 'ja' });
+    h.emit().segmentText({ ref, text: before + text, stableLen: before.length + text.length, language: 'ja' });
+  };
+
+  it('polishes the sentence again with words that come while it polishes, and speaks it once, whole', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳');
+    later(h, 2, '生の訳', 'です。');
+    expect(p.asked.map((a) => a.content)).toEqual(['<translation>生の訳</translation>', '<translation>生の訳です。</translation>']);
+    // The first ask's answer is of half a sentence: not used.
+    await p.answer(0, '半分。');
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '生の訳' }, { ref: 2, text: '生の訳', polishing: true }, { ref: 2, text: '生の訳です。', polishing: true, language: 'ja' }]);
+    await p.answer(1, '磨いた訳です。');
+    expect(last(row(h, 2), 2)).toEqual({ ref: 2, text: '磨いた訳です。', polishing: false, polishedFrom: '生の訳です。' });
+    expect(last(row(h, 2))).toBe('closed');
+    expect(spoken(h)).toEqual([['voice.speak', 'speaker', 2, '磨いた訳です。', [0, 7], 'ja', undefined], ['voice.endUtterance', 'speaker', 2]]);
+  });
+
+  it('gives a sentence asked again only the time it had: at the first deadline all of it goes as it came', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳');
+    p.clock.advance(4_000);
+    later(h, 2, '生の訳', 'です。');
+    await settle();
+    p.clock.advance(1_000);
+    await settle();
+    expect(last(row(h, 2), 2)).toEqual({ ref: 2, text: '生の訳です。', polishing: true, language: 'ja' });
+    expect(last(row(h, 2))).toBe('closed');
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['生の訳です。']);
+  });
+
+  it('puts words that come after polish behind the polished ones, as they came, and reads them there', async () => {
     const p = polisher();
     const h = leg({ speechOptimizer: p.optimizer });
     await h.starting;
     translate(h.emit(), 2, '生の訳です。');
-    h.emit().segmentText({ ref: 2, text: '生の訳です。追加', stableLen: 8 });
-    h.emit().lateSpeech!({ ref: 2, text: '追加', span: [6, 8], language: 'ja' });
+    await p.answer(0, 'もっと磨いた訳です。');
+    later(h, 2, '生の訳です。', '追加。');
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: 'もっと磨いた訳です。追加。', polishedFrom: '生の訳です。追加。', language: 'ja' });
+    later(h, 2, '生の訳です。追加。', '終。');
+    expect(p.asked).toHaveLength(1);
+    expect(only(h.calls, 'voice.speak').map((c) => [c[3], c[4]])).toEqual([['もっと磨いた訳です。', [0, 10]], ['追加。', [10, 13]], ['終。', [13, 15]]]);
+    expect(last(spoken(h))).toEqual(['voice.endUtterance', 'speaker', 2]);
+  });
+
+  it('reads late words behind their own sentence when it still waits for the one before it', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '一つ目。');
+    translate(h.emit(), 4, '二つ目');
+    await p.answer(1, '二番目');
+    later(h, 4, '二つ目', '。');
+    expect(spoken(h)).toEqual([]);
+    await p.answer(0, '一番目。');
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3]])).toEqual([[2, '一番目。'], [4, '二番目'], [4, '。']]);
+  });
+
+  it('takes who spoke a row said after it closed, with the words it shows, asking and reading nothing more', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳です。');
+    h.emit().segmentText({ ref: 2, text: '生の訳です。', person: 'B' });
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: '生の訳です。', polishing: true, person: 'B' });
     await p.answer(0, '磨いた訳です。');
-    expect(row(h, 2).filter((x) => x !== 'closed').map((x) => (x as unknown as { text: string }).text)).toEqual(['生の訳です。', '生の訳です。', '磨いた訳です。']);
-    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['磨いた訳です。']);
+    h.emit().segmentText({ ref: 2, text: '生の訳です。', person: 'C' });
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: '磨いた訳です。', polishedFrom: '生の訳です。', person: 'C' });
+    expect(p.asked).toHaveLength(1);
+    expect(only(h.calls, 'voice.speak')).toHaveLength(1);
+  });
+
+  it('shows and reads nothing that comes late for a row after a Clear or a stop', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    const session = await h.starting;
+    translate(h.emit(), 2, '一つ目');
+    await p.answer(0, '一番目');
+    translate(h.emit(), 4, '二つ目');
+    h.emit().segmentOpened({ ref: 6, side: 'translation' });
+    h.emit().segmentText({ ref: 6, text: '三つ目', stableLen: 3 });
+    p.optimizer.cancelAll();
+    h.emit().segmentClosed({ ref: 6 });
+    const shown = [row(h, 2), row(h, 4)];
+    later(h, 2, '一つ目', '。');
+    later(h, 4, '二つ目', '。');
+    later(h, 6, '三つ目', '。');
+    expect([row(h, 2), row(h, 4)]).toEqual(shown);
+    translate(h.emit(), 8, '四つ目');
+    await p.answer(2, '四番目');
+    await session.stop();
+    later(h, 8, '四つ目', '。');
+    expect(p.asked).toHaveLength(3);
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['一番目', '四番目']);
   });
 
   it('on Clear, closes a row in polish without its polished words and speaks nothing of it; later rows polish again', async () => {

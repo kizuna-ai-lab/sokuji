@@ -272,6 +272,22 @@ describe('SpeechOptimizer', () => {
       expect(second.dropped).not.toHaveBeenCalled();
     });
 
+    it('keeps the deadline of the job it replaces', async () => {
+      const { transport } = heldTransport();
+      const { optimizer, clock } = optimizerOf(transport);
+      const second = waiter();
+      optimizer.start('speaker', 5, 'First text.', vi.fn());
+      clock.advance(OPTIMIZE_TIMEOUT_MS - 1_000);
+      optimizer.start('speaker', 5, 'Second text.', second.deliver, second.dropped);
+      await flush();
+      clock.advance(999);
+      await flush();
+      expect(second.deliver).not.toHaveBeenCalled();
+      clock.advance(1);
+      await flush();
+      expect(second.deliver).toHaveBeenCalledExactlyOnceWith('Second text.');
+    });
+
     it('asks again after the old job delivered, and does not tell the old caller it was dropped', async () => {
       const { transport, requests } = heldTransport();
       const { optimizer } = optimizerOf(transport);

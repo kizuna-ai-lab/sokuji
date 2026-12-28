@@ -430,7 +430,7 @@ describe('startCompositeBoth: polish and voice routing', () => {
     expect(checkConformance(h.rec.speaker.log, h.contexts.speaker)).toEqual([]);
   });
 
-  it('suppresses lateSpeech only for refs that went to polish, never for bypassed rows', async () => {
+  it('reads late speech by its language, behind the polished words of a row that was polished', async () => {
     const inputs: string[] = [];
     const optimizer = polishedOptimizer(inputs);
     const h = await both({ speechOptimizer: optimizer });
@@ -442,10 +442,11 @@ describe('startCompositeBoth: polish and voice routing', () => {
     e.segmentClosed({ ref: 2 });
     e.lateSpeech!({ ref: 2, text: ' Really.', span: [5, 12], language: 'en' });
 
-    // Speaker-target Japanese row actually polished: its late tail is suppressed.
+    // Speaker-target Japanese row, polished: English that comes meanwhile is not polished into it, but read after it.
     translate(e, 4, '生の訳です。', 'ja');
+    e.lateSpeech!({ ref: 4, text: ' Yes.', span: [6, 11], language: 'en' });
     await flush();
-    e.lateSpeech!({ ref: 4, text: 'あと。', span: [6, 9], language: 'ja' });
+    e.lateSpeech!({ ref: 4, text: 'あと。', span: [11, 14], language: 'ja' });
 
     const speaks = only(h.calls, 'voice.speak');
     expect(speaks).toEqual(expect.arrayContaining([
@@ -453,9 +454,14 @@ describe('startCompositeBoth: polish and voice routing', () => {
       ['voice.speak', 'participant', 2, ' Really.', [5, 12], 'en', 'speaker'],
     ]));
     expect(speaks.filter((c) => c[2] === 2)).toHaveLength(2);
-    expect(speaks.filter((c) => c[2] === 4)).toHaveLength(1);
+    expect(speaks.filter((c) => c[2] === 4)).toEqual([
+      ['voice.speak', 'speaker', 4, '磨いた訳です。', [0, 7], 'ja', undefined],
+      ['voice.speak', 'participant', 4, ' Yes.', [7, 12], 'en', 'speaker'],
+      ['voice.speak', 'speaker', 4, 'あと。', [12, 15], 'ja', undefined],
+    ]);
+    expect(inputs).toEqual(['<translation>生の訳です。</translation>']);
     expect(polishOf(h, 'speaker', 2)).toEqual([]);
     const polished = polishOf(h, 'speaker', 4);
-    expect(polished[polished.length - 1]).toMatchObject({ polishedFrom: '生の訳です。' });
+    expect(polished[polished.length - 1]).toMatchObject({ text: '磨いた訳です。 Yes.', polishedFrom: '生の訳です。 Yes.' });
   });
 });

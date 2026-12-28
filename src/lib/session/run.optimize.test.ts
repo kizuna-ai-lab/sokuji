@@ -507,6 +507,18 @@ describe('runner — polish, the step after translation', () => {
     await h.runner.stop();
   });
 
+  it('keeps words that come after a sentence closed: in the conversation, and read', async () => {
+    const h = setup({ review: false });
+    await h.runner.start();
+    exchange(h.speakerEvents(), 1, 'Hello', 'Raw', 'o1');
+    await h.model!.respond(0, 'Polished');
+    h.speakerEvents().lateSpeech!({ ref: 2, text: ' more', span: [3, 8], language: 'ja' });
+    h.speakerEvents().segmentText({ ref: 2, text: 'Raw more', stableLen: 8 });
+    expect(segment(h, 2)).toMatchObject({ text: 'Polished more', polishedFrom: 'Raw more', final: true });
+    expect(h.voiceSpeaks().map((c) => c[3])).toEqual(['Polished', ' more']);
+    await h.runner.stop();
+  });
+
   it('feeds the polished words to agent text, and the text unit\'s later words for the row change nothing', async () => {
     const agentTexts: string[] = [];
     const h = setup({

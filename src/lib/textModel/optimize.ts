@@ -82,6 +82,8 @@ interface OptJob {
   raw: string;
   spoken: string;
   pending: boolean;
+  /** When the sentence is spoken as it was translated, on the request's clock. */
+  deadline: number;
   controller: AbortController;
   externallyCancelled: boolean;
   settle?: () => void;
@@ -136,7 +138,7 @@ export class SpeechOptimizer {
   }
 
   /**
-   * Starts (or, on a newer text for the same ref, replaces) one sentence's optimization. `deliver` runs only for
+   * Starts (or, on a newer text for the same ref, replaces, within the time the first had) one sentence's optimization. `deliver` runs only for
    * a live, non-cancelled result — with the polished text, or the original on any failure. Otherwise
    * `dropped` runs, once: whoever waits for the sentence knows nothing of it will come.
    */
@@ -147,6 +149,7 @@ export class SpeechOptimizer {
     }
     const key = jobKey(leg, ref);
     const existing = this.jobs.get(key);
+    const deadline = existing?.pending ? existing.deadline : this.deps.clock.now() + OPTIMIZE_TIMEOUT_MS;
     if (existing) {
       if (existing.raw === raw && existing.pending) {
         // The same text again: the job already asking for it delivers, now to this caller.
@@ -164,7 +167,7 @@ export class SpeechOptimizer {
     }
     const controller = new AbortController();
     const job: OptJob = {
-      key, leg, ref, raw, spoken: raw, pending: true,
+      key, leg, ref, raw, spoken: raw, pending: true, deadline,
       controller, externallyCancelled: false, deliver, ...(dropped ? { dropped } : {}),
     };
     this.jobs.set(key, job);
@@ -236,7 +239,7 @@ export class SpeechOptimizer {
     const cancelTimer = clock.setTimeout(() => {
       if (!controller.signal.aborted) controller.abort(textModelTimeout('Translation optimization timed out.'));
       resolveDeadline('');
-    }, OPTIMIZE_TIMEOUT_MS);
+    }, Math.max(0, job.deadline - clock.now()));
     job.settle = () => { cancelTimer(); resolveDeadline(''); };
     const call = chatCompletion({
       service: target.service,
