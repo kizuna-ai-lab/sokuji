@@ -779,3 +779,147 @@ describe('Conversation — person', () => {
     expect(conv.snapshot().segments[0].person).toBeUndefined();
   });
 });
+
+// optimizeSpeech: a closed translation is polished by a text model. While it is, its segment says so (`polishing`,
+// only while open); once polish rewrote it, `polishedFrom` keeps the translation as it came.
+describe('Conversation — polish', () => {
+  const openTranslation = (apply: (...e: AdapterEvent[]) => void, ref: number, text: string) =>
+    apply({ kind: 'segmentOpened', payload: { ref, side: 'translation' } }, { kind: 'segmentText', payload: { ref, text } });
+
+  it('marks an open translation as polishing on a text-only-unchanged snapshot, with no growth mark, and drops the mark at close', () => {
+    const { conv, clock, apply } = make();
+    openTranslation(apply, 1, 'hello there');
+    const before = conv.snapshot();
+    clock.advance(5000);
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there', polishing: true } });
+    const polishing = conv.snapshot();
+    expect(polishing).not.toBe(before);
+    expect(polishing.segments[0]).toMatchObject({ text: 'hello there', final: false, polishing: true });
+    expect(polishing.segments[0].marks).toEqual(before.segments[0].marks);
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    expect(conv.snapshot().segments[0].final).toBe(true);
+    expect(conv.snapshot().segments[0]).not.toHaveProperty('polishing');
+  });
+
+  it('ends polishing on an open segment when told false, and never sets it on a final one', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello there');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there', polishing: true } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there', polishing: false } });
+    expect(conv.snapshot().segments[0]).not.toHaveProperty('polishing');
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    const closed = conv.snapshot();
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there', polishing: true } });
+    expect(conv.snapshot()).toBe(closed);
+    expect(conv.snapshot().segments[0]).not.toHaveProperty('polishing');
+  });
+
+  it('a segment the leg finalizes while it is polishing (a failure, a stop) is final and no longer polishing', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello there');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there', polishing: true } });
+    apply({ kind: 'failed', payload: { message: 'gone' } });
+    expect(conv.snapshot().segments[0]).toMatchObject({ text: 'hello there', final: true });
+    expect(conv.snapshot().segments[0]).not.toHaveProperty('polishing');
+  });
+
+  it('takes polished words sent before close, keeping what they replaced as polishedFrom', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello world');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello world', polishing: true } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello, world.', polishing: false, polishedFrom: 'hello world' } });
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    const seg = conv.snapshot().segments[0];
+    expect(seg).toMatchObject({ text: 'Hello, world.', final: true, polishedFrom: 'hello world' });
+    expect(seg).not.toHaveProperty('polishing');
+  });
+
+  it('takes polished words that arrive after close as a revision, with polishedFrom, re-anchoring the speech ranges', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello world');
+    apply({ kind: 'audio', payload: { ref: 1, range: [0, 11], pcm: pcm(10) } });
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello, world.', polishedFrom: 'hello world' } });
+    const seg = conv.snapshot().segments[0];
+    expect(seg).toMatchObject({ text: 'Hello, world.', final: true, polishedFrom: 'hello world' });
+    expect(seg).not.toHaveProperty('polishing');
+    // A range over the whole text stays over the whole text, its new punctuation included.
+    expect(seg.speech[0].range).toEqual([0, 13]);
+  });
+
+  it('takes a polishedFrom-only snapshot as a change, with no growth mark; a later defined one replaces it', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'Hello.');
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    const before = conv.snapshot();
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello.', polishedFrom: 'hello' } });
+    expect(conv.snapshot()).not.toBe(before);
+    expect(conv.snapshot().segments[0].polishedFrom).toBe('hello');
+    expect(conv.snapshot().segments[0].marks).toEqual(before.segments[0].marks);
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello!', polishedFrom: 'hullo' } });
+    expect(conv.snapshot().segments[0]).toMatchObject({ text: 'Hello!', polishedFrom: 'hullo' });
+  });
+
+  // As the code stands: neither field is "stated whole" by a snapshot that leaves it out. It keeps the segment's own,
+  // whatever text comes with it.
+  it('a snapshot that states neither keeps the segment\'s polishing and polishedFrom, even as its text changes', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello', polishing: true } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello there' } });
+    expect(conv.snapshot().segments[0]).toMatchObject({ text: 'hello there', polishing: true });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello there.', polishing: false, polishedFrom: 'hello there' } });
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    const settled = conv.snapshot();
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello there.' } });
+    expect(conv.snapshot()).toBe(settled);
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello there!' } });
+    expect(conv.snapshot().segments[0]).toMatchObject({ text: 'Hello there!', polishedFrom: 'hello there' });
+  });
+
+  it('punctuation fill-in at close keeps polishedFrom, and a segment closed while polishing stays without the mark', async () => {
+    const { conv, apply } = make({ punctuate: async (_lang, text) => `${text}.` });
+    openTranslation(apply, 1, 'hello world');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello world', polishing: true } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello world', polishing: false, polishedFrom: 'hello world' } });
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    openTranslation(apply, 2, 'good night');
+    apply({ kind: 'segmentText', payload: { ref: 2, text: 'good night', polishing: true } });
+    apply({ kind: 'segmentClosed', payload: { ref: 2 } });
+    await conv.settled();
+    const [polished, cut] = conv.snapshot().segments;
+    expect(polished).toMatchObject({ text: 'Hello world.', final: true, polishedFrom: 'hello world' });
+    expect(polished).not.toHaveProperty('polishing');
+    expect(cut).toMatchObject({ text: 'good night.', final: true });
+    expect(cut).not.toHaveProperty('polishing');
+    expect(cut).not.toHaveProperty('polishedFrom');
+  });
+
+  it('a fill-in still in flight when the polished revision lands does not undo it', async () => {
+    const { conv, apply } = make({ punctuate: (_lang, text) => new Promise((r) => setTimeout(() => r(`${text}.`), 20)) });
+    openTranslation(apply, 1, 'hello world');
+    apply({ kind: 'segmentClosed', payload: { ref: 1 } });
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'Hello world', polishedFrom: 'hello world' } });
+    await conv.settled();
+    expect(conv.snapshot().segments[0]).toMatchObject({ text: 'Hello world', polishedFrom: 'hello world' });
+  });
+
+  it('clear() strips polishing and polishedFrom from the open segments it keeps', () => {
+    const { conv, apply } = make();
+    openTranslation(apply, 1, 'hello');
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'hello', polishing: true } });
+    openTranslation(apply, 2, 'hi');
+    apply({ kind: 'segmentText', payload: { ref: 2, text: 'Hi.', polishedFrom: 'hi' } });
+    openTranslation(apply, 3, 'Done.');
+    apply({ kind: 'segmentText', payload: { ref: 3, text: 'Done!', polishedFrom: 'Done.' } }, { kind: 'segmentClosed', payload: { ref: 3 } });
+    conv.clear();
+    const kept = conv.snapshot().segments;
+    expect(kept.map((s) => [s.ref, s.text, s.final])).toEqual([[1, '', false], [2, '', false]]);
+    for (const s of kept) {
+      expect(s).not.toHaveProperty('polishing');
+      expect(s).not.toHaveProperty('polishedFrom');
+    }
+    apply({ kind: 'segmentText', payload: { ref: 1, text: 'again' } });
+    expect(conv.snapshot().segments[0]).not.toHaveProperty('polishing');
+  });
+});

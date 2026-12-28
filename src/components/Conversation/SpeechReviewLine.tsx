@@ -1,7 +1,7 @@
 import { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { SegmentId } from '../../lib/conversation/types';
-import { useSpeechReviewMark, useSpeechReviewStore } from '../../stores/speechReviewStore';
+import { useSpeechReviewMark } from '../../stores/speechReviewStore';
 import { SpeechReviewActions, type SpeechReviewControls } from './SpeechReviewActions';
 import { SpeechReviewState } from './SpeechReviewState';
 import { carryReviewFocus, useCarriedReviewFocus } from './reviewFocus';
@@ -21,9 +21,6 @@ export function SpeechReviewLine({ id, controls, text }: {
 }) {
   const { t } = useTranslation();
   const mark = useSpeechReviewMark(id);
-  const item = useSpeechReviewStore((s) => s.items.find((entry) => entry.id === id));
-  const optimizing = item?.optimizing === true;
-  const polished = item && !item.optimizing && item.originalTranslation !== undefined ? item.translation : undefined;
   const labelId = useId();
   const line = useRef<HTMLDivElement>(null);
   const oldest = mark === 'ready' || mark === 'open';
@@ -31,9 +28,7 @@ export function SpeechReviewLine({ id, controls, text }: {
   if (mark === undefined) return null;
   const label = {
     ready: () => t('simpleConfig.reviewSpeechPending', 'Waiting for your OK'),
-    open: () => optimizing
-      ? t('simpleConfig.reviewSpeechOptimizing', 'Optimizing translation')
-      : t('simpleConfig.reviewSpeechTranslating', 'Still translating'),
+    open: () => t('simpleConfig.reviewSpeechTranslating', 'Still translating'),
     behind: () => t('simpleConfig.reviewSpeechBehind', 'Waiting for the sentence before'),
     // Also while it plays: nothing here says when that starts.
     queued: () => t('simpleConfig.reviewSpeechSent', 'Sent'),
@@ -48,13 +43,6 @@ export function SpeechReviewLine({ id, controls, text }: {
       {...(oldest ? { 'data-review-oldest': '', role: 'group', 'aria-label': label, tabIndex: -1 } : {})}
     >
       {text !== undefined && <span className="row-review__text" dir="auto">{text}</span>}
-      {/* The row above has the translation as it came: here only the words that take its place. */}
-      {polished !== undefined && (
-        <p className="speech-review__row row-review__speech">
-          <span className="speech-review__label">{t('simpleConfig.reviewSpeechWillSpeak', 'Will be spoken')}</span>
-          <span className="speech-review__words" dir="auto">{polished}</span>
-        </p>
-      )}
       <div className="row-review__decide">
         <SpeechReviewState mark={mark} label={label} id={labelId} live={oldest || mark === 'behind'} />
         {oldest && <SpeechReviewActions controls={controls} reason={labelId} onDecided={carryReviewFocus} />}

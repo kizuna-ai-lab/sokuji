@@ -27,6 +27,10 @@ export interface Row {
   language?: string;
   /** The segment's person (`Segment.person`), when the adapter labels people. */
   person?: string;
+  /** On the segment's last row: its translation is being polished (`Segment.polishing`), while still open. */
+  polishing?: true;
+  /** On the segment's last row: the translation as it came, before polish rewrote it (`Segment.polishedFrom`). */
+  polishedFrom?: string;
 }
 
 export type Pairing = 'stated' | 'inferred' | 'none';

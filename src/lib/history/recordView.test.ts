@@ -19,7 +19,7 @@ const leg = (name: LegName, segments: Segment[]): Leg => ({ leg: name, session: 
 const row = (over: Partial<RecordRow>): RecordRow => ({
   sideKnown: true,
   segmentId: 'a', leg: 'speaker', side: 'mine', speaker: '1', speakerLabel: 'Me', startMs: 0, endMs: 0, timeKind: 'given',
-  sentences: [], translation: null, ...over,
+  sentences: [], translation: null, originalTranslation: null, ...over,
 });
 
 describe('a record\'s transcript rows', () => {
@@ -97,6 +97,63 @@ describe('a record\'s transcript rows', () => {
   it('a sentence moved to another speaker starts its own row', () => {
     const rows = recordRows({ sentences: [s(1, 'a', 'x'), s(2, 'a', 'y', { speakerByUser: 'u1' })], legs: [], textKind: 'original', labels });
     expect(rows.map((r) => r.sentences.map((x) => x.n))).toEqual([[1], [2]]);
+  });
+
+  // optimizeSpeech: under the polished translation, the translation as it came (`Segment.polishedFrom`).
+  describe('the translation as it came, before polish', () => {
+    const polished = (id: string, text: string, polishedFrom: string, origin: string): Segment => ({ ...seg(id, 'translation', text, origin), polishedFrom });
+
+    it('is null when nothing in the round was polished', () => {
+      const rows = recordRows({
+        sentences: [s(1, 'run:speaker:1', 'One. Two.')],
+        legs: [leg('speaker', [seg('run:speaker:1', 'source', 'One. Two.', 'u1'), seg('run:speaker:2', 'translation', 'Uno.', 'u1'), seg('run:speaker:3', 'translation', 'Dos.', 'u1')])],
+        textKind: 'original', labels,
+      });
+      expect(rows[0]).toEqual(expect.objectContaining({ translation: 'Uno. Dos.', originalTranslation: null }));
+    });
+
+    it("is built from the polished segment's original and the other segments' own words, joined as the translation is", () => {
+      const rows = recordRows({
+        sentences: [s(1, 'run:speaker:1', 'One. Two. Three.')],
+        legs: [leg('speaker', [
+          seg('run:speaker:1', 'source', 'One. Two. Three.', 'u1'),
+          seg('run:speaker:2', 'translation', 'Uno.', 'u1'),
+          polished('run:speaker:3', 'Dos.', 'dos', 'u1'),
+          seg('run:speaker:4', 'translation', 'Tres.', 'u1'),
+        ])],
+        textKind: 'original', labels,
+      });
+      expect(rows[0]).toEqual(expect.objectContaining({ translation: 'Uno. Dos. Tres.', originalTranslation: 'Uno. dos Tres.' }));
+    });
+
+    it("belongs to its own round only: another round's is null", () => {
+      const rows = recordRows({
+        sentences: [s(1, 'run:speaker:1', 'One.'), s(2, 'run:speaker:3', 'Two.')],
+        legs: [leg('speaker', [
+          seg('run:speaker:1', 'source', 'One.', 'u1'), polished('run:speaker:2', 'Uno.', 'uno', 'u1'),
+          seg('run:speaker:3', 'source', 'Two.', 'u2'), seg('run:speaker:4', 'translation', 'Dos.', 'u2'),
+        ])],
+        textKind: 'original', labels,
+      });
+      expect(rows.map((r) => [r.translation, r.originalTranslation])).toEqual([['Uno.', 'uno'], ['Dos.', null]]);
+    });
+
+    it('shows once, on the first row of a round split between speakers, as the translation does', () => {
+      const rows = recordRows({
+        sentences: [s(1, 'run:speaker:1', 'One.'), s(2, 'run:speaker:1', 'Two.', { speakerByUser: 'u1' })],
+        legs: [leg('speaker', [seg('run:speaker:1', 'source', 'One. Two.', 'u1'), polished('run:speaker:2', 'Uno. Dos.', 'uno dos', 'u1')])],
+        textKind: 'original', labels,
+      });
+      expect(rows.map((r) => [r.translation, r.originalTranslation])).toEqual([['Uno. Dos.', 'uno dos'], [null, null]]);
+    });
+
+    it("is null on a file transcript's own translations and on a transcript cut from the translation", () => {
+      const polishedLegs = [leg('speaker', [seg('run:speaker:1', 'source', 'Hello.', 'u1'), polished('run:speaker:2', 'Hola.', 'hola', 'u1')])];
+      const file = recordRows({ sentences: [s(1, 'run:speaker:1', 'Hello.', { translation: '你好。' })], legs: polishedLegs, textKind: 'original', labels });
+      expect(file[0]).toEqual(expect.objectContaining({ translation: '你好。', originalTranslation: null }));
+      const cut = recordRows({ sentences: [s(1, 'run:speaker:2', 'Hola.')], legs: polishedLegs, textKind: 'translation', labels });
+      expect(cut[0]).toEqual(expect.objectContaining({ translation: null, originalTranslation: null }));
+    });
   });
 
   it('makes one cue per row with the lines the scope asks for', () => {

@@ -158,7 +158,13 @@ const V3 = `
 alter table notes add column edited_at integer;
 `;
 
-const MIGRATIONS = [V1, V2, V3];
+// Version 4 (2026-12-28): a translation polished before it was spoken (optimizeSpeech) keeps the words it had before
+// polish rewrote it, shown under the polished ones; null where it was never polished, or polish kept it.
+const V4 = `
+alter table segments add column polished_from text;
+`;
+
+const MIGRATIONS = [V1, V2, V3, V4];
 const SCHEMA_VERSION = MIGRATIONS.length;
 
 module.exports = { MIGRATIONS, SCHEMA_VERSION };

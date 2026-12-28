@@ -71,7 +71,7 @@ const translatedBy = (translation: string) => {
 };
 
 describe('OptimizeSpeech', () => {
-  const ADD = 'Optimize translation before speaking (optional)';
+  const ADD = 'Polish translation (optional)';
   const PROMPT = 'Optimization instructions';
   const originalLoad = useProviderStore.getState().load;
 
@@ -122,18 +122,22 @@ describe('OptimizeSpeech', () => {
     }
   });
 
-  it('polishes with Review before speaking off too, saying each sentence is then spoken once polished; where nothing is spoken, it says that', () => {
+  it('says the same with Review before speaking on or off: polish comes before speech, and speech starts a little later; where nothing is spoken, it says that', () => {
     useSettingsStore.setState({ reviewSpeech: false, optimizeSpeechProvider: 'openai_text' });
     mount();
     set({ openai_text: entry({ apiKey: 'sk' }, 'gpt-polish') });
     expect(screen.queryByText(/Turn on Review before speaking/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Turn on' })).toBeNull();
-    expect(screen.getByText(/to polish each sentence before it is spoken/)).toBeInTheDocument();
-    expect(screen.getByText(/each sentence is spoken as soon as it is polished/)).toBeInTheDocument();
+    const said = () => [
+      screen.getByText(/to polish each sentence before it is spoken/).textContent,
+      screen.getByText(/Polishing makes speech start a little later/).textContent,
+      screen.getByText(/Captions, records and speech all use the polished translation/).textContent,
+    ];
+    const off = said();
     expect(screen.getByRole('combobox')).toBeEnabled();
     act(() => { useSettingsStore.setState({ reviewSpeech: true }); });
-    expect(screen.getByText(/to polish each sentence before you choose Send/)).toBeInTheDocument();
-    expect(screen.queryByText(/each sentence is spoken as soon as it is polished/)).toBeNull();
+    expect(said()).toEqual(off);
+    expect(screen.queryByText(/before you choose Send/)).toBeNull();
     act(() => { useSettingsStore.setState({ textOnly: true }); });
     expect(screen.getByRole('combobox')).toBeDisabled();
   });

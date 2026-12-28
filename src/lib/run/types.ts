@@ -266,8 +266,9 @@ export interface RunShapeOf<P> {
   /** Hold the speaker's translated speech, with its source text, until the user sends or skips it. Absent: false. */
   reviewSpeech?: boolean;
   /**
-   * Polish the speaker's closed translations with `optimizeModel` before TTS and before Send (`reviewSpeech` must
-   * be on too). Active only on composite legs with a `SpeechSession`; ignored on end-to-end direct-audio legs.
+   * Polish the speaker's closed translations with `optimizeModel`: the row's translation becomes the polished text,
+   * and only then is it spoken (review, if on, comes after). Active only on composite legs with a `SpeechSession`;
+   * ignored on end-to-end direct-audio legs.
    */
   optimizeSpeech?: boolean;
   /** The text model `optimizeSpeech` asks; absent (unconfigured): optimization is bypassed cleanly. */

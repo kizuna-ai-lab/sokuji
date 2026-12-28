@@ -682,6 +682,20 @@
     overflow-wrap: anywhere;
   }
 
+  // Under a polished translation, the translation as it came: smaller and quieter, as in the conversation.
+  &__original-translation {
+    display: flex;
+    gap: vars.$space-2;
+    align-items: baseline;
+    margin: 1px 0 0;
+    font-size: vars.$font-caption;
+    color: vars.$text-tertiary;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  &__original-label { flex-shrink: 0; color: vars.$text-muted; }
+
   &.is-hit { background: color-mix(in srgb, #{tk.$color-primary} 14%, transparent); }
 }
 

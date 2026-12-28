@@ -1,11 +1,10 @@
 // src/lib/textModel/optimize.ts
 //
-// Post-translation polish (`optimizeSpeech`): one text-model chat completion per closed speaker translation,
-// chained with review before speaking. Runs before the speech unit's `speak`, so speech is synthesized from the
-// polished text and review's "will be spoken" is that same text. Every failure of one request (5 s deadline,
-// HTTP/API error, refusal, blank answer) falls back to the original translation; an external cancel (Skip, Clear,
-// Stop) drops the request without speaking or publishing anything. Session side: no store, no reporter, every timer
-// on the request's clock.
+// Post-translation polish (`optimizeSpeech`): one text-model chat completion per closed speaker translation. It is
+// the step after translation: the row takes the polished text, and only then is it spoken, so speech, captions and
+// review's "will be spoken" all have the same words. Every failure of one request (5 s deadline, HTTP/API error,
+// refusal, blank answer) falls back to the original translation; an external cancel (Clear, Stop) drops the request
+// without speaking anything. Session side: no store, no reporter, every timer on the request's clock.
 
 import type { Clock } from '../contract/clock';
 import type { LegName } from '../conversation/types';
@@ -21,7 +20,7 @@ import { TEXT_MODEL_WORDS, translationOf } from './prompt';
 
 export type { TextModelOptimizeTarget } from './optimizeTypes';
 
-/** Hard per-sentence budget: a slow model must not hold a sentence's speech or review slot open. */
+/** Hard per-sentence budget: a slow model must not hold a sentence's row, and so its speech, open. */
 export const OPTIMIZE_TIMEOUT_MS = 5_000;
 
 /**
@@ -76,15 +75,6 @@ export function polishedOf(answer: string): string {
   return translationOf(answer).replace(/^<translation>([\s\S]*)<\/translation>$/, '$1').trim();
 }
 
-/** The slice of a review item an optimization fills. */
-export interface OptimizeItemState {
-  /** The text that will be spoken (optimized once done, original while pending or on fallback). */
-  text: string;
-  /** The original translation before optimization. */
-  raw: string;
-  pending: boolean;
-}
-
 interface OptJob {
   key: string;
   leg: LegName;
@@ -92,13 +82,12 @@ interface OptJob {
   raw: string;
   spoken: string;
   pending: boolean;
-  seq: number;
   controller: AbortController;
   externallyCancelled: boolean;
   settle?: () => void;
   /** Called with the text to speak; the latest `start` for its ref owns it. */
   deliver: (spoken: string) => void;
-  /** Called once when the job ends without `deliver`: skipped, cleared, cut, closed, or no longer speakable. */
+  /** Called once when the job ends without `deliver`: cleared, replaced, cut, closed, or no longer usable. */
   dropped?: () => void;
 }
 
@@ -112,55 +101,43 @@ export interface SpeechOptimizerDeps {
   customPrompt?: string;
   /** What was heard for a sentence, sent along for reference; blank or absent: the translation goes alone. */
   heard?(leg: LegName, ref: number): string;
-  /** Whether a leg's voice is gone for good: nothing can speak its sentences, so none is sent to the model. */
-  voiceGone?(leg: LegName): boolean;
-  /** Whether a finished result may still be spoken (false once skipped or cleared). */
+  /** Whether a result may still be used (false once the run ends): one that may not is dropped, never delivered. */
   canSpeak?: (leg: LegName, ref: number) => boolean;
-  /** Called with the text that will be spoken, before TTS is asked for it. */
-  onSpoken?(leg: LegName, ref: number, text: string): void;
-  onChange(): void;
 }
 
 const jobKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 
 /**
  * One run's in-flight and completed sentence optimizations. Only the speaker leg is optimized. A result is
- * published (and its TTS started) only while its job is still the one registered for `leg:ref` and the run lives.
+ * delivered only while its job is still the one registered for `leg:ref` and the run lives.
  */
 export class SpeechOptimizer {
   private readonly jobs = new Map<string, OptJob>();
   private readonly memo: TextModelMemo = {};
   private readonly system: string;
-  private seq = 0;
   private closed = false;
+  private clearCount = 0;
   private readonly onRunAbort = () => this.close();
 
   constructor(private readonly deps: SpeechOptimizerDeps) {
     this.system = optimizeSystemPrompt(deps.direction, deps.words, deps.customPrompt);
-    deps.signal.addEventListener('abort', this.onRunAbort, { once: true });
+    if (deps.signal.aborted) this.close();
+    else deps.signal.addEventListener('abort', this.onRunAbort, { once: true });
   }
 
-  /** Whether this run's optimization applies to a leg's TTS feed (speaker only). */
+  /** How many Clears this run has had (`cancelAll`): a row still open across one was emptied, and is not polished. */
+  get clears(): number {
+    return this.clearCount;
+  }
+
+  /** Whether this run's optimization applies to a leg's translations (speaker only). */
   affects(leg: LegName): boolean {
     return !this.closed && leg === 'speaker';
   }
 
-  /** The current state for a sentence's review item; absent when optimization never ran for it. */
-  itemFor(leg: LegName, ref: number): OptimizeItemState | undefined {
-    const job = this.jobs.get(jobKey(leg, ref));
-    return job ? { text: job.pending ? job.raw : job.spoken, raw: job.raw, pending: job.pending } : undefined;
-  }
-
-  /** Refs with an optimization entry not yet approved or skipped (the caller filters decided ones). */
-  reviewRefs(): Array<{ leg: LegName; ref: number }> {
-    return [...this.jobs.values()]
-      .sort((a, b) => a.seq - b.seq)
-      .map(({ leg, ref }) => ({ leg, ref }));
-  }
-
   /**
    * Starts (or, on a newer text for the same ref, replaces) one sentence's optimization. `deliver` runs only for
-   * a live, unskipped, non-cancelled result — with the polished text, or the original on any failure. Otherwise
+   * a live, non-cancelled result — with the polished text, or the original on any failure. Otherwise
    * `dropped` runs, once: whoever waits for the sentence knows nothing of it will come.
    */
   start(leg: LegName, ref: number, raw: string, deliver: (spoken: string) => void, dropped?: () => void): void {
@@ -180,52 +157,27 @@ export class SpeechOptimizer {
       }
       this.drop(existing);
     }
-    // Skipped or cleared while it was still being translated: nothing will speak it, so nothing is asked.
+    // Nothing would use it: nothing is asked.
     if (this.deps.canSpeak && !this.deps.canSpeak(leg, ref)) {
-      if (existing) this.deps.onChange();
       dropped?.();
       return;
     }
     const controller = new AbortController();
     const job: OptJob = {
-      key, leg, ref, raw, spoken: raw, pending: true, seq: ++this.seq,
+      key, leg, ref, raw, spoken: raw, pending: true,
       controller, externallyCancelled: false, deliver, ...(dropped ? { dropped } : {}),
     };
     this.jobs.set(key, job);
-    if (this.deps.voiceGone?.(leg)) {
-      // No request: the listener retires the sentence as unsent. One it keeps (audio already made) stays as translated.
-      job.pending = false;
-      this.deps.onChange();
-      if (this.jobs.get(key) !== job) {
-        this.notifyDropped(job);
-        return;
-      }
-      job.dropped = undefined;
-      this.deps.onSpoken?.(leg, ref, raw);
-      job.deliver(raw);
-      return;
-    }
-    // Start (and register `job.settle` / the abortable call) before notifying: a listener such as review may
-    // immediately skip/cancel this job, and must have a live call to abort.
     void this.runJob(job);
-    this.deps.onChange();
   }
 
   /**
-   * Whether a sentence delivered earlier may still be spoken now: its job is still the one known for it (no Skip,
-   * Clear or newer text since), the run goes on, and it is still speakable. A caller that held the result asks first.
+   * Whether a sentence delivered earlier may still be spoken now: its job is still the one known for it (no Clear or
+   * newer text since), and the run goes on. A caller that held the result asks first. Finished jobs stay known for this.
    */
   stillSpeaks(leg: LegName, ref: number): boolean {
     const job = this.jobs.get(jobKey(leg, ref));
     return !this.closed && !this.deps.signal.aborted && job !== undefined && !job.pending && (this.deps.canSpeak?.(leg, ref) ?? true);
-  }
-
-  /** Skips one sentence's optimization: aborts its request and forgets it, never delivering a result. */
-  cancel(leg: LegName, ref: number): void {
-    const job = this.jobs.get(jobKey(leg, ref));
-    if (!job) return;
-    this.drop(job);
-    this.deps.onChange();
   }
 
   /**
@@ -233,17 +185,18 @@ export class SpeechOptimizer {
    * stays known: its speech may still arrive while the leg stops.
    */
   cancelLeg(leg: LegName): void {
-    let changed = false;
-    for (const job of [...this.jobs.values()]) {
-      if (job.leg === leg && job.pending) { this.drop(job); changed = true; }
-    }
-    if (changed) this.deps.onChange();
+    for (const job of [...this.jobs.values()]) if (job.leg === leg && job.pending) this.drop(job);
   }
 
-  /** Clear: aborts and forgets every job. Future sentences still optimize. */
+  /**
+   * Clear: aborts and forgets every job, all of them before any waiter hears of it, so that none still reads as
+   * speaking (`stillSpeaks`) while another is dropped. Future sentences still optimize.
+   */
   cancelAll(): void {
-    for (const job of [...this.jobs.values()]) this.drop(job);
-    this.deps.onChange();
+    this.clearCount += 1;
+    const all = [...this.jobs.values()];
+    this.jobs.clear();
+    for (const job of all) this.drop(job);
   }
 
   /** Run end: aborts every request and starts none afterwards. What was already polished stays known, as in `cancelLeg`. */
@@ -310,14 +263,11 @@ export class SpeechOptimizer {
     if (this.deps.canSpeak && !this.deps.canSpeak(job.leg, job.ref)) {
       this.jobs.delete(job.key);
       this.notifyDropped(job);
-      this.deps.onChange();
       return;
     }
     job.pending = false;
     job.dropped = undefined;
     job.spoken = polished.trim() ? polished : job.raw;
-    this.deps.onChange();
-    this.deps.onSpoken?.(job.leg, job.ref, job.spoken);
     job.deliver(job.spoken);
   }
 }

@@ -289,15 +289,30 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+}
 
-  &__speech {
-    margin-block: 1px 3px;
-    font-size: 12px;
-    line-height: 18px;
-    color: vars.$text-primary;
+// ── Polish ──
+// Under a translation polish rewrites (`optimizeSpeech`), in line with its words as the review line is: "Polishing"
+// while it runs, then the translation as it came, smaller and quieter than the polished words above it.
+.row-polish {
+  margin: 0;
+  margin-inline-start: 62px;
+  padding-block: 1px;
+  font-size: 12px;
+  line-height: 18px;
 
-    .speech-review__label { color: vars.$text-secondary; font-size: 11px; }
+  .conversation-row.compact & { margin-inline-start: 16px; }
+  .focus-ex & { margin-inline-start: 0; }
+
+  &--original {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    color: vars.$text-tertiary;
   }
+
+  &__label { flex-shrink: 0; font-size: 11px; color: vars.$text-muted; }
+  &__text { min-width: 0; overflow-wrap: anywhere; }
 }
 
 // "Dim what I said" does not dim a sentence that waits for the reader.

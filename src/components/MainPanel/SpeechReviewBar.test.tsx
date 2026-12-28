@@ -57,47 +57,6 @@ describe('SpeechReviewBar', () => {
     expect(skipSpeech).toHaveBeenCalledWith('speaker', 2);
   });
 
-  it('shows Optimizing translation while polish runs, Send disabled, and the optimized and original texts once ready', () => {
-    const store = useSpeechReviewStore.getState();
-    store.update([{ leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Raw text', ready: false, optimizing: true }]);
-    render(<SpeechReviewBar />);
-    const send = screen.getByRole('button', { name: 'Send' });
-    expect(send).toBeDisabled();
-    expect(send).toHaveAccessibleDescription('Optimizing translation');
-    expect(screen.getByText('Optimizing translation')).toBeInTheDocument();
-    fireEvent.click(send);
-    expect(approveSpeech).not.toHaveBeenCalled();
-
-    act(() => {
-      useSpeechReviewStore.getState().update([{
-        leg: 'speaker', ref: 2, id: 's1', source: 'Hello', translation: 'Polished text', originalTranslation: 'Raw text', ready: true, optimized: true,
-      }]);
-    });
-    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
-    expect(screen.getByText('Polished text')).toBeInTheDocument();
-    expect(screen.getByText('Original translation')).toBeInTheDocument();
-    expect(screen.getByText('Raw text')).toBeInTheDocument();
-    expect(screen.getByText('Waiting for your OK')).toBeInTheDocument();
-  });
-
-  it('shows the optimized words in the visible row, and beside their original in the bar when the row is offscreen', () => {
-    const item = { leg: 'speaker' as const, ref: 2, id: 's1', source: 'Hello', translation: 'Polished', originalTranslation: 'Raw', ready: true, optimized: true };
-    useSpeechReviewStore.getState().update([item]);
-    const row = render(<SpeechReviewLine id="s1" controls={{ send: approveSpeech, skip: skipSpeech }} />);
-    expect(screen.getByText('Polished')).toBeInTheDocument();
-    expect(screen.queryByText('Raw')).toBeNull();
-    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(1);
-    row.unmount();
-
-    render(<SpeechReviewBar />);
-    expect(screen.getByText('Will be spoken')).toBeInTheDocument();
-    expect(screen.getByText('Polished')).toBeInTheDocument();
-    expect(screen.getByText('Original translation')).toBeInTheDocument();
-    expect(screen.getByText('Raw')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Send' })).toHaveLength(1);
-  });
-
   describe('after a keyboard decision', () => {
     const item = (n: number, id?: string) => ({ leg: 'speaker' as const, ref: n, id, source: '', translation: `t${n}`, ready: true });
     /** As the main panel: the hint's place is empty while the oldest sentence has a row. */

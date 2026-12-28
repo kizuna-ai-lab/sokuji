@@ -352,7 +352,7 @@ describe('startCompositeBoth: speech off, reconnects and endings', () => {
   });
 });
 
-describe('startCompositeBoth: optimization and voice routing', () => {
+describe('startCompositeBoth: polish and voice routing', () => {
   const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
   const polishedOptimizer = (inputs: string[]) => {
     const clock = createVirtualClock(0);
@@ -366,11 +366,13 @@ describe('startCompositeBoth: optimization and voice routing', () => {
       signal: new AbortController().signal,
       direction: { source: 'en', target: 'ja' },
       target: { service: 'openai', model: 'gpt-test', reasoning: 'lowest', maxTokens: 1024, transport },
-      onChange: () => {},
     });
   };
+  /** A leg's text events for one row that say anything of polish. */
+  const polishOf = (h: Awaited<ReturnType<typeof both>>, leg: LegName, ref: number) =>
+    h.of(leg, 'segmentText').filter((p) => p.ref === ref && ('polishing' in p || 'polishedFrom' in p));
 
-  it('keeps a participant-voice row in shared Both on its normal feed: never optimized, never in speaker review', async () => {
+  it('keeps a participant-voice row in shared Both on its normal feed: never polished', async () => {
     const inputs: string[] = [];
     const optimizer = polishedOptimizer(inputs);
     const h = await both({ speechOptimizer: optimizer });
@@ -383,7 +385,8 @@ describe('startCompositeBoth: optimization and voice routing', () => {
     expect(only(h.calls, 'voice.speak')).toEqual([
       ['voice.speak', 'participant', 2, 'It is fine.', [0, 11], 'en', 'speaker'],
     ]);
-    expect(optimizer.reviewRefs()).toEqual([]);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([{ ref: 2 }]);
   });
 
   it('speaks a mixed-language row stretch by stretch by its own voice, never whole by its final language', async () => {
@@ -403,24 +406,31 @@ describe('startCompositeBoth: optimization and voice routing', () => {
       ['voice.speak', 'participant', 2, ' Fine.', [5, 11], 'en', 'speaker'],
       ['voice.speak', 'speaker', 2, 'よろしく。', [11, 16], 'ja', undefined],
     ]);
-    expect(optimizer.reviewRefs()).toEqual([]);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
   });
 
-  it('still optimizes a speaker-target row once and speaks it on the speaker voice', async () => {
+  it('polishes a speaker-target row once: the row says it polishes, takes the polished words, then closes and is spoken by the speaker voice', async () => {
     const inputs: string[] = [];
     const optimizer = polishedOptimizer(inputs);
     const h = await both({ speechOptimizer: optimizer });
     translate(h.emit('speaker'), 2, '生の訳です。', 'ja');
+    expect(polishOf(h, 'speaker', 2)).toEqual([{ ref: 2, text: '生の訳です。', polishing: true }]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([]);
     await flush();
     const spoken = '磨いた訳です。';
     expect(inputs).toEqual(['<translation>生の訳です。</translation>']);
+    expect(polishOf(h, 'speaker', 2)).toEqual([
+      { ref: 2, text: '生の訳です。', polishing: true },
+      { ref: 2, text: spoken, polishing: false, polishedFrom: '生の訳です。' },
+    ]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([{ ref: 2 }]);
     expect(only(h.calls, 'voice.speak')).toEqual([
       ['voice.speak', 'speaker', 2, spoken, [0, spoken.length], 'ja', undefined],
     ]);
-    expect(optimizer.reviewRefs()).toEqual([{ leg: 'speaker', ref: 2 }]);
+    expect(checkConformance(h.rec.speaker.log, h.contexts.speaker)).toEqual([]);
   });
 
-  it('suppresses lateSpeech only for refs that entered optimization, never for bypassed rows', async () => {
+  it('suppresses lateSpeech only for refs that went to polish, never for bypassed rows', async () => {
     const inputs: string[] = [];
     const optimizer = polishedOptimizer(inputs);
     const h = await both({ speechOptimizer: optimizer });
@@ -432,7 +442,7 @@ describe('startCompositeBoth: optimization and voice routing', () => {
     e.segmentClosed({ ref: 2 });
     e.lateSpeech!({ ref: 2, text: ' Really.', span: [5, 12], language: 'en' });
 
-    // Speaker-target Japanese row actually optimized: its late tail is suppressed.
+    // Speaker-target Japanese row actually polished: its late tail is suppressed.
     translate(e, 4, '生の訳です。', 'ja');
     await flush();
     e.lateSpeech!({ ref: 4, text: 'あと。', span: [6, 9], language: 'ja' });
@@ -444,6 +454,8 @@ describe('startCompositeBoth: optimization and voice routing', () => {
     ]));
     expect(speaks.filter((c) => c[2] === 2)).toHaveLength(2);
     expect(speaks.filter((c) => c[2] === 4)).toHaveLength(1);
-    expect(optimizer.reviewRefs()).toEqual([{ leg: 'speaker', ref: 4 }]);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
+    const polished = polishOf(h, 'speaker', 4);
+    expect(polished[polished.length - 1]).toMatchObject({ polishedFrom: '生の訳です。' });
   });
 });

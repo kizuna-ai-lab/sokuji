@@ -18,6 +18,7 @@ import { SystemRow, type NoticeAction } from './SystemRow';
 import { useFollowLatest } from './useFollowLatest';
 import { useOldestReview } from './useOldestReview';
 import { SpeechReviewLine } from './SpeechReviewLine';
+import { PolishLine } from './PolishLine';
 import type { SpeechReviewControls } from './SpeechReviewActions';
 import { FollowDock } from './FollowDock';
 import '../MainPanel/MainPanel.scss';
@@ -57,6 +58,8 @@ export interface ConversationListProps {
   newItemHighlightEnabled?: boolean;
   /** Speech reviewed before it plays is decided, and marked, in its row (the main window). Absent: the surface has the bar. */
   review?: SpeechReviewControls;
+  /** Under a polished translation, "Polishing" and the translation as it came (`PolishLine`); default on. Captions show neither. */
+  polishLines?: boolean;
   /**
    * The tone of the surface's background, when this list IS the user-coloured
    * surface (the conversation panel). Left unset by a list drawn inside a
@@ -101,7 +104,7 @@ function earTagOf(item: RowItem, ears: Readonly<Partial<Record<LegName, Ear | 'c
 }
 
 export function ConversationList({
-  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, review, tone,
+  items, lit, replaying, replayLegs, canReplay, onReplay, replayBlocked, noticeAction, ears, readings, compact, fontSize, empty, newItemHighlightEnabled = true, review, polishLines = true, tone,
 }: ConversationListProps) {
   const display = useRef<HTMLDivElement>(null);
   // The newest line stays in view while the reader is at the bottom; reading back
@@ -177,6 +180,7 @@ export function ConversationList({
                   holdTail={!item.row.final && item.endsSegment}
                   highlightEnabled={newItemHighlightEnabled}
                   review={item.row.side === 'translation' && item.endsSegment ? review : undefined}
+                  polishLines={polishLines}
                 />
               );
             })}
@@ -212,12 +216,13 @@ interface RowBubbleProps {
   highlightEnabled: boolean;
   /** The row carries its sentence's review line, if it has one. */
   review: SpeechReviewControls | undefined;
+  polishLines: boolean;
 }
 
 const DRAFT_HEIGHT_HOLD_MS = 360;
 const DRAFT_HEIGHT_RELEASE_MS = 220;
 
-const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled, review }: RowBubbleProps) {
+const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, replayingThis, replayingOther, blocked, onReplay, ear, listener, compact, readingLang, holdTail, highlightEnabled, review, polishLines }: RowBubbleProps) {
   const { t } = useTranslation();
   const { row, leg, languages } = item;
   const isTranslation = row.side === 'translation';
@@ -376,6 +381,10 @@ const RowBubble = memo(function RowBubble({ item, upTo, replaySlot, canReplay, r
           </button>
         )}
       </div>
+      {/* Polish, under the segment's last row: before review, which speaks what polish wrote. */}
+      {polishLines && (rows ?? [item.row]).filter((r) => r.polishing || r.polishedFrom !== undefined).map((r) => (
+        <PolishLine key={r.key} row={r} />
+      ))}
       {/* One line per sentence, keyed by it even while it is the only one: its controls, and the focus on them, stay
           when another joins. Under a joined line each has its words, as the Focus view's exchange has. */}
       {review && (rows ? runsOf(rows) : [[item.row]]).map((run) => (

@@ -189,6 +189,17 @@ describe('displayItems — reuse (`previous`)', () => {
     expect(second[0]).not.toBe(first[0]);
   });
 
+  it('returns a new object when a row goes into polish or comes out with its original, its words unchanged', () => {
+    const tr: Row = { ...row('t1', 'translation', 0, 'hello'), final: false };
+    const first = displayItems([exchange('a', 'speaker', [], [tr])], both);
+    const polishing = displayItems([exchange('a', 'speaker', [], [{ ...tr, polishing: true }])], both, first);
+    expect(polishing[0]).not.toBe(first[0]);
+    expect(polishing[0].kind === 'row' && polishing[0].row.polishing).toBe(true);
+    const polished = displayItems([exchange('a', 'speaker', [], [{ ...tr, polishedFrom: 'hullo' }])], both, polishing);
+    expect(polished[0]).not.toBe(polishing[0]);
+    expect(polished[0].kind === 'row' && polished[0].row.polishedFrom).toBe('hullo');
+  });
+
   it('returns a new object when a header flips (a leg change above changed)', () => {
     const first = displayItems([exchange('a', 'speaker', [row('s1', 'source')], [])], both);
     // Now another exchange of the same leg opens ahead of it, so s1 no longer opens a header.

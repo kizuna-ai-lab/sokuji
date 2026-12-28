@@ -234,6 +234,67 @@ describe('ConversationList — a joined line', () => {
   });
 });
 
+// optimizeSpeech: under a translation polish rewrites, "Polishing" while it runs, then the translation as it came.
+describe('ConversationList — polish lines', () => {
+  const POLISHED = 'こんにちは。お元気ですか？';
+  const ORIGINAL = 'こんにちは、元気？';
+  const polished = (over: Partial<Row> = {}) => rowItem({ row: row({ text: POLISHED, end: POLISHED.length, polishedFrom: ORIGINAL, ...over }) });
+  const polishing = () => rowItem({ row: row({ final: false, polishing: true }) });
+
+  it('shows "Polishing" under a row being polished, and no original line', () => {
+    const { container } = render(<ConversationList {...props({ items: [polishing()] })} />);
+    expect(container.querySelector('.row-polish--polishing')?.textContent).toBe('Polishing');
+    expect(container.querySelector('.row-polish--original')).toBeNull();
+    expect(container.querySelector('.row-text')?.textContent).toBe(TEXT);
+  });
+
+  it('shows the original translation, labelled, under a polished row, and the polished words in the row', () => {
+    const { container } = render(<ConversationList {...props({ items: [polished()] })} />);
+    expect(container.querySelector('.row-text')?.textContent).toBe(POLISHED);
+    const line = container.querySelector('.row-polish--original');
+    expect(line?.querySelector('.row-polish__label')?.textContent).toBe('Original translation');
+    expect(line?.querySelector('.row-polish__text')?.textContent).toBe(ORIGINAL);
+    expect(container.querySelector('.row-polish--polishing')).toBeNull();
+  });
+
+  it('shows neither under a row never polished', () => {
+    const { container } = render(<ConversationList {...props()} />);
+    expect(container.querySelector('.row-polish')).toBeNull();
+    expect(container.textContent).not.toContain('Polishing');
+    expect(container.textContent).not.toContain('Original translation');
+  });
+
+  it('shows neither when polishLines is off, the polished words still in the row', () => {
+    const { container } = render(<ConversationList {...props({ items: [polishing(), polished({ key: 's:speaker:3:0', segmentId: 's:speaker:3' })], polishLines: false })} />);
+    expect(container.querySelector('.row-polish')).toBeNull();
+    expect(container.textContent).not.toContain('Polishing');
+    expect(container.textContent).not.toContain('Original translation');
+    expect(container.textContent).not.toContain(ORIGINAL);
+    expect([...container.querySelectorAll('.row-text')].map((e) => e.textContent)).toEqual([TEXT, POLISHED]);
+  });
+
+  it('under a joined line, shows the original of each polished sentence, with its own words', () => {
+    const part = (id: string, text: string, over: Partial<Row> = {}): Row => ({ key: `${id}:0`, segmentId: id, side: 'translation', start: 0, end: text.length, text, final: true, ...over });
+    const rows = [part('t1', 'A.'), part('t2', 'B!', { polishedFrom: 'b' }), part('t3', 'C.')];
+    const item = rowItem({ row: { ...rows[0], text: 'A. B! C.', end: 8 }, rows });
+    const { container } = render(<ConversationList {...props({ items: [item] })} />);
+    expect([...container.querySelectorAll('.row-polish--original .row-polish__text')].map((e) => e.textContent)).toEqual(['b']);
+  });
+
+  it('draws the polish line above the review line, which speaks what polish wrote', () => {
+    useSpeechReviewStore.setState({ outcomes: new Map([['s:speaker:2', 'played']]) });
+    try {
+      const review = { skip: vi.fn(), send: vi.fn() };
+      const { container } = render(<ConversationList {...props({ items: [polished()], review })} />);
+      const polish = container.querySelector('.row-polish--original')!;
+      const reviewLine = container.querySelector('.row-review')!;
+      expect(polish.compareDocumentPosition(reviewLine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      useSpeechReviewStore.setState({ outcomes: new Map() });
+    }
+  });
+});
+
 describe('ConversationList — replay', () => {
   it("offers replay on a translation segment's last row, and replays that segment", () => {
     const onReplay = vi.fn();

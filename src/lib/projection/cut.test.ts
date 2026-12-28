@@ -109,4 +109,40 @@ describe('cutSegment', () => {
       }
     });
   });
+
+  // optimizeSpeech: both are about the segment's whole text, so they are said once, under its last row.
+  describe('polishing and polishedFrom', () => {
+    const translation = (over: Partial<Segment>) => seg({ side: 'translation', ...over });
+    const marks = (rows: ReturnType<typeof cutSegment>) => rows.map((r) => ['polishing' in r ? r.polishing : '-', 'polishedFrom' in r ? r.polishedFrom : '-']);
+
+    it('puts polishing on the last row of an open segment only', () => {
+      const rows = cutSegment(translation({ text: 'One. Two. Three', final: false, polishing: true }), sentences);
+      expect(rows).toHaveLength(3);
+      expect(marks(rows)).toEqual([['-', '-'], ['-', '-'], [true, '-']]);
+      expect(marks(cutSegment(translation({ text: 'One. Two.', final: false, polishing: true }), off))).toEqual([[true, '-']]);
+    });
+
+    it('puts no polishing on any row of a final segment', () => {
+      const rows = cutSegment(translation({ text: 'One. Two.', final: true, polishing: true }), sentences);
+      expect(marks(rows)).toEqual([['-', '-'], ['-', '-']]);
+    });
+
+    it('puts polishedFrom on the last row only, open or final', () => {
+      for (const final of [false, true]) {
+        const rows = cutSegment(translation({ text: 'One. Two.', final, polishedFrom: 'one two' }), sentences);
+        expect(marks(rows)).toEqual([['-', '-'], ['-', 'one two']]);
+      }
+    });
+
+    it('the last row is the last one kept: a trailing blank range joins it, and the marks go with it', () => {
+      const rows = cutSegment(translation({ text: 'One. Two. ', final: false, polishing: true, polishedFrom: 'one two' }), sentences);
+      expect(rows.map((r) => [r.start, r.end])).toEqual([[0, 4], [4, 10]]);
+      expect(marks(rows)).toEqual([['-', '-'], [true, 'one two']]);
+    });
+
+    it('a segment never polished has neither on any row, and a blank one has no row to carry them', () => {
+      expect(marks(cutSegment(translation({ text: 'One. Two.', final: false }), sentences))).toEqual([['-', '-'], ['-', '-']]);
+      expect(cutSegment(translation({ text: '  ', final: false, polishing: true, polishedFrom: 'x' }), sentences)).toEqual([]);
+    });
+  });
 });

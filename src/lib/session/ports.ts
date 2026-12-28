@@ -63,16 +63,9 @@ export interface SpeechReviewItem {
   /** The translation's segment, whose row offers Send and Skip. Absent: L1 has no such translation (yet). */
   id?: SegmentId;
   source: string;
-  /** What will be spoken: the optimized text once polish finishes (or the original on fallback), else the translation. */
   translation: string;
-  /** The row's whole translation, once polish finished, when what will be spoken differs: shown alongside for comparison. */
-  originalTranslation?: string;
-  /** The translation is complete (closed) and nonempty, and any polish finished: Send may approve it. */
+  /** The translation is complete (closed) and nonempty: Send may approve it. */
   ready: boolean;
-  /** Polish is still running on this sentence: Send stays off and the row reads "Optimizing translation". */
-  optimizing?: boolean;
-  /** This sentence went through `optimizeSpeech`: once polish finished, `translation` is what TTS was asked to speak. */
-  optimized?: boolean;
 }
 
 /** Where a run publishes held outgoing speech for review, and when it clears. */

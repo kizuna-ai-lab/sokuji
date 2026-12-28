@@ -39,8 +39,6 @@ const rowKey = (leg: LegName, ref: Ref): string => `${leg}:${ref}`;
 export class AgentTextFeed {
   /** Per row (`leg:ref`): its text as the adapter last sent it. Kept for the run, as L1's rows are. */
   private readonly texts = new Map<string, string>();
-  /** Per row (`leg:ref`): the polished (or stable) text TTS actually speaks, whose offsets its ranges use. Wins over `texts`. */
-  private readonly spokenTexts = new Map<string, string>();
   /** Per row: the index its next `audio` event takes (the adapter's numbering, the one `speechRanges` names). */
   private readonly counts = new Map<string, number>();
   /** Per voice and row (`voice:leg:ref`): how far into the row's text is placed, sent or not. Never lowered: skipped and dropped text never goes later. */
@@ -54,14 +52,9 @@ export class AgentTextFeed {
 
   constructor(private readonly o: AgentTextFeedOptions) {}
 
-  /** `segmentText`: a row's raw text as its adapter last sent it; kept even once `spokenText` speaks other words. */
+  /** `segmentText`: a row's text as its adapter last sent it, which its ranges index. */
   rowText(leg: LegName, ref: Ref, text: string): void {
     this.texts.set(rowKey(leg, ref), text);
-  }
-
-  /** The text `speak` was given for this row: ranges index this text, and later raw `segmentText` never replaces it. */
-  spokenText(leg: LegName, ref: Ref, text: string): void {
-    this.spokenTexts.set(rowKey(leg, ref), text);
   }
 
   /** One `audio` event of `leg`'s row, with its index in the adapter's numbering when known, and the outlets playback returned for it. */
@@ -112,7 +105,7 @@ export class AgentTextFeed {
    * it as it is.
    */
   private place(leg: LegName, ref: Ref, key: string, { voice, target }: LiveChunk, [a, b]: TextRange): void {
-    const text = this.spokenTexts.get(rowKey(leg, ref)) ?? this.texts.get(rowKey(leg, ref)) ?? '';
+    const text = this.texts.get(rowKey(leg, ref)) ?? '';
     const mark = `${voice}:${leg}:${ref}`;
     const from = Math.max(a, this.sentTo.get(mark) ?? 0);
     const to = Math.min(b, text.length);

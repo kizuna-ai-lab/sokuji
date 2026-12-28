@@ -789,6 +789,12 @@ export const RecordPage: React.FC = () => {
             ))}
           </p>
           {row.translation && <p className="record-row__translation" dir="auto">{row.translation}</p>}
+          {row.translation && row.originalTranslation && (
+            <p className="record-row__original-translation">
+              <span className="record-row__original-label">{t('mainPanel.polishedFrom', 'Original translation')}</span>
+              <span dir="auto">{row.originalTranslation}</span>
+            </p>
+          )}
         </div>
       );
     });

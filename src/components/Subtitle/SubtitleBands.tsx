@@ -92,6 +92,8 @@ export function SubtitleBody(props: SubtitleBodyProps) {
           compact={false}
           fontSize={fontSize}
           newItemHighlightEnabled={props.newItemHighlightEnabled}
+          // Captions are read at a glance: the polished words only, never their state or what they replaced.
+          polishLines={false}
           empty={null}
         />
       )}

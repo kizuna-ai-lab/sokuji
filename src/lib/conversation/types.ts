@@ -35,6 +35,10 @@ export interface Segment {
   person?: string;
   /** Stated by the adapter only; inference lives in L2. */
   origin?: string;
+  /** A translation being polished (`optimizeSpeech`): its text is still the translation as it came. Never on a final segment. */
+  polishing?: true;
+  /** A polished translation: the text it had before polish rewrote it. Absent: never polished, or polish kept it as it was. */
+  polishedFrom?: string;
   speech: readonly Speech[];
 }
 

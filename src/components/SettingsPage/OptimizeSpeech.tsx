@@ -1,9 +1,10 @@
 // src/components/SettingsPage/OptimizeSpeech.tsx
 //
-// Polishing a translation before it is spoken, on the line-up between Translation and Speech (owner, 2026-12-28). No
-// session needs it, so it is not drawn as a stage while off: one line that adds it. Added, it is a card with a service,
-// model and instructions of its own; removed, those are kept. It runs only while my translated speech is reviewed, and
-// never holds back Start: whatever it lacks, the translation is spoken as it is.
+// Polishing a translation, on the line-up between Translation and Speech (owner, 2026-12-28): the step after
+// translation, so captions, records and speech all have the polished words. No session needs it, so it is not drawn
+// as a stage while off: one line that adds it. Added, it is a card with a service, model and instructions of its own;
+// removed, those are kept. Review before speaking has nothing to do with it, and it never holds back Start: whatever
+// it lacks, the translation is used as it is.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronRight, CircleHelp, Info, Plus, RotateCcw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -93,8 +94,8 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   // Recompute whenever `prepareSpeechOptimize` caches fetched model lists (e.g. Automatic resolving after fetch),
   // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
   const modelIdsVersion = useSyncExternalStore(subscribeOptimizeModelIds, optimizeModelIdsVersion, optimizeModelIdsVersion);
+  // Nothing of mine is spoken: the reason review before speaking gives for the same thing.
   const review = switches.reviewSpeech;
-  // Nothing of mine is spoken: review's own reason.
   const notSpoken = review.dim ? review.row.greyed : undefined;
   useEffect(() => {
     if (!provider || notSpoken || blocked) return;
@@ -154,7 +155,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       <div className="lineup-optimize-add" id="lineup-optimize-section">
         <button type="button" ref={addRef} disabled={locked} title={lockedByRun} onClick={() => { moveFocus.current = true; choose(firstChoice.id); }}>
           <Plus size={14} aria-hidden="true" />
-          <span>{t('simpleConfig.optimizeSpeechAdd', 'Optimize translation before speaking (optional)')}</span>
+          <span>{t('simpleConfig.optimizeSpeechAdd', 'Polish translation (optional)')}</span>
         </button>
         {leavesDeviceNote}
       </div>
@@ -166,7 +167,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       <div className="lineup-stage__row">
         <div className="lineup-stage__head">
           <span className="lineup-stage__name">{title}</span>
-          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translated speech natural and fix obvious word errors before speaking.')} position="top">
+          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translations natural and fix obvious word errors before they are spoken.')} position="top">
             <CircleHelp className="tooltip-trigger" size={14} />
           </Tooltip>
           <em className="lineup-stage__state is-unused">{t('simpleConfig.optimizeSpeechOptional', 'Optional')}</em>
@@ -195,16 +196,12 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
           {optimizeTarget ? (
             <>
               <p className="lineup-optimize__note">
-                {review.on
-                  ? t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before you choose Send.', { provider: recipient, model: optimizeTarget.model })
-                  : t('simpleConfig.optimizeSpeechRecipientSpoken', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before it is spoken.', { provider: recipient, model: optimizeTarget.model })}
+                {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before it is spoken.', { provider: recipient, model: optimizeTarget.model })}
               </p>
-              {!review.on && (
-                <p className="lineup-optimize__note">
-                  <Info size={14} aria-hidden="true" />
-                  <span>{t('simpleConfig.optimizeSpeechNoReview', 'Review before speaking is off, so each sentence is spoken as soon as it is polished. Speech starts a little later, usually a second or two.')}</span>
-                </p>
-              )}
+              <p className="lineup-optimize__note">
+                <Info size={14} aria-hidden="true" />
+                <span>{t('simpleConfig.optimizeSpeechDelay', 'Polishing makes speech start a little later, usually a second or two.')}</span>
+              </p>
             </>
           ) : (
             <p className="lineup-optimize__note">
@@ -218,7 +215,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
           {optimizeTarget?.baseUrl && sendsInClear(optimizeTarget.baseUrl) && (
             <div className="validation-message caution">{t('simpleConfig.optimizeSpeechInClear', 'This address uses http://, which is not encrypted: your conversation is sent as plain text. Use it only on a network you trust.')}</div>
           )}
-          <p className="lineup-optimize__note">{t('simpleConfig.optimizeSpeechScope', 'Only the speech the other side hears is polished. Captions and records keep the original translation.')}</p>
+          <p className="lineup-optimize__note">{t('simpleConfig.optimizeSpeechScope', 'Captions, records and speech all use the polished translation. In the conversation and in records, the original translation stays below it in small text.')}</p>
           {entry && (
             <div className="lineup-stage__options" id="lineup-options-optimize">
               <button type="button" className="lineup-options__fold" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>

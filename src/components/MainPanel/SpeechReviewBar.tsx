@@ -32,11 +32,9 @@ export default function SpeechReviewBar() {
           <SpeechReviewState
             mark={item.ready ? 'ready' : 'open'}
             id={stateId}
-            label={item.optimizing
-              ? t('simpleConfig.reviewSpeechOptimizing', 'Optimizing translation')
-              : item.ready
-                ? t('simpleConfig.reviewSpeechPending', 'Waiting for your OK')
-                : t('simpleConfig.reviewSpeechTranslating', 'Still translating')}
+            label={item.ready
+              ? t('simpleConfig.reviewSpeechPending', 'Waiting for your OK')
+              : t('simpleConfig.reviewSpeechTranslating', 'Still translating')}
           />
           {items.length > 1 && (
             <span className="speech-review__waiting">
@@ -54,12 +52,6 @@ export default function SpeechReviewBar() {
           <span className="speech-review__label">{t('simpleConfig.reviewSpeechWillSpeak', 'Will be spoken')}</span>
           <span className="speech-review__words" dir="auto">{item.translation}</span>
         </p>
-        {item.originalTranslation !== undefined && (
-          <p className="speech-review__row">
-            <span className="speech-review__label">{t('simpleConfig.reviewSpeechOriginal', 'Original translation')}</span>
-            <span className="speech-review__words" dir="auto">{item.originalTranslation}</span>
-          </p>
-        )}
       </div>
       <SpeechReviewActions controls={reviewControls} reason={stateId} onDecided={carryReviewFocus} />
     </section>

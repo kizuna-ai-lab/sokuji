@@ -431,13 +431,13 @@ describe('(e) Local Native on every stage, my translation polished before it is 
     await h.settle();
     expect(h.asked).toHaveLength(1);
     expect(h.fakes.tts.spoken).toEqual(['polished']);
-    // Captions and records keep the translation as it was made.
-    expect(h.runner.conversation.snapshot()[0].segments.map((s) => s.text)).toEqual(['Hello.', 'raw']);
+    // The row's translation is the polished text, the one made before it kept beside it.
+    expect(h.runner.conversation.snapshot()[0].segments.map((s) => [s.text, s.polishedFrom])).toEqual([['Hello.', undefined], ['polished', 'raw']]);
     h.fakes.tts.say();
     await h.settle();
     expect(h.played).toEqual([]);
     const [item] = h.waiting();
-    expect(item).toMatchObject({ leg: 'speaker', ready: true });
+    expect(item).toMatchObject({ leg: 'speaker', ready: true, translation: 'polished' });
     h.runner.approveSpeech('speaker', item.ref);
     expect(h.played).toEqual(['speaker']);
     await h.runner.stop();

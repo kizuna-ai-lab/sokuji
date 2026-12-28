@@ -14,7 +14,7 @@ import type { SpeechOptimizer } from '../textModel/optimize';
 
 /** One leg's request over a plan: its configs by unit, and each unit's own credentials. */
 export type PlanRequest = StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> & {
-  /** Post-translation polish before this leg's voice speaks (`optimizeSpeech`); absent: speak as translated. */
+  /** Post-translation polish of this leg's rows, spoken once polished (`optimizeSpeech`); absent: as translated. */
   speechOptimizer?: SpeechOptimizer;
 };
 
@@ -43,6 +43,8 @@ export interface Voices {
 
 /** An open translation row buffered for polish: its latest text, last stable length, and snapshots for a bypass. */
 interface OptimizingRow {
+  /** The optimizer's Clears when it opened: one since emptied the row, which then closes as it is (`clears`). */
+  clears: number;
   text: string;
   language?: string;
   stable?: number;
@@ -51,11 +53,28 @@ interface OptimizingRow {
   snapshots: Array<Parameters<SpeechFeed['text']>[0]>;
 }
 
-/** A sentence sent to polish, until it is handed to the voice: `spoken` once polished, none when it never will be. */
+/**
+ * A sentence sent to polish, until it is handed to the voice: `spoken` once polished, none when it never will be.
+ * Its row stays open until then (`closed`), so that the row's final words are the polished ones.
+ */
 interface PolishWait {
   done: boolean;
   spoken?: string;
   language: string;
+  /** The row's whole translation as it came, and the part of it polished (up to its last stable length). */
+  text: string;
+  raw: string;
+  /** The text unit's close of the row, passed on once polish is over. */
+  close: Parameters<AdapterEvents['segmentClosed']>[0];
+  closed: boolean;
+}
+
+/** A segment's text without a stable length: none of it is promised to stay. */
+function unstable(e: Parameters<AdapterEvents['segmentText']>[0]): Parameters<AdapterEvents['segmentText']>[0] {
+  if (e.stableLen === undefined) return e;
+  const out = { ...e };
+  delete out.stableLen;
+  return out;
 }
 
 /** A leg on its own speaks into its own target; a translation in another language has nobody to read it. */
@@ -83,7 +102,7 @@ export class CompositeLeg {
   private ended = false;
   private unexpectedAudio = false;
   private readonly feed: SpeechFeed;
-  /** Present when this leg's closed translations are polished before TTS (speaker leg, speech on). */
+  /** Present when this leg's closed translations are polished before they are spoken (speaker leg, speech on). */
   private readonly optimizer?: SpeechOptimizer;
   /** Translation rows still buffered for polish. Rows in another language or routed to another voice leave for `feed`. */
   private readonly optimizingRows = new Map<Ref, OptimizingRow>();
@@ -111,13 +130,17 @@ export class CompositeLeg {
       segmentOpened: (e) => {
         events.segmentOpened(e);
         if (this.ended) return;
-        if (optimizer && e.side === 'translation') this.optimizingRows.set(e.ref, { text: '', snapshots: [] });
+        if (optimizer && e.side === 'translation') this.optimizingRows.set(e.ref, { clears: optimizer.clears, text: '', snapshots: [] });
         else this.feed.opened(e);
       },
       segmentText: (e) => {
-        events.segmentText(e);
-        if (this.ended) return;
+        // A row closed into polish has polish's words: the text unit's later ones for it are not shown (nor read, as
+        // its late speech is not).
+        if (optimizer && this.optimizedRefs.has(e.ref)) return;
         const row = optimizer ? this.optimizingRows.get(e.ref) : undefined;
+        // Polish may rewrite any of a row it may polish: nothing of it is said to be stable before it closes.
+        events.segmentText(row ? unstable(e) : e);
+        if (this.ended) return;
         if (!row) {
           this.feed.text(e);
           return;
@@ -138,17 +161,19 @@ export class CompositeLeg {
         }
       },
       segmentClosed: (e) => {
-        events.segmentClosed(e);
-        if (this.ended) return;
-        const row = optimizer ? this.optimizingRows.get(e.ref) : undefined;
+        const row = optimizer && !this.ended ? this.optimizingRows.get(e.ref) : undefined;
         if (optimizer && row) {
+          // Polish is the translation's last step: the row closes once its words are polished, or will not be.
           this.optimizingRows.delete(e.ref);
-          this.closeOptimized(e.ref, row, optimizer);
-        } else this.feed.closed(e);
+          this.closeOptimized(e, row, optimizer);
+          return;
+        }
+        events.segmentClosed(e);
+        if (!this.ended) this.feed.closed(e);
       },
       // Text that came after its segment closed: read as any stretch, by the voice that reads the row, and its
-      // utterance ended again. It is not passed on: nothing above the contract takes it. When optimizing, the one
-      // closed-sentence polish already speaks exactly what review shows; a late tail is not read behind it.
+      // utterance ended again. It is not passed on: nothing above the contract takes it. A row closed into polish is
+      // read once, in its polished words; a late tail is not read behind it.
       lateSpeech: (e) => {
         if (this.ended || (optimizer && this.optimizedRefs.has(e.ref))) return;
         voices.speak(this, e.ref, e.text, e.span, e.language);
@@ -246,37 +271,62 @@ export class CompositeLeg {
     this.feed.reset();
     this.optimizingRows.clear();
     this.optimizedRefs.clear();
+    // Rows still in polish close as they came, before the leg says it is over: nothing is spoken of them now.
+    const open = [...this.polishing].sort(([a], [b]) => a - b);
     this.polishing.clear();
+    for (const [ref, wait] of open) this.closeRow(ref, wait);
     this.optimizer?.cancelLeg(this.name);
   }
 
   /**
-   * A translation closed under polish: synthesize its polished text once (or its stable original on fallback), in
-   * sentence order. A sentence polished before the one ahead of it waits for that one to reach the voice, or to be dropped.
+   * A translation closed under polish: its row says it is polishing, and closes once polish is over, with the polished
+   * words (and the translation as it came, `polishedFrom`) or as it came. The voice then reads the polished text once (or
+   * the stable original on fallback), in sentence order: a sentence polished before the one ahead of it waits for that
+   * one to reach the voice, or to be dropped.
    */
-  private closeOptimized(ref: Ref, row: OptimizingRow, optimizer: SpeechOptimizer): void {
+  private closeOptimized(close: Parameters<AdapterEvents['segmentClosed']>[0], row: OptimizingRow, optimizer: SpeechOptimizer): void {
+    const { ref } = close;
     // Like `SpeechFeed`, never read past the last supplied `stableLen` when the segment was abandoned or cut short.
     const raw = row.text.slice(0, Math.max(0, Math.min(row.stable ?? row.text.length, row.text.length)));
-    if (!raw.trim()) {
+    // Nothing to polish, or a Clear emptied the row while it was open: it closes as it is, and nothing of it is read.
+    if (!raw.trim() || row.clears !== optimizer.clears) {
+      this.events.segmentClosed(close);
       this.voices.end(this, ref);
       return;
     }
     this.optimizedRefs.add(ref);
-    const wait: PolishWait = { done: false, language: this.target };
+    const wait: PolishWait = { done: false, language: this.target, text: row.text, raw, close, closed: false };
     this.polishing.set(ref, wait);
+    this.events.segmentText({ ref, text: row.text, polishing: true });
     // A later start for the same ref owns it: a superseded job's word is not this one's.
     const settle = (spoken?: string) => {
       if (this.polishing.get(ref) !== wait) return;
       wait.done = true;
       if (spoken !== undefined) wait.spoken = spoken;
+      this.closeRow(ref, wait);
       this.speakPolished();
     };
     optimizer.start(this.name, ref, raw, (spoken) => settle(spoken), () => settle());
   }
 
   /**
+   * Ends a row's polish, once: its polished words, when they differ, take the place of what was polished, then it closes.
+   * Otherwise it only closes, which ends its polishing: a row Clear emptied meanwhile stays empty.
+   */
+  private closeRow(ref: Ref, wait: PolishWait): void {
+    if (wait.closed) return;
+    wait.closed = true;
+    const { spoken, raw, text } = wait;
+    if (spoken !== undefined && spoken !== raw) {
+      // What lay past the last stable length was never polished, nor will be read: it stays as it came.
+      this.events.segmentText({ ref, text: spoken + text.slice(raw.length), polishing: false, polishedFrom: text });
+    }
+    this.events.segmentClosed(wait.close);
+  }
+
+  /**
    * Hands polished sentences to the voice in sentence order, up to the first still being polished. One that waited is
-   * asked about again as it goes: a Skip or Clear meanwhile drops it.
+   * asked about again as it goes: a Clear meanwhile drops it.
    */
   private speakPolished(): void {
     for (const [ref, wait] of [...this.polishing].sort(([a], [b]) => a - b)) {

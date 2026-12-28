@@ -131,7 +131,7 @@ function openHistory({ dir, now = () => Date.now() }) {
   function checkSegment(g) {
     if (!isPlainObject(g) || !isString(g.id) || !isInt(g.ref) || !SEGMENT_SIDES.has(g.side) || !isString(g.text)
       || typeof g.final !== 'boolean' || !isInt(g.openedAt) || !Array.isArray(g.marks)
-      || !isOptionalString(g.language) || !isOptionalString(g.person) || !isOptionalString(g.origin)) {
+      || !isOptionalString(g.language) || !isOptionalString(g.person) || !isOptionalString(g.origin) || !isOptionalString(g.polishedFrom)) {
       fail('BAD_INPUT', 'A segment needs id, ref, side, text, final, openedAt and marks');
     }
     if (g.timing !== undefined && g.timing !== null && (!isPlainObject(g.timing) || !isInt(g.timing.startMs) || !isInt(g.timing.endMs))) {
@@ -152,6 +152,7 @@ function openHistory({ dir, now = () => Date.now() }) {
       ...(g.language !== null ? { language: g.language } : {}),
       ...(g.person !== null ? { person: g.person } : {}),
       ...(g.origin !== null ? { origin: g.origin } : {}),
+      ...(g.polished_from !== null ? { polishedFrom: g.polished_from } : {}),
       speech: [],
     };
   }
@@ -403,11 +404,11 @@ function openHistory({ dir, now = () => Date.now() }) {
           const position = known ? known.position
             : (one('select coalesce(max(position) + 1, 0) as next from segments where record_id = ? and leg = ?', recordId, leg).next);
           run(
-            `insert or replace into segments (record_id, id, leg, position, ref, side, text, final, opened_at, start_ms, end_ms, language, person, origin, marks)
-             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `insert or replace into segments (record_id, id, leg, position, ref, side, text, final, opened_at, start_ms, end_ms, language, person, origin, marks, polished_from)
+             values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             recordId, g.id, leg, position, g.ref, g.side, g.text, g.final ? 1 : 0, g.openedAt,
             g.timing ? g.timing.startMs : null, g.timing ? g.timing.endMs : null,
-            g.language ?? null, g.person ?? null, g.origin ?? null, JSON.stringify(g.marks),
+            g.language ?? null, g.person ?? null, g.origin ?? null, JSON.stringify(g.marks), g.polishedFrom ?? null,
           );
         }
       });

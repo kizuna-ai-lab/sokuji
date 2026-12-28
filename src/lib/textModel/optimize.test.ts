@@ -9,11 +9,12 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
 }));
 
 import { createVirtualClock } from '../contract/clock';
+import type { LegName } from '../conversation/types';
 import type { SessionWords } from '../run/types';
-import { type TextModelAnswer, type TextModelTransport } from './client';
+import { type ChatMessage, type TextModelAnswer, type TextModelTransport } from './client';
 import {
   DEFAULT_OPTIMIZE_INSTRUCTION, OPTIMIZE_TIMEOUT_MS, SpeechOptimizer,
-  optimizeMessages, optimizeSystemPrompt, polishedOf, type TextModelOptimizeTarget,
+  optimizeMessages, optimizeSystemPrompt, polishedOf, type SpeechOptimizerDeps, type TextModelOptimizeTarget,
 } from './optimize';
 import { optimizeBlockedBy, optimizesOn } from './optimizeScope';
 import { optimizeTargetFromStore } from './optimizeTarget';
@@ -150,262 +151,438 @@ describe('optimizeBlockedBy', () => {
 });
 
 describe('SpeechOptimizer', () => {
-  it('sends no request for a sentence skipped or cleared before its translation closed', async () => {
-    const transport = vi.fn<TextModelTransport>(async () => okAnswer('Polished.'));
-    const deliver = vi.fn();
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'ja', target: 'en' },
-      target: targetOf(transport), onChange: vi.fn(), canSpeak: (_leg, ref) => ref !== 2,
-    });
-    optimizer.start('speaker', 2, 'Cleared.', deliver);
-    await flush();
-    expect(transport).not.toHaveBeenCalled();
-    expect(deliver).not.toHaveBeenCalled();
-    expect(optimizer.itemFor('speaker', 2)).toBeUndefined();
-    optimizer.start('speaker', 4, 'Next.', deliver);
-    await flush();
-    expect(deliver).toHaveBeenCalledWith('Polished.');
-  });
+  /** One request a held transport has not answered: what was asked, its signal, and how to answer it. */
+  interface HeldRequest {
+    messages: ChatMessage[];
+    signal: AbortSignal;
+    answer(text: string): void;
+  }
 
-  it('applies only to the speaker leg and resolves a polished, think-stripped answer once', async () => {
-    const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
-    const transport: TextModelTransport = async (url, init) => {
-      requests.push({ url, body: JSON.parse(init.body!) as Record<string, unknown> });
-      return okAnswer('<think>Let me think about this translation.</think>\n  自然な訳文です。  ');
-    };
+  /** A transport that answers only when the test says so, and ignores its signal (as a slow service may). */
+  const heldTransport = () => {
+    const requests: HeldRequest[] = [];
+    const transport: TextModelTransport = (_url, init) => new Promise((resolve) => {
+      const { messages } = JSON.parse(init.body!) as { messages: ChatMessage[] };
+      requests.push({ messages, signal: init.signal, answer: (text) => resolve(okAnswer(text)) });
+    });
+    return { transport, requests };
+  };
+
+  /** One run's optimizer, English into Japanese unless `deps` says otherwise, with the run's clock and abort. */
+  const optimizerOf = (transport: TextModelTransport, deps: Partial<SpeechOptimizerDeps> = {}) => {
     const clock = createVirtualClock(0);
-    const controller = new AbortController();
-    const changes = vi.fn();
-    const deliver = vi.fn();
+    const run = new AbortController();
     const optimizer = new SpeechOptimizer({
-      clock, signal: controller.signal, direction: { source: 'ja', target: 'zh' },
-      target: targetOf(transport), onChange: changes, heard: (leg, ref) => `${leg} ${ref} の原文`,
+      clock, signal: run.signal, direction: { source: 'en', target: 'ja' }, target: targetOf(transport), ...deps,
     });
-    expect(optimizer.affects('speaker')).toBe(true);
-    expect(optimizer.affects('participant')).toBe(false);
+    return { optimizer, clock, run };
+  };
 
-    optimizer.start('speaker', 2, 'もとの訳。', deliver);
-    expect(optimizer.itemFor('speaker', 2)).toEqual({ text: 'もとの訳。', raw: 'もとの訳。', pending: true });
-    expect(deliver).not.toHaveBeenCalled();
+  /** A caller of `start`: what it is given, or told. */
+  const waiter = () => ({ deliver: vi.fn<(spoken: string) => void>(), dropped: vi.fn<() => void>() });
 
-    await flush();
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith('自然な訳文です。');
-    expect(optimizer.itemFor('speaker', 2)).toEqual({ text: '自然な訳文です。', raw: 'もとの訳。', pending: false });
-    expect(requests).toHaveLength(1);
-    expect(requests[0].body.model).toBe('gpt-test');
-    const messages = requests[0].body.messages as Array<{ role: string; content: string }>;
-    expect(messages[0].content).toContain('from Japanese into Chinese');
-    expect(messages[1]).toEqual({ role: 'user', content: '<heard>speaker 2 の原文</heard>\n<translation>もとの訳。</translation>' });
-    optimizer.close();
+  describe('delivering', () => {
+    it("delivers the model's polished answer once, without the thinking it put before it", async () => {
+      const transport = vi.fn<TextModelTransport>(async () => okAnswer('<think>Let me think about this translation.</think>\n  自然な訳文です。  '));
+      const { optimizer, clock } = optimizerOf(transport, { direction: { source: 'ja', target: 'zh' } });
+      const sentence = waiter();
+      optimizer.start('speaker', 2, 'もとの訳。', sentence.deliver, sentence.dropped);
+      expect(sentence.deliver).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(false);
+
+      await flush();
+      expect(sentence.deliver).toHaveBeenCalledExactlyOnceWith('自然な訳文です。');
+      expect(sentence.dropped).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(true);
+      expect(transport).toHaveBeenCalledTimes(1);
+      const [url, init] = transport.mock.calls[0];
+      expect(url).toBe('https://api.openai.com/v1/chat/completions');
+      const body = JSON.parse(init.body!) as { model: string; messages: ChatMessage[] };
+      expect(body.model).toBe('gpt-test');
+      expect(body.messages[0].content).toContain('from Japanese into Chinese');
+      // The deadline was put away with the answer.
+      expect(clock.pending()).toBe(0);
+    });
+
+    it.each([
+      ['an HTTP 500 error', async () => ({ status: 500, text: async () => JSON.stringify({ error: { message: 'server down' } }) })],
+      ['an empty answer', async () => okAnswer('   \n  ')],
+      ['an answer with only thinking', async () => okAnswer('<think>unfinished reasoning')],
+      ['a refusal', async () => ({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { refusal: 'Cannot comply' } }] }) })],
+      ['a network throw', async () => { throw new Error('offline'); }],
+    ])('delivers the original translation on %s', async (_label, handler) => {
+      const transport: TextModelTransport = () => (handler as () => Promise<TextModelAnswer>)();
+      const { optimizer, clock } = optimizerOf(transport);
+      const sentence = waiter();
+      optimizer.start('speaker', 3, 'Raw original.', sentence.deliver, sentence.dropped);
+      await flush();
+      expect(sentence.deliver).toHaveBeenCalledExactlyOnceWith('Raw original.');
+      expect(sentence.dropped).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 3)).toBe(true);
+      expect(clock.pending()).toBe(0);
+    });
+
+    it('delivers the original translation at the 5 s deadline, even when the transport ignores its signal, and ignores a later answer', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer, clock } = optimizerOf(transport);
+      const sentence = waiter();
+      optimizer.start('speaker', 1, 'Original text.', sentence.deliver, sentence.dropped);
+      clock.advance(OPTIMIZE_TIMEOUT_MS - 1);
+      await flush();
+      expect(sentence.deliver).not.toHaveBeenCalled();
+      expect(requests[0].signal.aborted).toBe(false);
+
+      clock.advance(1);
+      await flush();
+      expect(sentence.deliver).toHaveBeenCalledExactlyOnceWith('Original text.');
+      expect(sentence.dropped).not.toHaveBeenCalled();
+      expect(requests[0].signal.aborted).toBe(true);
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(true);
+
+      requests[0].answer('Polished, too late.');
+      await flush();
+      expect(sentence.deliver).toHaveBeenCalledTimes(1);
+      expect(clock.pending()).toBe(0);
+    });
   });
 
-  it('falls back to the original at the 5 s deadline even when a transport ignores its signal', async () => {
-    let seenSignal: AbortSignal | undefined;
-    const transport: TextModelTransport = (_url, init) => {
-      seenSignal = init.signal;
-      return new Promise(() => {}); // never answers, ignores abort
-    };
-    const clock = createVirtualClock(0);
-    const deliver = vi.fn();
-    const optimizer = new SpeechOptimizer({
-      clock, signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(transport), onChange: () => {},
+  describe('a newer text for the same sentence', () => {
+    it('replaces the job still polishing: the old caller is told once that it was dropped, and never gets an answer', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const first = waiter();
+      const second = waiter();
+      optimizer.start('speaker', 5, 'First text.', first.deliver, first.dropped);
+      optimizer.start('speaker', 5, 'Second text.', second.deliver, second.dropped);
+      expect(first.dropped).toHaveBeenCalledTimes(1);
+      expect(requests).toHaveLength(2);
+      expect(requests[0].signal.aborted).toBe(true);
+      expect(requests[1].messages[1].content).toBe('<translation>Second text.</translation>');
+
+      // The old request answers late, then the current one.
+      requests[0].answer('First, polished.');
+      await flush();
+      expect(first.deliver).not.toHaveBeenCalled();
+      expect(second.deliver).not.toHaveBeenCalled();
+      requests[1].answer('Second, polished.');
+      await flush();
+      expect(second.deliver).toHaveBeenCalledExactlyOnceWith('Second, polished.');
+      expect(first.deliver).not.toHaveBeenCalled();
+      expect(first.dropped).toHaveBeenCalledTimes(1);
+      expect(second.dropped).not.toHaveBeenCalled();
     });
-    optimizer.start('speaker', 1, 'Original text.', deliver);
-    clock.advance(OPTIMIZE_TIMEOUT_MS - 1);
-    await flush();
-    expect(deliver).not.toHaveBeenCalled();
-    clock.advance(1);
-    await flush();
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith('Original text.');
-    expect(seenSignal?.aborted).toBe(true);
-    expect(optimizer.itemFor('speaker', 1)).toEqual({ text: 'Original text.', raw: 'Original text.', pending: false });
+
+    it('asks again after the old job delivered, and does not tell the old caller it was dropped', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const first = waiter();
+      optimizer.start('speaker', 5, 'First text.', first.deliver, first.dropped);
+      requests[0].answer('First, polished.');
+      await flush();
+      expect(first.deliver).toHaveBeenCalledExactlyOnceWith('First, polished.');
+
+      const second = waiter();
+      optimizer.start('speaker', 5, 'Second text.', second.deliver, second.dropped);
+      expect(first.dropped).not.toHaveBeenCalled();
+      expect(requests).toHaveLength(2);
+      // What was delivered for the old text no longer speaks: the sentence has newer words.
+      expect(optimizer.stillSpeaks('speaker', 5)).toBe(false);
+      requests[1].answer('Second, polished.');
+      await flush();
+      expect(second.deliver).toHaveBeenCalledExactlyOnceWith('Second, polished.');
+      expect(optimizer.stillSpeaks('speaker', 5)).toBe(true);
+      expect(first.deliver).toHaveBeenCalledTimes(1);
+    });
   });
 
-  it.each([
-    ['an HTTP 500 error', async () => ({ status: 500, text: async () => JSON.stringify({ error: { message: 'server down' } }) })],
-    ['an empty answer', async () => okAnswer('   \n  ')],
-    ['an answer with only thinking', async () => okAnswer('<think>unfinished reasoning')],
-    ['a refusal', async () => ({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { refusal: 'Cannot comply' } }] }) })],
-    ['a network throw', async () => { throw new Error('offline'); }],
-  ])('falls back to the original on %s and becomes not-pending', async (_label, handler) => {
-    const transport: TextModelTransport = () => (handler as () => Promise<TextModelAnswer>)();
-    const deliver = vi.fn();
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(transport), onChange: () => {},
+  describe('the same text again while it is still polishing', () => {
+    it('hands the coming answer to the new caller without asking the model a second time', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const first = waiter();
+      const again = waiter();
+      optimizer.start('speaker', 8, 'Same text.', first.deliver, first.dropped);
+      optimizer.start('speaker', 8, 'Same text.', again.deliver, again.dropped);
+      expect(requests).toHaveLength(1);
+      expect(requests[0].signal.aborted).toBe(false);
+
+      requests[0].answer('Same, polished.');
+      await flush();
+      expect(again.deliver).toHaveBeenCalledExactlyOnceWith('Same, polished.');
+      expect(first.deliver).not.toHaveBeenCalled();
+      expect(first.dropped).not.toHaveBeenCalled();
+      expect(again.dropped).not.toHaveBeenCalled();
     });
-    optimizer.start('speaker', 3, 'Raw original.', deliver);
-    await flush();
-    expect(deliver).toHaveBeenCalledTimes(1);
-    expect(deliver).toHaveBeenCalledWith('Raw original.');
-    expect(optimizer.itemFor('speaker', 3)?.pending).toBe(false);
+
+    it('tells only the new caller when that job is dropped later, and no one when the new caller gave no dropped', () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const first = waiter();
+      const again = waiter();
+      optimizer.start('speaker', 8, 'Same text.', first.deliver, first.dropped);
+      optimizer.start('speaker', 8, 'Same text.', again.deliver, again.dropped);
+      optimizer.cancelAll();
+      expect(again.dropped).toHaveBeenCalledTimes(1);
+      expect(first.dropped).not.toHaveBeenCalled();
+
+      const forgotten = waiter();
+      optimizer.start('speaker', 9, 'Other text.', forgotten.deliver, forgotten.dropped);
+      optimizer.start('speaker', 9, 'Other text.', vi.fn());
+      optimizer.cancelAll();
+      expect(forgotten.dropped).not.toHaveBeenCalled();
+      expect(requests.map((r) => r.signal.aborted)).toEqual([true, true]);
+    });
   });
 
-  it('cancel (Skip) aborts the request, drops the item and never delivers a late answer', async () => {
-    let resolveLater: (() => void) | undefined;
-    let seenSignal: AbortSignal | undefined;
-    const transport: TextModelTransport = (_url, init) => new Promise((resolve) => {
-      seenSignal = init.signal;
-      resolveLater = () => resolve(okAnswer('Late polished'));
+  describe('cancelAll (Clear)', () => {
+    it('drops every sentence still polishing once, aborts its request, and never delivers its late answer', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer, clock } = optimizerOf(transport);
+      const one = waiter();
+      const two = waiter();
+      optimizer.start('speaker', 1, 'One.', one.deliver, one.dropped);
+      optimizer.start('participant', 2, 'Two.', two.deliver, two.dropped);
+      optimizer.cancelAll();
+      expect(one.dropped).toHaveBeenCalledTimes(1);
+      expect(two.dropped).toHaveBeenCalledTimes(1);
+      expect(requests.map((r) => r.signal.aborted)).toEqual([true, true]);
+      expect(clock.pending()).toBe(0);
+
+      for (const request of requests) request.answer('Too late.');
+      clock.advance(OPTIMIZE_TIMEOUT_MS);
+      await flush();
+      optimizer.cancelAll();
+      expect(one.deliver).not.toHaveBeenCalled();
+      expect(two.deliver).not.toHaveBeenCalled();
+      expect(one.dropped).toHaveBeenCalledTimes(1);
+      expect(two.dropped).toHaveBeenCalledTimes(1);
     });
-    const deliver = vi.fn();
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(transport), onChange: () => {},
+
+    it('forgets sentences already delivered, so none still speaks, and polishes the sentences that come after', async () => {
+      const transport = vi.fn<TextModelTransport>(async () => okAnswer('Polished.'));
+      const { optimizer } = optimizerOf(transport);
+      const done = waiter();
+      optimizer.start('speaker', 1, 'One.', done.deliver, done.dropped);
+      await flush();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(true);
+
+      optimizer.cancelAll();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(false);
+      expect(done.dropped).not.toHaveBeenCalled();
+
+      const next = waiter();
+      optimizer.start('speaker', 2, 'Two.', next.deliver, next.dropped);
+      await flush();
+      expect(transport).toHaveBeenCalledTimes(2);
+      expect(next.deliver).toHaveBeenCalledExactlyOnceWith('Polished.');
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(true);
     });
-    optimizer.start('speaker', 4, 'Raw 4', deliver);
-    optimizer.cancel('speaker', 4);
-    expect(seenSignal?.aborted).toBe(true);
-    expect(optimizer.itemFor('speaker', 4)).toBeUndefined();
-    expect(optimizer.reviewRefs()).toEqual([]);
-    resolveLater!();
-    await flush();
-    expect(deliver).not.toHaveBeenCalled();
+    it('forgets every sentence before it tells any waiter, so none reads as still speaking while another is dropped', async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const seen: boolean[] = [];
+      optimizer.start('speaker', 1, 'One.', () => {}, () => { seen.push(optimizer.stillSpeaks('speaker', 2)); });
+      optimizer.start('speaker', 2, 'Two.', () => {});
+      requests[1].answer('Polished two.');
+      await flush();
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(true);
+      optimizer.cancelAll();
+      expect(seen).toEqual([false]);
+    });
+
+    it('counts its Clears, so a caller can tell what was open across one', () => {
+      const { optimizer } = optimizerOf(heldTransport().transport);
+      expect(optimizer.clears).toBe(0);
+      optimizer.cancelAll();
+      optimizer.cancelAll();
+      expect(optimizer.clears).toBe(2);
+    });
   });
 
-  it('a newer text on the same ref supersedes an in-flight request and discards the stale answer', async () => {
-    const resolvers: Array<() => void> = [];
-    const signals: AbortSignal[] = [];
-    const transport: TextModelTransport = (_url, init) => new Promise((resolve) => {
-      signals.push(init.signal);
-      resolvers.push(() => resolve(okAnswer(`polished ${resolvers.length}`)));
+  describe('cancelLeg (a leg is cut)', () => {
+    it("drops only that leg's sentences still polishing, and what it already delivered still speaks", async () => {
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport);
+      const delivered = waiter();
+      optimizer.start('speaker', 1, 'Done.', delivered.deliver, delivered.dropped);
+      requests[0].answer('Done, polished.');
+      await flush();
+      const polishing = waiter();
+      const otherLeg = waiter();
+      optimizer.start('speaker', 2, 'Still polishing.', polishing.deliver, polishing.dropped);
+      optimizer.start('participant', 2, 'On the other leg.', otherLeg.deliver, otherLeg.dropped);
+
+      optimizer.cancelLeg('speaker');
+      expect(polishing.dropped).toHaveBeenCalledTimes(1);
+      expect(requests[1].signal.aborted).toBe(true);
+      expect(delivered.dropped).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(true);
+      expect(otherLeg.dropped).not.toHaveBeenCalled();
+      expect(requests[2].signal.aborted).toBe(false);
+      // Only a leg was cut: the run goes on.
+      expect(optimizer.affects('speaker')).toBe(true);
+
+      requests[1].answer('Too late.');
+      requests[2].answer('Other leg, polished.');
+      await flush();
+      expect(polishing.deliver).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(false);
+      expect(otherLeg.deliver).toHaveBeenCalledExactlyOnceWith('Other leg, polished.');
+      expect(delivered.deliver).toHaveBeenCalledTimes(1);
     });
-    const delivered: string[] = [];
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(transport), onChange: () => {},
-    });
-    optimizer.start('speaker', 5, 'First text', (s) => delivered.push(s));
-    optimizer.start('speaker', 5, 'Second text', (s) => delivered.push(s));
-    expect(signals[0].aborted).toBe(true);
-    // Answer the stale first request late, then the current one.
-    resolvers[0]();
-    await flush();
-    expect(delivered).toEqual([]);
-    resolvers[1]();
-    await flush();
-    expect(delivered).toHaveLength(1);
-    expect(optimizer.itemFor('speaker', 5)?.raw).toBe('Second text');
   });
 
-  it('close() and run abort cancel in-flight jobs and block future starts; canSpeak=false drops without speaking', async () => {
-    const seenSignals: AbortSignal[] = [];
-    const transport: TextModelTransport = (_url, init) => new Promise((resolve) => {
-      seenSignals.push(init.signal);
-      init.signal.addEventListener('abort', () => resolve(okAnswer('too late')));
-    });
-    const deliver = vi.fn();
-    const runAbort = new AbortController();
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: runAbort.signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(transport), onChange: () => {},
-    });
-    optimizer.start('speaker', 6, 'Text', deliver);
-    runAbort.abort(new Error('stop'));
-    await flush();
-    expect(seenSignals[0].aborted).toBe(true);
-    expect(deliver).not.toHaveBeenCalled();
-    optimizer.start('speaker', 7, 'After close', deliver);
-    expect(seenSignals).toHaveLength(1);
+  describe('the run ending', () => {
+    const endings: Array<[string, (optimizer: SpeechOptimizer, run: AbortController) => void]> = [
+      ['close()', (optimizer) => optimizer.close()],
+      ['the run signal aborting', (_optimizer, run) => run.abort(new Error('stop'))],
+    ];
 
-    // A job that finishes while canSpeak() says no (skipped meanwhile) is dropped, not spoken.
-    let speakable = true;
-    const quick = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(async () => okAnswer('Should not speak')), onChange: () => {}, canSpeak: () => speakable,
+    it.each(endings)('on %s drops what is still polishing, no sentence speaks any more, and a later start is dropped unasked', async (_label, end) => {
+      const { transport, requests } = heldTransport();
+      const { optimizer, clock, run } = optimizerOf(transport);
+      const delivered = waiter();
+      optimizer.start('speaker', 1, 'Done.', delivered.deliver, delivered.dropped);
+      requests[0].answer('Done, polished.');
+      await flush();
+      const polishing = waiter();
+      optimizer.start('speaker', 2, 'Polishing.', polishing.deliver, polishing.dropped);
+
+      end(optimizer, run);
+      expect(polishing.dropped).toHaveBeenCalledTimes(1);
+      expect(requests[1].signal.aborted).toBe(true);
+      expect(delivered.dropped).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(false);
+      expect(optimizer.affects('speaker')).toBe(false);
+
+      const after = waiter();
+      optimizer.start('speaker', 3, 'After the end.', after.deliver, after.dropped);
+      expect(after.dropped).toHaveBeenCalledTimes(1);
+      expect(requests).toHaveLength(2);
+
+      requests[1].answer('Too late.');
+      clock.advance(OPTIMIZE_TIMEOUT_MS);
+      await flush();
+      // Ending again changes nothing.
+      optimizer.close();
+      run.abort(new Error('stop again'));
+      expect(polishing.deliver).not.toHaveBeenCalled();
+      expect(after.deliver).not.toHaveBeenCalled();
+      expect(polishing.dropped).toHaveBeenCalledTimes(1);
+      expect(after.dropped).toHaveBeenCalledTimes(1);
+      expect(delivered.deliver).toHaveBeenCalledTimes(1);
+      expect(optimizer.stillSpeaks('speaker', 3)).toBe(false);
+      expect(clock.pending()).toBe(0);
     });
-    const noSpeak = vi.fn();
-    quick.start('speaker', 8, 'Original', noSpeak);
-    speakable = false;
-    await flush();
-    expect(noSpeak).not.toHaveBeenCalled();
-    expect(quick.reviewRefs()).toEqual([]);
-    quick.close();
+
+    it('asks nothing for a run whose signal was already aborted when the optimizer was made, and polishes no leg', async () => {
+      const transport = vi.fn<TextModelTransport>(async () => okAnswer('Polished.'));
+      const run = new AbortController();
+      run.abort(new Error('stopped'));
+      const { optimizer } = optimizerOf(transport, { signal: run.signal });
+      expect(optimizer.affects('speaker')).toBe(false);
+      const sentence = waiter();
+      optimizer.start('speaker', 1, 'Text.', sentence.deliver, sentence.dropped);
+      expect(sentence.dropped).toHaveBeenCalledTimes(1);
+      await flush();
+      expect(transport).not.toHaveBeenCalled();
+      expect(sentence.deliver).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(false);
+    });
   });
 
-  it('tells the waiter of every sentence that will not deliver, once, and never the one that does', async () => {
-    const hanging: TextModelTransport = (_url, init) => new Promise((resolve) => {
-      init.signal.addEventListener('abort', () => resolve(okAnswer('too late')));
-    });
-    let speakable = true;
-    const runAbort = new AbortController();
-    const optimizer = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: runAbort.signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(hanging), onChange: () => {}, canSpeak: () => speakable,
-    });
-    const deliver = vi.fn();
-    const dropped = (name: string) => vi.fn().mockName(name);
-    const cancel = dropped('cancel');
-    optimizer.start('speaker', 1, 'One', deliver, cancel);
-    optimizer.cancel('speaker', 1);
-    const replaced = dropped('replaced');
-    const latest = dropped('latest');
-    optimizer.start('speaker', 2, 'Two', deliver, replaced);
-    optimizer.start('speaker', 2, 'Two, corrected', deliver, latest);
-    const cut = dropped('cut');
-    optimizer.start('speaker', 3, 'Three', deliver, cut);
-    optimizer.cancelLeg('speaker');
-    const cleared = dropped('cleared');
-    optimizer.start('speaker', 4, 'Four', deliver, cleared);
-    optimizer.cancelAll();
-    speakable = false;
-    const unspeakable = dropped('unspeakable');
-    optimizer.start('speaker', 5, 'Five', deliver, unspeakable);
-    speakable = true;
-    const closed = dropped('closed');
-    optimizer.start('speaker', 6, 'Six', deliver, closed);
-    runAbort.abort(new Error('stop'));
-    const after = dropped('after close');
-    optimizer.start('speaker', 7, 'Seven', deliver, after);
-    await flush();
-    for (const fn of [cancel, replaced, latest, cut, cleared, unspeakable, closed, after]) expect(fn, fn.getMockName()).toHaveBeenCalledTimes(1);
-    expect(deliver).not.toHaveBeenCalled();
+  describe('canSpeak', () => {
+    it('when false at start, drops the sentence without asking the model', async () => {
+      const transport = vi.fn<TextModelTransport>(async () => okAnswer('Polished.'));
+      const { optimizer } = optimizerOf(transport, { canSpeak: (_leg, ref) => ref !== 2 });
+      const unusable = waiter();
+      optimizer.start('speaker', 2, 'Unusable.', unusable.deliver, unusable.dropped);
+      expect(unusable.dropped).toHaveBeenCalledTimes(1);
+      await flush();
+      expect(transport).not.toHaveBeenCalled();
+      expect(unusable.deliver).not.toHaveBeenCalled();
+      expect(optimizer.stillSpeaks('speaker', 2)).toBe(false);
 
-    // Delivered, or answered by the job already asking for the same text: no word of dropping.
-    const quick = new SpeechOptimizer({
-      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-      target: targetOf(async () => okAnswer('Polished')), onChange: () => {},
+      const next = waiter();
+      optimizer.start('speaker', 4, 'Next.', next.deliver, next.dropped);
+      await flush();
+      expect(transport).toHaveBeenCalledTimes(1);
+      expect(next.deliver).toHaveBeenCalledExactlyOnceWith('Polished.');
     });
-    const first = vi.fn();
-    const again = vi.fn();
-    const said = vi.fn();
-    quick.start('speaker', 8, 'Same', vi.fn(), first);
-    quick.start('speaker', 8, 'Same', said, again);
-    await flush();
-    expect(said).toHaveBeenCalledWith('Polished');
-    expect(first).not.toHaveBeenCalled();
-    expect(again).not.toHaveBeenCalled();
-    quick.cancel('speaker', 8);
-    expect(again).not.toHaveBeenCalled();
-    quick.close();
+
+    it('when false by the time the answer arrives, drops the sentence instead of delivering it', async () => {
+      let usable = true;
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport, { canSpeak: () => usable });
+      const sentence = waiter();
+      optimizer.start('speaker', 8, 'Original.', sentence.deliver, sentence.dropped);
+      expect(requests).toHaveLength(1);
+      usable = false;
+      requests[0].answer('Should not be used.');
+      await flush();
+      expect(sentence.deliver).not.toHaveBeenCalled();
+      expect(sentence.dropped).toHaveBeenCalledTimes(1);
+      usable = true;
+      expect(optimizer.stillSpeaks('speaker', 8)).toBe(false);
+    });
+
+    it('when false at the deadline, drops the sentence instead of delivering the original', async () => {
+      let usable = true;
+      const { transport } = heldTransport();
+      const { optimizer, clock } = optimizerOf(transport, { canSpeak: () => usable });
+      const sentence = waiter();
+      optimizer.start('speaker', 8, 'Original.', sentence.deliver, sentence.dropped);
+      usable = false;
+      clock.advance(OPTIMIZE_TIMEOUT_MS);
+      await flush();
+      expect(sentence.deliver).not.toHaveBeenCalled();
+      expect(sentence.dropped).toHaveBeenCalledTimes(1);
+    });
+
+    it('a delivered sentence does not speak while canSpeak is false', async () => {
+      let usable = true;
+      const { optimizer } = optimizerOf(async () => okAnswer('Polished.'), { canSpeak: () => usable });
+      optimizer.start('speaker', 1, 'One.', vi.fn());
+      await flush();
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(true);
+      usable = false;
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(false);
+      usable = true;
+      expect(optimizer.stillSpeaks('speaker', 1)).toBe(true);
+    });
   });
 
-  it('sends nothing to the model for a voice that is gone: dropped by its listener, or kept as translated', async () => {
-    const transport = vi.fn(async () => okAnswer('Polished'));
-    const make = (onChange: (o: SpeechOptimizer) => void) => {
-      const optimizer: SpeechOptimizer = new SpeechOptimizer({
-        clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
-        target: targetOf(transport), voiceGone: (leg) => leg === 'speaker', onChange: () => onChange(optimizer),
-      });
-      return optimizer;
-    };
-    const dropped = vi.fn();
-    const retiring = make((o) => { if (o.itemFor('speaker', 2)) o.cancel('speaker', 2); });
-    retiring.start('speaker', 2, 'Original', dropped);
-    const kept = vi.fn();
-    const keeping = make(() => {});
-    keeping.start('speaker', 3, 'Original', kept);
-    await flush();
+  describe('what is asked, and of which leg', () => {
+    it('sends what was heard for the sentence along with its translation, and the translation alone when nothing was heard', () => {
+      const { transport, requests } = heldTransport();
+      const heard = vi.fn((leg: LegName, ref: number) => (ref === 2 ? `${leg} ${ref} の原文` : '   '));
+      const { optimizer } = optimizerOf(transport, { direction: { source: 'ja', target: 'en' }, heard });
+      optimizer.start('speaker', 2, 'The translation.', vi.fn());
+      optimizer.start('speaker', 3, 'Another one.', vi.fn());
+      expect(heard).toHaveBeenCalledWith('speaker', 2);
+      expect(heard).toHaveBeenCalledWith('speaker', 3);
+      expect(requests[0].messages[1]).toEqual({ role: 'user', content: '<heard>speaker 2 の原文</heard>\n<translation>The translation.</translation>' });
+      expect(requests[1].messages[1]).toEqual({ role: 'user', content: '<translation>Another one.</translation>' });
+    });
 
-    expect(transport).not.toHaveBeenCalled();
-    expect(dropped).not.toHaveBeenCalled();
-    expect(retiring.reviewRefs()).toEqual([]);
-    expect(kept).toHaveBeenCalledExactlyOnceWith('Original');
-    expect(keeping.itemFor('speaker', 3)).toEqual({ text: 'Original', raw: 'Original', pending: false });
-    retiring.close();
-    keeping.close();
+    it("sends the run's system prompt, with its words and custom instruction, in every request", () => {
+      const words: SessionWords = { entries: [{ written: 'Sokuji' }], background: 'A product demo' };
+      const direction = { source: 'en', target: 'ja' };
+      const { transport, requests } = heldTransport();
+      const { optimizer } = optimizerOf(transport, { direction, words, customPrompt: 'Keep it short.' });
+      optimizer.start('speaker', 1, 'One.', vi.fn());
+      optimizer.start('speaker', 2, 'Two.', vi.fn());
+      const system = { role: 'system', content: optimizeSystemPrompt(direction, words, 'Keep it short.') };
+      expect(requests.map((r) => r.messages[0])).toEqual([system, system]);
+    });
+
+    it('applies to the speaker leg only, and to no leg once closed', () => {
+      const { optimizer } = optimizerOf(heldTransport().transport);
+      expect(optimizer.affects('speaker')).toBe(true);
+      expect(optimizer.affects('participant')).toBe(false);
+      optimizer.close();
+      expect(optimizer.affects('speaker')).toBe(false);
+      expect(optimizer.affects('participant')).toBe(false);
+    });
   });
 });

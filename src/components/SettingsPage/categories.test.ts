@@ -86,7 +86,7 @@ describe('the settings categories', () => {
 
   it("finds the session page by its Translation card's optimize switch, by the name the interface shows", () => {
     expect(filterCategories('polish', t).map((c) => c.id)).toEqual(['lineup']);
-    const named = (key: string) => (key === 'simpleConfig.optimizeSpeech' ? '发送前润色译文' : key);
+    const named = (key: string) => (key === 'simpleConfig.optimizeSpeech' ? '润色译文' : key);
     expect(filterCategories('润色', named).map((c) => c.id)).toEqual(['lineup']);
   });
 
