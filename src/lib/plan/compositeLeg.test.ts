@@ -311,7 +311,7 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     expect(h.rec.log).toEqual([]);
     h.text.starts[0].open();
     const session = await h.starting;
-    expect(h.rec.log).toEqual([{ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('no model'), cause, runStage: 'speech', terminal: true } }]);
+    expect(h.rec.log).toEqual([{ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('no model'), cause, runStage: 'speech' } }]);
     translate(h.emit(), 2, 'こんにちは。');
     session.setSpeech!(false);
     h.emit().reconnected();
@@ -325,7 +325,7 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     const h = leg({ voice: { openFails: cause } });
     const session = await h.starting;
     await flush();
-    expect(h.rec.log).toEqual([{ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('refused'), cause, runStage: 'speech', terminal: true } }]);
+    expect(h.rec.log).toEqual([{ kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('refused'), cause, runStage: 'speech' } }]);
     translate(h.emit(), 2, 'こんにちは。');
     session.setSpeech!(false);
     h.emit().reconnected();
@@ -395,7 +395,7 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     h.text.starts[0].open();
     const session = await h.starting;
     await flush();
-    const lost = { kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('refused'), cause, runStage: 'speech', terminal: true } };
+    const lost = { kind: 'degraded', payload: { code: 'tts_degraded', message: expect.stringContaining('refused'), cause, runStage: 'speech' } };
     expect(h.rec.log).toEqual([lost]);
     // Said once: nothing more of the voice follows, whatever the leg goes on to do.
     translate(h.emit(), 2, 'こんにちは。');

@@ -33,15 +33,8 @@ export interface SpeechEvents {
    */
   audio(e: { pcm: Int16Array; ref: Ref; range?: TextRange; home?: LegName; speed?: number }): void;
   speechRanges(e: { ref: Ref; ranges: ReadonlyArray<{ index: number; range: TextRange }>; home?: LegName }): void;
-  /** Synthesis of `ref`'s utterance finished (all its clips already emitted, or none will come); never called after `close()`. */
-  speechEnded?(e: { ref: Ref; home?: LegName }): void;
-  /**
-   * Speech is degraded or gone; the session goes on. `ref`: the row the failure is about (one lost
-   * segment or sentence), when known. `terminal`: this voice's synthesis has permanently stopped and later
-   * `speak` calls produce no speech (as opposed to recoverable per-segment degradation). `lostRefs`: on a
-   * recoverable `tts_stopped` (a socket drop that reconnects on the next `speak`), the refs whose speech was lost.
-   */
-  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number>; ref?: Ref; terminal?: boolean; lostRefs?: Ref[] }): void;
+  /** Speech is degraded or gone; the session goes on. */
+  degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number> }): void;
   frame(e: AdapterFrame): void;
 }
 

@@ -879,7 +879,7 @@ class NativeSession implements AdapterSession {
     if (this.ended || this.tts !== tts) return;
     this.dropTts(tts);
     this.ttsDeathSettle();
-    const notice = { code: 'tts_degraded' as const, message: `Speech synthesis stopped: ${error}`, terminal: true };
+    const notice = { code: 'tts_degraded' as const, message: `Speech synthesis stopped: ${error}` };
     if (this.live) this.emit('degraded', notice);
     else this.notices.push(notice);
   }
@@ -900,7 +900,7 @@ class NativeSession implements AdapterSession {
     this.emit('frame', { direction, type, payload: framePayload(payload) });
   }
 
-  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<Required<AdapterEvents>[K]>[0]): void {
+  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
     if (this.ended) return;
     // Kept as it reads, so that who spoke it can be said later.
     if (kind === 'segmentText') this.rows.text(payload as Parameters<AdapterEvents['segmentText']>[0]);

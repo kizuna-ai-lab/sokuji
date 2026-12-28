@@ -54,8 +54,7 @@ function legEvents(events: SpeechEvents, home?: LegName): AdapterEvents {
       if (ref !== undefined) events.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...at });
     },
     speechRanges: ({ ref, ranges }) => events.speechRanges({ ref, ranges, ...at }),
-    speechEnded: ({ ref }) => events.speechEnded?.({ ref, ...at }),
-    degraded: ({ code, message, cause, reason, ref, terminal, lostRefs }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }), ...(ref === undefined ? {} : { ref }), ...(terminal === undefined ? {} : { terminal }), ...(lostRefs === undefined ? {} : { lostRefs }) }),
+    degraded: ({ code, message, cause, reason }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }) }),
     frame: (e) => events.frame(e),
     segmentOpened: stray('segmentOpened'),
     segmentText: stray('segmentText'),
@@ -77,7 +76,7 @@ function silentSession(events: SpeechEvents): SpeechSession {
     open: async () => {
       if (said || closed) return;
       said = true;
-      events.degraded({ code: 'tts_degraded', message: NO_TTS_KEY_MESSAGE, terminal: true });
+      events.degraded({ code: 'tts_degraded', message: NO_TTS_KEY_MESSAGE });
     },
     speak() {},
     endUtterance() {},
@@ -134,7 +133,8 @@ function startSonioxSpeech(openSocket: OpenSocket, request: SpeechStartRequest<S
       }
       speech.speak(ref, text, span, wire, home === undefined ? undefined : homeEvents(home), home);
     },
-    endUtterance: (ref) => speech.endUtterance(ref),
+    // One utterance is open at a time on a leg's voice: the row it belongs to needs no naming.
+    endUtterance: () => speech.endUtterance(),
     setOn: (on) => speech.setOn(on),
     recycle: () => speech.recycle(),
     close() {

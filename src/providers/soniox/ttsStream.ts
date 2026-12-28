@@ -112,9 +112,7 @@ export interface SonioxTtsStreamHandlers {
   // opposed to a socket that was genuinely idle. The caller
   // (`speech.ts`'s `failure`) uses it to decide whether a drop cost any
   // spoken output at all, and `scope` to say how much.
-  onError?: (code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope, ref?: number, lostRefs?: number[]) => void;
-  /** All segments of an utterance-ended row have finished (cleanly or by segment loss) and none of its text still queues. */
-  onRowEnd?: (ref: number) => void;
+  onError?: (code: string, message: string, hadActiveStream: boolean, scope: SonioxTtsErrorScope) => void;
   /** A frame that would not parse: the caller decides what an episode of them is worth (choice 7). */
   onUnreadable?: (error: unknown) => void;
   /** A stream this component opened has ended — cleanly or not (choice 2, Task 7's fill-in). */
@@ -169,8 +167,6 @@ interface QueuedItem {
   /** When the text arrived — the segment's age counts from here even if it waited. */
   at?: number;
   tag?: TextTag;
-  /** For `end`: the row whose utterance ends once this item is reached. */
-  ref?: number;
 }
 
 const CONNECTION_TIMEOUT_MS = 15000;
@@ -199,8 +195,6 @@ export class SonioxTtsStream {
   /** Per stream this component opened: the ref its text carries and the
    *  union of its chunks' spans. Deleted at the stream's end. */
   private readonly segments = new Map<string, { ref?: number; span?: TextRange; speed?: number }>();
-  /** Refs whose `endUtterance(ref)` already reached the segment layer and still have open or queued speech. */
-  private readonly endedRefs = new Set<number>();
   private queue: QueuedItem[] = [];
   private utteranceCounter = 0;
   private segmentCounter = 0;
@@ -268,12 +262,7 @@ export class SonioxTtsStream {
             const hadActiveStream = this.hasLiveStream();
             const scope: SonioxTtsErrorScope =
               !connectionLevel && String(data.error_code) === SEGMENT_KILL_CODE ? 'segment' : 'all';
-            const ref = (id ? this.segments.get(id)?.ref : undefined) ?? this.activeRef;
-            // A stream-specific error ends only stream `id`: `handleStreamFailure(id)` continues queued text refs on
-            // the next stream. So does a connection-level one, which clears the live streams and keeps the queue:
-            // its `lostRefs` are the rows that end with their live segment.
-            const lostRefs = connectionLevel && this.liveTextRefs() ? this.endingRefs() : undefined;
-            this.reportError(String(data.error_code), data.error_message ?? '', hadActiveStream, scope, ref, lostRefs);
+            this.handlers.onError?.(String(data.error_code), data.error_message ?? '', hadActiveStream, scope);
             this.handleStreamFailure(connectionLevel ? undefined : id);
           }
         } else if (data.audio && isLive && !wasDropped) {
@@ -296,7 +285,7 @@ export class SonioxTtsStream {
         if (!opened) {
           reject(error instanceof Error ? error : new Error('Soniox TTS connection failed'));
         } else {
-          this.reportError('socket_error', String(error), this.hasLiveStream(), 'all', undefined, this.liveTextRefs());
+          this.handlers.onError?.('socket_error', String(error), this.hasLiveStream(), 'all');
         }
       };
 
@@ -311,18 +300,12 @@ export class SonioxTtsStream {
           return;
         }
         if (!this.intentionalClose) {
-          // Snapshot BEFORE clearing — queued `end` markers never entered `endedRefs`, and resetStreams drops both.
+          // Snapshot BEFORE clearing — same seam as the error branch above.
           const hadActiveStream = this.hasLiveStream();
-          const lostRefs = this.liveTextRefs();
-          const endedBeforeDrop = this.endedRowRefs();
-          // Said once, below: ending the live segments must not say it too.
-          this.endedRefs.clear();
           if (this.activeStreamId) this.segmentEnded(this.activeStreamId, false);
           if (this.drainingStreamId) this.segmentEnded(this.drainingStreamId, false);
           this.resetStreams();
-          this.reportError('socket_closed', 'Soniox TTS socket closed unexpectedly', hadActiveStream, 'all', undefined, lostRefs);
-          // Their remaining synthesis is gone: report row completion so retained PCM is not left marked streaming.
-          for (const ref of endedBeforeDrop) this.handlers.onRowEnd?.(ref);
+          this.handlers.onError?.('socket_closed', 'Soniox TTS socket closed unexpectedly', hadActiveStream, 'all');
         }
       };
     });
@@ -338,13 +321,13 @@ export class SonioxTtsStream {
     this.doSendText(item);
   }
 
-  endUtterance(ref?: number): void {
+  endUtterance(): void {
     if (!this.isOpen()) return;
     if (this.drainingStreamId) {
-      this.queue.push({ kind: 'end', ...(ref !== undefined ? { ref } : {}) });
+      this.queue.push({ kind: 'end' });
       return;
     }
-    this.doEndUtterance(ref);
+    this.doEndUtterance();
   }
 
   /**
@@ -380,7 +363,6 @@ export class SonioxTtsStream {
       this.ws = null;
     }
     this.resetStreams();
-    this.endedRefs.clear();
     // An intentional close ends nothing: whatever was live is simply forgotten.
     this.segments.clear();
     return ended;
@@ -413,51 +395,9 @@ export class SonioxTtsStream {
     this.scheduleSegmentEnd(item.text!);
   }
 
-  private doEndUtterance(ref?: number): void {
+  private doEndUtterance(): void {
     this.endSegment();
     this.utteranceOpen = false;
-    if (ref !== undefined) {
-      this.endedRefs.add(ref);
-      this.checkEndedRows();
-    }
-  }
-
-  /** Reports a wire/connection error, passing optional args only when present so idle drops keep the 4-arg call shape. */
-  private reportError(code: string, message: string, hadActive: boolean, scope: SonioxTtsErrorScope, ref?: number, lostRefs?: number[]): void {
-    const handler = this.handlers.onError;
-    if (!handler) return;
-    // An empty list still says something: none of the live rows is lost.
-    if (lostRefs) handler(code, message, hadActive, scope, undefined, lostRefs);
-    else if (ref !== undefined) handler(code, message, hadActive, scope, ref);
-    else handler(code, message, hadActive, scope);
-  }
-
-  /** Refs with speech open or queued right now: those a lost socket takes with it. Undefined when there are none. */
-  private liveTextRefs(): number[] | undefined {
-    const refs = new Set<number>();
-    for (const s of this.segments.values()) if (s.ref !== undefined) refs.add(s.ref);
-    for (const item of this.queue) if (item.kind === 'text' && item.tag) refs.add(item.tag.ref);
-    if (this.activeRef !== undefined) refs.add(this.activeRef);
-    return refs.size > 0 ? [...refs] : undefined;
-  }
-
-  /** Ended rows whose last text is in a live segment: losing that segment ends them. */
-  private endingRefs(): number[] {
-    const live = new Set([...this.segments.values()].map((s) => s.ref));
-    return [...this.endedRefs].filter((ref) => live.has(ref) && !this.queue.some((i) => i.kind === 'text' && i.tag?.ref === ref));
-  }
-
-  /** Reports a row's synthesis complete once every segment and queued text of that ref has ended. */
-  private checkEndedRows(): void {
-    if (this.intentionalClose || this.endedRefs.size === 0) return;
-    for (const ref of [...this.endedRefs]) {
-      const openSegment = [...this.segments.values()].some((s) => s.ref === ref);
-      const queued = this.queue.some((i) => (i.kind === 'text' && i.tag?.ref === ref) || (i.kind === 'end' && i.ref === ref));
-      if (!openSegment && !queued) {
-        this.endedRefs.delete(ref);
-        this.handlers.onRowEnd?.(ref);
-      }
-    }
   }
 
   /** Apply rules 1–3 of the header after a chunk was sent. */
@@ -540,7 +480,6 @@ export class SonioxTtsStream {
     if (!record) return;
     this.segments.delete(streamId);
     this.handlers.onSegmentEnd?.({ streamId, ref: record.ref, span: record.span, clean });
-    this.checkEndedRows();
   }
 
   /**
@@ -583,17 +522,9 @@ export class SonioxTtsStream {
       if (item.kind === 'text') {
         this.doSendText(item);
       } else {
-        this.doEndUtterance(item.ref);
+        this.doEndUtterance();
       }
     }
-    this.checkEndedRows();
-  }
-
-  /** Refs whose utterance end was requested on this stream and not yet reported complete (ended or queued end markers). */
-  endedRowRefs(): number[] {
-    const refs = new Set<number>(this.endedRefs);
-    for (const item of this.queue) if (item.kind === 'end' && item.ref !== undefined) refs.add(item.ref);
-    return [...refs];
   }
 
   private resetStreams(): void {
@@ -605,7 +536,6 @@ export class SonioxTtsStream {
     this.drainingStreamId = null;
     this.queue = [];
     this.utteranceOpen = false;
-    this.endedRefs.clear();
   }
 
   private clearTimer(which: 'clauseTimer' | 'idleTimer' | 'maxAgeTimer'): void {

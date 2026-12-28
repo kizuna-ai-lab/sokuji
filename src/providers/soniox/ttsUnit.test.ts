@@ -264,9 +264,6 @@ describe("a session of Soniox's speech unit", () => {
     tts().receive(terminated('utt-2-1'));
     expect(audioOf(log)[1]).not.toHaveProperty('home');
     expect(rangesOf(log)[1]).toEqual({ ref: 8, ranges: [{ index: 0, range: [0, 6] }] });
-    // Row completion also names its home: `onSegmentEnd` ran before `onRowEnd` and the home mapping was kept.
-    const endedOf = (log as Array<{ kind: string; payload?: unknown }>).filter((e) => e.kind === 'speechEnded').map((e) => e.payload);
-    expect(endedOf).toEqual([{ ref: 7, home: 'speaker' }, { ref: 8 }]);
     expect(checkSpeech(log)).toEqual([]);
   });
 
@@ -292,12 +289,12 @@ describe("a session of Soniox's speech unit", () => {
     expect(checkSpeech(log)).toEqual([]);
   });
 
-  it('a segment Soniox kills says tts_segment_lost, with its reason and the killed segment ref', async () => {
+  it('a segment Soniox kills says tts_segment_lost, with its reason', async () => {
     const { session, log, tts } = await setup();
-    session.speak(7, 'Hello.', [0, 6], 'en');
+    session.speak(1, 'Hello.', [0, 6], 'en');
     tts().receive(chunk('utt-1-1', 2400));
     tts().receive(JSON.stringify({ stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' }));
-    expect(degradedOf(log)).toEqual([{ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408', ref: 7 }]);
+    expect(degradedOf(log)).toEqual([{ code: 'tts_segment_lost', message: 'Soniox TTS 408: Request timeout', reason: 'tts_408' }]);
     expect(checkSpeech(log)).toEqual([]);
   });
 
@@ -331,7 +328,7 @@ describe("a session of Soniox's speech unit", () => {
   it('with no key for speech: opening says speech is degraded, once, and nothing else ever happens', async () => {
     const { session, sockets, opening, log } = create({ credentials: { region: 'us', stt: 'stt-key' } });
     await opening;
-    expect(degradedOf(log)).toEqual([{ code: 'tts_degraded', message: 'No TTS key was issued for this leg: it runs text-only.', terminal: true }]);
+    expect(degradedOf(log)).toEqual([{ code: 'tts_degraded', message: 'No TTS key was issued for this leg: it runs text-only.' }]);
     await session.open();
     session.speak(2, 'Hello.', [0, 6], 'en');
     session.speak(3, 'Hola.', [0, 5], 'es', 'participant');

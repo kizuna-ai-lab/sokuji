@@ -416,7 +416,7 @@ describe("the local provider's speech unit", () => {
         await flush();
         t.tts.die('RuntimeError: unreachable');
         await flush();
-        expect(degradedOf(t.log)).toEqual([{ code: 'tts_degraded', message: 'Speech synthesis stopped: RuntimeError: unreachable', terminal: true }]);
+        expect(degradedOf(t.log)).toEqual([{ code: 'tts_degraded', message: 'Speech synthesis stopped: RuntimeError: unreachable' }]);
         expect(t.tts.disposes).toBe(1);
         t.tts.die('again');
         t.tts.holdGenerate = false;
@@ -463,7 +463,6 @@ describe("the local provider's speech unit", () => {
           code: 'speaker_tts_missing',
           message: 'Translation the other side hears is text only: no speech model speaks en.',
           params: { target: 'en' },
-          terminal: true,
         }]);
         t.session.speak(1, 'Nothing.', [0, 8], 'en');
         t.session.setOn(false);
@@ -479,7 +478,7 @@ describe("the local provider's speech unit", () => {
       it("the participant's leg says it in its own words", async () => {
         const t = create({ leg: 'participant', config: { off: true, unavailable: 'participant_tts_missing' } });
         await t.session.open();
-        expect(degradedOf(t.log)).toEqual([{ code: 'participant_tts_missing', message: 'Translation I hear is text only: no speech model speaks en.', params: { target: 'en' }, terminal: true }]);
+        expect(degradedOf(t.log)).toEqual([{ code: 'participant_tts_missing', message: 'Translation I hear is text only: no speech model speaks en.', params: { target: 'en' } }]);
       });
 
       it('one that does not speak says nothing', async () => {
@@ -613,7 +612,7 @@ describe("the local provider's speech unit", () => {
       mockTable = { 'ja>en': {} };
       const h = await composed({ transcription: 'soniox', translation: 'soniox', speech: 'local_inference' });
       await flush();
-      expect(h.of('degraded')).toEqual([{ code: 'speaker_tts_missing', message: 'Translation the other side hears is text only: no speech model speaks en.', params: { target: 'en' }, runStage: 'speech', terminal: true }]);
+      expect(h.of('degraded')).toEqual([{ code: 'speaker_tts_missing', message: 'Translation the other side hears is text only: no speech model speaks en.', params: { target: 'en' }, runStage: 'speech' }]);
       expect(h.tts.inits).toEqual([]);
       expect(describePlan(h.plan, h.configs)).toEqual({});
     });
@@ -701,41 +700,6 @@ describe("the local provider's speech unit", () => {
       expect(admitLocalSpeech(configs, [])).toEqual({ configs: { participant: { off: true, unavailable: 'participant_tts_over_budget', beside: ['asr-en', 'mt'] } } });
       budget(1499);
       expect(admitLocalSpeech(configs, [])).toEqual(refused);
-    });
-  });
-
-  describe('row synthesis completion and ref-scoped synthesis failure', () => {
-    it('reports one failure, with the ref, and speechEnded when synthesis fails without producing audio', async () => {
-      const t = await setup();
-      t.tts.failOn.add(0);
-      t.session.speak(7, 'Only sentence.', [0, 14], 'en');
-      t.session.endUtterance(7);
-      await flush();
-
-      expect(degradedOf(t.log).map((d) => ({ code: d.code, ref: (d as { ref?: number }).ref }))).toEqual([
-        { code: 'tts_degraded', ref: 7 },
-      ]);
-      const ended = t.log.filter((r) => r.kind === 'speechEnded').map((r) => r.payload);
-      expect(ended).toEqual([{ ref: 7 }]);
-      expect(audioOf(t.log)).toEqual([]);
-      expect(checkSpeech(t.log)).toEqual([]);
-      t.session.close();
-    });
-
-    it('preserves usable clips of a partially failed row and still reports speechEnded once', async () => {
-      const t = await setup();
-      t.tts.failOn.add(0); // sentence 1 fails, sentence 2 synthesizes normally
-      t.session.speak(8, 'One. Two.', [0, 9], 'en');
-      await flush();
-      expect(t.log.filter((r) => r.kind === 'speechEnded')).toHaveLength(0); // endUtterance not called yet
-      t.session.endUtterance(8);
-      await flush();
-
-      expect(degradedOf(t.log).map((d) => d.code)).toEqual(['tts_degraded']);
-      expect(audioOf(t.log)).toHaveLength(1); // sentence 2's clip preserved
-      expect(t.log.filter((r) => r.kind === 'speechEnded').map((r) => r.payload)).toEqual([{ ref: 8 }]);
-      expect(checkSpeech(t.log)).toEqual([]);
-      t.session.close();
     });
   });
 });

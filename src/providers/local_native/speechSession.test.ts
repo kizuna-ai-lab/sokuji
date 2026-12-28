@@ -103,7 +103,7 @@ describe("Local Native's speech session", () => {
     const h = create({ off: true, unavailable: 'speaker_tts_missing' });
     await h.session.open();
     await h.session.open();
-    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'speaker_tts_missing', params: { target: 'en' }, terminal: true })]);
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'speaker_tts_missing', params: { target: 'en' } })]);
     expect(h.madeOn()).toBeNull();
     const quiet = create({ off: true });
     await quiet.session.open();
@@ -115,7 +115,7 @@ describe("Local Native's speech session", () => {
     const opening = h.session.open();
     h.tts.failInit('no such model');
     await expect(opening).resolves.toBeUndefined();
-    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded', terminal: true })]);
+    expect(h.of('degraded')).toEqual([expect.objectContaining({ code: 'tts_degraded' })]);
     h.session.speak(1, 'Hello.', [0, 6], 'en');
     await flush();
     expect(h.tts.spoken).toEqual([]);
@@ -272,100 +272,4 @@ describe("Local Native's speech session", () => {
     expect(checkSpeech(h.log)).toEqual([]);
   });
 
-  it('reports one failure, with the ref, and speechEnded when native synthesis fails without producing audio', async () => {
-    const h = await opened();
-    h.session.speak(7, 'Only sentence.', [0, 14], 'en');
-    h.session.endUtterance(7);
-    await flush();
-    h.tts.failSpeech('engine exploded');
-    await flush();
-
-    expect(h.of('degraded').map((d) => ({ code: (d as { code: string }).code, ref: (d as { ref?: number }).ref }))).toEqual([
-      { code: 'tts_degraded', ref: 7 },
-    ]);
-    expect(h.of('speechEnded')).toEqual([{ ref: 7 }]);
-    expect(audio(h.log)).toEqual([]);
-    h.session.close();
-    expect(checkSpeech(h.log)).toEqual([]);
-  });
-
-  it('preserves partial native clips and reports speechEnded once after endUtterance', async () => {
-    const h = await opened();
-    h.session.speak(8, 'One. Two.', [0, 9], 'en');
-    await flush();
-    h.tts.failSpeech('first sentence failed');
-    await flush();
-    h.tts.say(); // second sentence succeeds
-    await flush();
-    expect(h.of('speechEnded')).toEqual([]);
-    h.session.endUtterance(8);
-    await flush();
-
-    expect(h.of('degraded').map((d) => (d as { code: string }).code)).toEqual(['tts_degraded']);
-    expect(audio(h.log)).toHaveLength(1);
-    expect(h.of('speechEnded')).toEqual([{ ref: 8 }]);
-    h.session.close();
-    expect(checkSpeech(h.log)).toEqual([]);
-  });
-
-  it('includes home on cross-leg speechEnded for normal completion, speech-off cut and terminal loss, omitting it on own rows', async () => {
-    const h = await opened();
-    h.session.speak(7, 'Cross one.', [0, 10], 'en', 'speaker');
-    await flush();
-    h.tts.say();
-    await flush();
-    h.session.endUtterance(7);
-    await flush();
-
-    h.session.speak(8, 'Cross cut.', [0, 10], 'en', 'speaker');
-    await flush();
-    h.session.setOn(false);
-    expect(h.of('speechEnded')).toEqual([{ ref: 7, home: 'speaker' }, { ref: 8, home: 'speaker' }]);
-
-    h.session.setOn(true);
-    h.session.speak(9, 'Cross death.', [0, 12], 'en', 'speaker');
-    await flush();
-    h.session.endUtterance(9);
-    h.tts.close(); // terminal socket loss
-    await flush();
-    expect(h.of('speechEnded')[2]).toEqual({ ref: 9, home: 'speaker' });
-
-    const own = await opened();
-    own.session.speak(3, 'Own row.', [0, 7], 'en');
-    await flush();
-    own.tts.say();
-    await flush();
-    own.session.endUtterance(3);
-    await flush();
-    expect(own.of('speechEnded')).toEqual([{ ref: 3 }]); // own-leg completion carries no home
-    own.session.close();
-    h.session.close();
-  });
-
-  it('keeps pending counts scoped to the synthesis epoch when an old native read settles after off/on', async () => {
-    const h = await opened();
-    h.session.speak(7, 'Old pending sentence.', [0, 20], 'en'); // native read 1 begins and stays pending in tts.generate
-    await flush();
-    expect(h.tts.spoken).toHaveLength(1);
-
-    h.session.setOn(false);
-    h.session.setOn(true);
-    const endedBefore = h.of('speechEnded').length;
-
-    h.session.speak(7, 'New sentence.', [0, 13], 'en'); // epoch 1 stretch queued behind still-pending old read
-    h.session.endUtterance(7);
-
-    h.tts.say(); // old epoch read settles -> must NOT decrement new epoch count or emit speechEnded
-    await flush();
-    expect(h.of('speechEnded')).toHaveLength(endedBefore);
-    expect(h.tts.spoken).toHaveLength(2);
-
-    h.tts.say(); // new stretch completes
-    await flush();
-    expect(h.of('speechEnded')).toHaveLength(endedBefore + 1);
-    expect(h.of('speechEnded')[h.of('speechEnded').length - 1]).toEqual({ ref: 7 });
-    expect(audio(h.log)).toHaveLength(1); // only epoch 1's audio emitted
-    h.session.close();
-    expect(checkSpeech(h.log)).toEqual([]);
-  });
 });

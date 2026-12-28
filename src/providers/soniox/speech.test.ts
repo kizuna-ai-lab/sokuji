@@ -869,7 +869,7 @@ describe('LegSpeech — each stream opens at the speed pacing gives (auto speed,
     const answers = [1.3, 1];
     const { speech, tts } = await setup({ speed: 1.2, pacing: { speedFor: (o) => { asked.push(o); return answers.shift()!; } } });
     speech.speak(3, 'One. ', [0, 5], 'en');
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
+    tts().receive(terminated('utt-1-1'));
     speech.speak(5, 'Two. ', [0, 5], 'en');
     expect(asked).toEqual([
       { voice: 'speaker', leg: 'speaker', ref: 3, speed: 1.2, min: 0.7, max: 1.3 },
@@ -911,110 +911,5 @@ describe('LegSpeech — each stream opens at the speed pacing gives (auto speed,
     expect(opened(tts()).map((m) => m.speed)).toEqual([1.2, 1.2]);
     // Said once in the Logs, whatever the cause: the first.
     expect(frames('tts.pacing_failed').map((f) => payloadOf(f).message)).toEqual([expect.stringContaining('boom')]);
-  });
-
-  it('delivers tts_segment_lost for each distinct ref on consecutive 408s without intervening audio, keeping frame logging deduplicated', async () => {
-    const { speech, tts, degraded, frames, log } = await setup();
-    speech.speak(2, 'First.', [0, 6], 'en');
-    speech.speak(4, 'Second.', [0, 7], 'en'); // different ref, next segment queued behind utt-1-1
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' }));
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
-    // Stream flushes and starts utt-1-2 for ref 4, which is killed before producing any audio.
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-2', error_code: 408, error_message: 'Request timeout' }));
-
-    expect(degraded()).toEqual(['tts_segment_lost', 'tts_segment_lost']);
-    const refs = log.flatMap((e) => (e.kind === 'degraded' ? [(e.payload as { ref?: number }).ref] : []));
-    expect(refs).toEqual([2, 4]);
-    expect(frames('tts.degraded')).toHaveLength(1); // episode-level wire log stays deduplicated
-  });
-
-  it('emits speechEnded for a row only after all of its segments have ended following endUtterance, never after close()', async () => {
-    const { speech, tts, kinds } = await setup();
-    const ended = () => kinds('speechEnded').map((e) => e.payload);
-    speech.speak(2, 'First sentence.', [0, 15], 'en');
-    speech.speak(2, ' Second sentence.', [15, 32], 'en');
-    speech.endUtterance(2);
-
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', terminated: true }));
-    expect(ended()).toEqual([]); // segment 2 of ref 2 still open/queued
-
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-2', terminated: true }));
-    expect(ended()).toEqual([{ ref: 2 }]); // emitted once, after all ref 2 segments
-
-    speech.speak(6, 'Never spoken.', [0, 13], 'en');
-    speech.close();
-    expect(ended()).toEqual([{ ref: 2 }]); // intentional close emits no row-end events
-  });
-
-  it('tags a recoverable socket-drop tts_stopped with lostRefs of in-flight refs and reconnects on the next speak', async () => {
-    const { speech, tts, sockets, log } = await setup();
-    speech.speak(7, 'Active words.', [0, 12], 'en');
-    tts().drop(); // unexpected socket close mid-utterance
-    await flush();
-
-    const stopped = log.filter((e) => e.kind === 'degraded').map((e) => e.payload as { code: string; lostRefs?: number[]; terminal?: boolean });
-    expect(stopped).toHaveLength(1);
-    expect(stopped[0]).toMatchObject({ code: 'tts_stopped', lostRefs: [7] });
-    expect(stopped[0].terminal).toBeUndefined(); // recoverable, never terminal
-
-    speech.speak(9, 'Fresh words.', [0, 11], 'en');
-    expect(sockets.all).toHaveLength(2); // next speak opened a fresh socket
-  });
-});
-
-describe('LegSpeech round-4 row completion and home routing', () => {
-  it('recycle emits speechEnded once per discarded ended row without any degraded event', async () => {
-    const { speech, tts, kinds, degraded } = await setup();
-    speech.speak(2, 'First row.', [0, 10], 'en');
-    speech.endUtterance(2); // queued or active end marker on the live stream
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(1200) })); // some PCM arrives before recycle
-    speech.recycle();
-
-    expect(kinds('speechEnded').map((e) => e.payload)).toEqual([{ ref: 2 }]);
-    expect(degraded()).toEqual([]); // deliberate recycle says nothing to the user
-    speech.close();
-  });
-
-  it('routes speechEnded of a foreign row through its home events on immediate and stream-ended paths, keeping homes until then', async () => {
-    const { speech, tts } = await setup();
-    const home = recordEvents();
-    speech.speak(7, 'Hola mundo.', [0, 10], 'es', home.events, 'speaker');
-    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(2400) }));
-    speech.endUtterance(7);
-    tts().receive(terminated('utt-1-1'));
-
-    // Audio, ranges and speechEnded all reached the foreign home's events (none leaked as own-leg speechEnded without home).
-    expect(home.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 7 }]);
-
-    // Immediate completion path when speech is switched off: still routed to home.
-    const home2 = recordEvents();
-    speech.speak(9, 'Otra.', [0, 5], 'es', home2.events, 'speaker');
-    speech.setOn(false);
-    speech.endUtterance(9);
-    expect(home2.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 9 }]);
-    speech.close();
-  });
-
-  it('emits speechEnded on recycle for a pending end marker with no pending text when a connect is let go', async () => {
-    const made = create(); // connect still pending (fake socket not opened)
-    made.speech.endUtterance(4); // lands in LegSpeech.pending with no text op
-    made.speech.recycle(); // lets go of the connect and drops that orphaned end marker
-    await flush();
-    expect(made.kinds('speechEnded').map((e) => e.payload)).toEqual([{ ref: 4 }]);
-    expect(made.degraded()).toEqual([]); // silent recycle, no degradation reported
-    made.speech.close();
-  });
-
-  it("a socket drop ends another leg's row once, on that leg, and never names it lost on this one", async () => {
-    const { speech, tts, kinds, log } = await setup();
-    const home = recordEvents();
-    speech.speak(7, 'Hola', [0, 4], 'es', home.events, 'speaker');
-    speech.endUtterance(7);
-    tts().drop();
-    await flush();
-    expect(home.log.filter((e) => e.kind === 'speechEnded').map((e) => e.payload)).toEqual([{ ref: 7 }]);
-    expect(kinds('speechEnded')).toEqual([]);
-    const stopped = log.filter((e) => e.kind === 'degraded').map((e) => e.payload as { code: string; lostRefs?: number[] });
-    expect(stopped).toMatchObject([{ code: 'tts_stopped', lostRefs: [] }]);
   });
 });
