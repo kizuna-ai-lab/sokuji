@@ -1,6 +1,6 @@
 // src/lib/textModel/optimizeScope.ts
 //
-// Whether a plan's translation may be optimized before it is spoken (`optimizeSpeech`): one answer for the settings, the
+// Whether a plan's translation may be optimized (`optimizeSpeech`), the step after it, spoken or not: one answer for the settings, the
 // preparation before a start and the run's shape. Dedicated translators and this device's models are (owner, 2026-12-28).
 
 import type { RunPlan } from '../plan/types';
@@ -10,9 +10,9 @@ import { isTextModelProvider } from './ids';
 /** `one_service`: one unit translates and speaks, gives no text in between, and its provider has no voice apart from it. `text_model`: a text model already wrote it. */
 export type OptimizeBlock = 'one_service' | 'text_model';
 
-/** The settings that ask for it: a service chosen, and my speech made. Review before speaking or not: without it, each sentence is spoken once polished. */
-export function optimizeAsked(s: { optimizeSpeechProvider: string; textOnly: boolean }): boolean {
-  return s.optimizeSpeechProvider !== '' && !s.textOnly;
+/** The settings that ask for it: a service chosen. Whether my translation is spoken, or reviewed before it is, has no part in it. */
+export function optimizeAsked(s: { optimizeSpeechProvider: string }): boolean {
+  return s.optimizeSpeechProvider !== '';
 }
 
 /** Whether a run on this plan optimizes: nothing blocks it, and the text passes from one unit to another. */

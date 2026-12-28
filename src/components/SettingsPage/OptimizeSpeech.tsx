@@ -106,16 +106,16 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   // Recompute whenever a service's model list comes, from `prepareSpeechOptimize` or the options below,
   // so the disclosed recipient uses the exact same resolution path and data as Start's `optimizeTargetFromStore`.
   const modelIdsVersion = useSyncExternalStore(subscribeListedModels, listedModelsVersion, listedModelsVersion);
-  // Nothing of mine is spoken: the reason review before speaking gives for the same thing.
-  const review = switches.reviewSpeech;
-  const notSpoken = review.dim ? review.row.greyed : undefined;
+  // Nothing of mine is translated: the reason the switch that speaks it gives for the same thing. Spoken or not, it is polished.
+  const { otherHears } = switches;
+  const notTranslated = otherHears.dim ? otherHears.row.greyed : undefined;
   useEffect(() => {
-    if (!provider || notSpoken || blocked) return;
+    if (!provider || notTranslated || blocked) return;
     // Superseded preparation (credentials/provider change or unmount) is aborted so a stale key's list never overwrites a newer one.
     const controller = new AbortController();
     void prepareSpeechOptimize(SIGNED_OUT_AUTH, undefined, controller.signal);
     return () => { controller.abort(); };
-  }, [provider, notSpoken, blocked, entry]);
+  }, [provider, notTranslated, blocked, entry]);
   const optimizeTarget = useMemo(
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerId),
     [providerEntries, providerId, modelIdsVersion],
@@ -126,7 +126,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
     ? t('simpleConfig.optimizeSpeechOneService', 'This service translates and speaks in one step, so its translation cannot be optimized before it is spoken. Choose separate services for translation and speech. Your setting is kept.')
     : blocked === 'text_model'
     ? t('simpleConfig.optimizeSpeechTextModel', 'This translation service is a text model itself, so its translation does not need a second pass. Your setting is kept.')
-    : notSpoken;
+    : notTranslated;
   // What adding it chooses: the first service set up in Accounts and keys, or the first there is, which says what it needs.
   const firstChoice = offered.find((p) => providerEntries[p.id] && !credentialsMissing(p, false)) ?? offered[0];
   // This device translates, and polishing would send the words off it: said before it is added.
@@ -162,7 +162,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
 
   if (!provider) {
     // Where it could not run there is nothing to add.
-    if (blocked || notSpoken || !firstChoice) return null;
+    if (blocked || notTranslated || !firstChoice) return null;
     return (
       <div className="lineup-optimize-add" id="lineup-optimize-section">
         <button type="button" ref={addRef} disabled={locked} title={lockedByRun} onClick={() => { moveFocus.current = true; choose(firstChoice.id); }}>
@@ -175,17 +175,17 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   }
   const service = TEXT_MODEL_IDS[provider.id]!;
   return (
-    <div className={`lineup-stage lineup-optimize${blocked || notSpoken ? ' is-dim' : ''}`} id="lineup-optimize-section">
+    <div className={`lineup-stage lineup-optimize${blocked || notTranslated ? ' is-dim' : ''}`} id="lineup-optimize-section">
       <div className="lineup-stage__row">
         <div className="lineup-stage__head">
           <span className="lineup-stage__name">{title}</span>
-          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translations natural and fix obvious word errors before they are spoken.')} position="top">
+          <Tooltip content={t('simpleConfig.optimizeSpeechAid', 'Use your text model to make my translations natural and fix obvious word errors.')} position="top">
             <CircleHelp className="tooltip-trigger" size={14} />
           </Tooltip>
           <em className="lineup-stage__state is-unused">{t('simpleConfig.optimizeSpeechOptional', 'Optional')}</em>
         </div>
         <div className="lineup-optimize__choice">
-          <select ref={selectRef} className="select-dropdown provider-select" value={provider.id} disabled={locked || Boolean(blocked || notSpoken)} title={lockedByRun}
+          <select ref={selectRef} className="select-dropdown provider-select" value={provider.id} disabled={locked || Boolean(blocked || notTranslated)} title={lockedByRun}
             aria-label={title} aria-describedby={reason ? reasonId : undefined} onChange={(e) => choose(e.target.value)}>
             {rich && <button type="button"><selectedcontent /></button>}
             {offered.map((p) => <ProviderOption key={p.id} model={{ id: p.id, name: nameOf(p.id), icon: p.icon }} rich={rich} />)}
@@ -202,24 +202,26 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
           <span>{reason}</span>
         </p>
       )}
-      {!blocked && !notSpoken && (
+      {!blocked && !notTranslated && (
         <>
           {leavesDeviceNote}
           {optimizeTarget ? (
             <>
               <p className="lineup-optimize__note">
-                {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence before it is spoken.', { provider: recipient, model: optimizeTarget.model })}
+                {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence.', { provider: recipient, model: optimizeTarget.model })}
               </p>
-              <p className="lineup-optimize__note">
-                <Info size={14} aria-hidden="true" />
-                <span>{t('simpleConfig.optimizeSpeechDelay', 'Polishing makes speech start a little later, usually a second or two.')}</span>
-              </p>
+              {otherHears.on && (
+                <p className="lineup-optimize__note">
+                  <Info size={14} aria-hidden="true" />
+                  <span>{t('simpleConfig.optimizeSpeechDelay', 'Polishing makes speech start a little later, usually a second or two.')}</span>
+                </p>
+              )}
             </>
           ) : (
             <p className="lineup-optimize__note">
               <Info size={14} aria-hidden="true" />
               <span>
-                {t('simpleConfig.optimizeSpeechNeedsTextModel', 'Not ready yet, so translations are spoken as they are. It needs a key or address, and a model chosen in the options below.')}
+                {t('simpleConfig.optimizeSpeechNeedsTextModel', 'Not ready yet, so translations are used as they are. It needs a key or address, and a model chosen in the options below.')}
                 {' '}<button type="button" className="lineup-optimize__link" onClick={() => navigateToSettings(providerTarget(provider.id))}>{t('settingsPage.categories.accounts', 'Accounts and keys')}</button>
               </span>
             </p>

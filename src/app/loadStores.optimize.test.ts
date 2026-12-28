@@ -115,18 +115,16 @@ describe('prepareSpeechOptimize', () => {
     expect(textModelList).not.toHaveBeenCalled();
   });
 
-  it('does nothing when optimization or speech is off', async () => {
-    for (const off of [{ optimizeSpeechProvider: '', textOnly: false }, { optimizeSpeechProvider: 'openai_text', textOnly: true }]) {
-      useSettingsStore.setState({ ...off, reviewSpeech: true });
-      const load = vi.fn(async () => {});
-      useProviderStore.setState({ load: load as never });
-      await prepareSpeechOptimize(auth);
-      expect(load, JSON.stringify(off)).not.toHaveBeenCalled();
-      expect(textModelList).not.toHaveBeenCalled();
-    }
+  it('does nothing when polish is off', async () => {
+    useSettingsStore.setState({ optimizeSpeechProvider: '' });
+    const load = vi.fn(async () => {});
+    useProviderStore.setState({ load: load as never });
+    await prepareSpeechOptimize(auth);
+    expect(load).not.toHaveBeenCalled();
+    expect(textModelList).not.toHaveBeenCalled();
   });
 
-  it('does nothing where nothing of mine is translated aloud: only the other side runs, or my Translate is off', async () => {
+  it('does nothing where nothing of mine is translated: only the other side runs, or my Translate is off', async () => {
     const entries = Object.fromEntries(['soniox', 'edge'].map((id) => {
       const p = presentProviders().find((x) => x.id === id)!;
       return [id, { settings: p.settings.defaults, credentials: {}, pair: { source: 'en', target: 'ja' } }];
@@ -152,8 +150,8 @@ describe('prepareSpeechOptimize', () => {
     }
   });
 
-  it('prepares the chosen service with review before speaking off too', async () => {
-    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', reviewSpeech: false, textOnly: false });
+  it.each([{ reviewSpeech: false, textOnly: false }, { reviewSpeech: true, textOnly: true }])('prepares the chosen service whether or not it is reviewed or spoken: %o', async (how) => {
+    useSettingsStore.setState({ optimizeSpeechProvider: 'openai_text', ...how });
     const load = vi.fn(async () => {});
     useProviderStore.setState({ load: load as never });
     await prepareSpeechOptimize(auth);

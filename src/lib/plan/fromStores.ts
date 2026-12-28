@@ -66,7 +66,7 @@ function runningLegs(): readonly LegName[] {
 }
 
 /**
- * Whether my translation is polished before it is spoken, as the settings ask: then a provider that would translate
+ * Whether my translation is polished, as the settings ask, spoken or not: then a provider that would translate
  * and speak in one unit does them in two, where it can (`ComposeInput.speechApart`).
  */
 function speechApartFor(legs: readonly LegName[], mineTranslates: boolean): boolean {

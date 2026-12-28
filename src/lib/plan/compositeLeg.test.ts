@@ -886,13 +886,14 @@ describe('startComposite over a text unit and a speech unit: polish', () => {
     expect(only(h.calls, 'voice.speak')).toEqual([]);
   });
 
-  it('polishes nothing for a leg that does not speak: its rows go up and close as they come', async () => {
+  it('polishes a leg that does not speak too: its row takes the polished words, and no voice is started', async () => {
     const p = polisher();
     const h = leg({ speechOptimizer: p.optimizer, context: { ...SPEAKS, speech: false } });
     await h.starting;
     translate(h.emit(), 2, '生の訳です。');
-    expect(p.asked).toEqual([]);
-    expect(row(h, 2)).toEqual([{ ref: 2, text: '生の訳です。', stableLen: 6 }, 'closed']);
+    await p.answer(0, '磨いた訳です。');
+    expect(row(h, 2).slice(-2)).toEqual([{ ref: 2, text: '磨いた訳です。', polishing: false, polishedFrom: '生の訳です。' }, 'closed']);
+    expect(spoken(h)).toEqual([]);
   });
 });
 

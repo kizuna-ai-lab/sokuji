@@ -24,7 +24,7 @@ export interface ComposeInput {
    */
   catalog?: readonly ProviderCaps[];
   /**
-   * Something comes between the translation and the voice (the translation is polished before it is spoken): a host
+   * Something comes between the translation and the voice (the translation is polished, `optimizeSpeech`): a host
    * that would serve both with one unit serves them with two, where it has them. One that has not keeps its one unit.
    */
   speechApart?: boolean;
