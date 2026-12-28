@@ -528,7 +528,7 @@
     "reviewSpeech": "Review before speaking",
     "optimizeSpeech": "Polish translation",
     "optimizeSpeechAid": "Use your text model to make my translations natural and fix obvious word errors.",
-    "optimizeSpeechOneService": "This service translates and speaks in one step, so its translation cannot be optimized before it is spoken. Choose separate services for translation and speech. Your setting is kept.",
+    "optimizeSpeechOneService": "This service translates and speaks in one step, so its translation cannot be optimized. Choose separate services for translation and speech. Your setting is kept.",
     "optimizeSpeechTextModel": "This translation service is a text model itself, so its translation does not need a second pass. Your setting is kept.",
     "optimizeSpeechLeavesDevice": "Translation runs on this device. With this on, what was heard and its translation leave this computer for the text-model service.",
     "optimizeSpeechNeedsTextModel": "Not ready yet, so translations are used as they are. It needs a key or address, and a model chosen in the options below.",

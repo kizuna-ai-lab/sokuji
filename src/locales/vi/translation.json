@@ -528,7 +528,7 @@
     "reviewSpeech": "Xem lại trước khi nói",
     "optimizeSpeech": "Cải thiện bản dịch",
     "optimizeSpeechAid": "Dùng mô hình văn bản của bạn để bản dịch của tôi tự nhiên hơn và sửa lỗi từ rõ ràng.",
-    "optimizeSpeechOneService": "Dịch vụ này dịch và nói trong một bước, nên không thể cải thiện bản dịch trước khi được nói ra. Hãy chọn dịch vụ riêng cho phần dịch và giọng nói. Cài đặt của bạn vẫn được giữ.",
+    "optimizeSpeechOneService": "Dịch vụ này dịch và nói trong một bước, nên không thể cải thiện bản dịch. Hãy chọn dịch vụ riêng cho phần dịch và giọng nói. Cài đặt của bạn vẫn được giữ.",
     "optimizeSpeechTextModel": "Dịch vụ dịch này vốn là một mô hình văn bản, nên bản dịch không cần cải thiện thêm lần nữa. Cài đặt của bạn vẫn được giữ.",
     "optimizeSpeechLeavesDevice": "Việc dịch diễn ra trên thiết bị này. Khi bật tùy chọn này, nội dung nghe được và bản dịch sẽ rời khỏi máy tính này để gửi đến dịch vụ mô hình văn bản.",
     "optimizeSpeechNeedsTextModel": "Chưa sẵn sàng nên bản dịch được dùng nguyên như cũ. Cần có khóa hoặc địa chỉ và một mô hình được chọn trong các tùy chọn bên dưới.",

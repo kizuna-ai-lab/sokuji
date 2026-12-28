@@ -528,7 +528,7 @@
     "reviewSpeech": "말하기 전 검토",
     "optimizeSpeech": "번역 다듬기",
     "optimizeSpeechAid": "텍스트 모델로 내 번역을 자연스럽게 다듬고 명백한 단어 오류를 고칩니다.",
-    "optimizeSpeechOneService": "이 서비스는 번역과 말하기를 한 번에 처리하므로 말하기 전에 번역을 다듬을 수 없습니다. 번역과 음성에 서로 다른 서비스를 선택하세요. 이 설정은 유지됩니다.",
+    "optimizeSpeechOneService": "이 서비스는 번역과 말하기를 한 번에 처리하므로 번역을 다듬을 수 없습니다. 번역과 음성에 서로 다른 서비스를 선택하세요. 이 설정은 유지됩니다.",
     "optimizeSpeechTextModel": "이 번역 서비스 자체가 텍스트 모델이므로 번역을 다시 다듬을 필요가 없습니다. 이 설정은 유지됩니다.",
     "optimizeSpeechLeavesDevice": "번역은 이 기기에서 이루어집니다. 켜면 들은 내용과 번역이 이 컴퓨터를 벗어나 텍스트 모델 서비스로 전송됩니다.",
     "optimizeSpeechNeedsTextModel": "아직 준비되지 않아 번역을 그대로 사용합니다. 키나 주소를 입력하고 아래 옵션에서 모델을 선택해야 합니다.",

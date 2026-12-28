@@ -528,7 +528,7 @@
     "reviewSpeech": "Granska innan du talar",
     "optimizeSpeech": "Förbättra översättningen",
     "optimizeSpeechAid": "Använd din textmodell för att göra mina översättningar naturliga och rätta uppenbara ordfel.",
-    "optimizeSpeechOneService": "Den här tjänsten översätter och talar i ett steg, så översättningen kan inte förbättras innan den sägs. Välj separata tjänster för översättning och tal. Din inställning sparas.",
+    "optimizeSpeechOneService": "Den här tjänsten översätter och talar i ett steg, så översättningen kan inte förbättras. Välj separata tjänster för översättning och tal. Din inställning sparas.",
     "optimizeSpeechTextModel": "Den här översättningstjänsten är själv en textmodell, så översättningen behöver ingen andra omgång. Din inställning sparas.",
     "optimizeSpeechLeavesDevice": "Översättningen görs på den här enheten. När detta är på lämnar det som hördes och översättningen den här datorn och skickas till textmodelltjänsten.",
     "optimizeSpeechNeedsTextModel": "Inte redo än, så översättningarna används som de är. Det behövs en nyckel eller adress och en modell som väljs i alternativen nedan.",

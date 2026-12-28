@@ -528,7 +528,7 @@
     "reviewSpeech": "Controleren vóór spreken",
     "optimizeSpeech": "Vertaling verbeteren",
     "optimizeSpeechAid": "Je tekstmodel gebruiken om mijn vertalingen natuurlijk te maken en duidelijke woordfouten te herstellen.",
-    "optimizeSpeechOneService": "Deze dienst vertaalt en spreekt in één stap, dus de vertaling kan niet worden verbeterd voordat ze wordt uitgesproken. Kies aparte diensten voor vertaling en spraak. Je instelling blijft bewaard.",
+    "optimizeSpeechOneService": "Deze dienst vertaalt en spreekt in één stap, dus de vertaling kan niet worden verbeterd. Kies aparte diensten voor vertaling en spraak. Je instelling blijft bewaard.",
     "optimizeSpeechTextModel": "Deze vertaaldienst is zelf een tekstmodel, dus de vertaling heeft geen tweede ronde nodig. Je instelling blijft bewaard.",
     "optimizeSpeechLeavesDevice": "De vertaling gebeurt op dit apparaat. Als je dit aanzet, verlaten wat is gehoord en de vertaling deze computer en gaan ze naar de tekstmodeldienst.",
     "optimizeSpeechNeedsTextModel": "Nog niet klaar, dus vertalingen worden ongewijzigd gebruikt. Er is een sleutel of adres nodig, en een model dat je hieronder bij de opties kiest.",

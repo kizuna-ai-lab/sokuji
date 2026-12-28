@@ -528,7 +528,7 @@
     "reviewSpeech": "Sprawdź przed mówieniem",
     "optimizeSpeech": "Popraw tłumaczenie",
     "optimizeSpeechAid": "Użyj swojego modelu tekstowego, aby moje tłumaczenia brzmiały naturalnie, i popraw oczywiste błędy w słowach.",
-    "optimizeSpeechOneService": "Ta usługa tłumaczy i mówi w jednym kroku, więc tłumaczenia nie można poprawić przed wypowiedzeniem. Wybierz osobne usługi do tłumaczenia i mowy. Twoje ustawienie zostanie zachowane.",
+    "optimizeSpeechOneService": "Ta usługa tłumaczy i mówi w jednym kroku, więc tłumaczenia nie można poprawić. Wybierz osobne usługi do tłumaczenia i mowy. Twoje ustawienie zostanie zachowane.",
     "optimizeSpeechTextModel": "Ta usługa tłumaczeniowa sama jest modelem tekstowym, więc tłumaczenie nie wymaga drugiej poprawki. Twoje ustawienie zostanie zachowane.",
     "optimizeSpeechLeavesDevice": "Tłumaczenie odbywa się na tym urządzeniu. Po włączeniu tej opcji to, co usłyszano, i jego tłumaczenie opuszczają ten komputer i trafiają do usługi modelu tekstowego.",
     "optimizeSpeechNeedsTextModel": "Jeszcze niegotowe, więc tłumaczenia są używane bez zmian. Potrzebny jest klucz lub adres oraz model wybrany w opcjach poniżej.",

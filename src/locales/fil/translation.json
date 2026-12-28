@@ -528,7 +528,7 @@
     "reviewSpeech": "Review before speaking",
     "optimizeSpeech": "Pagandahin ang salin",
     "optimizeSpeechAid": "Gamitin ang iyong text model para maging natural ang mga salin ko at itama ang mga halatang mali sa salita.",
-    "optimizeSpeechOneService": "Sabay na nagsasalin at nagsasalita ang serbisyong ito, kaya hindi mapapaganda ang salin bago ito sabihin. Pumili ng magkahiwalay na serbisyo para sa salin at pananalita. Mananatili ang iyong setting.",
+    "optimizeSpeechOneService": "Sabay na nagsasalin at nagsasalita ang serbisyong ito, kaya hindi mapapaganda ang salin. Pumili ng magkahiwalay na serbisyo para sa salin at pananalita. Mananatili ang iyong setting.",
     "optimizeSpeechTextModel": "Text model na mismo ang serbisyong ito sa pagsasalin, kaya hindi na kailangang pagandahin ulit ang salin. Mananatili ang iyong setting.",
     "optimizeSpeechLeavesDevice": "Sa device na ito ginagawa ang pagsasalin. Kapag naka-on ito, lalabas sa computer na ito ang narinig at ang salin nito papunta sa serbisyo ng text model.",
     "optimizeSpeechNeedsTextModel": "Hindi pa handa, kaya ginagamit ang mga salin nang walang pagbabago. Kailangan ng key o address, at ng modelong pinili sa mga opsyon sa ibaba.",

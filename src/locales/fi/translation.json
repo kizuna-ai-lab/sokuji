@@ -528,7 +528,7 @@
     "reviewSpeech": "Tarkista ennen puhumista",
     "optimizeSpeech": "Paranna käännöstä",
     "optimizeSpeechAid": "Käytä tekstimalliasi tekemään käännöksistäni luontevia ja korjaamaan selvät sanavirheet.",
-    "optimizeSpeechOneService": "Tämä palvelu kääntää ja puhuu yhdessä vaiheessa, joten käännöstä ei voi parantaa ennen puhumista. Valitse käännökselle ja puheelle eri palvelut. Asetuksesi säilyy.",
+    "optimizeSpeechOneService": "Tämä palvelu kääntää ja puhuu yhdessä vaiheessa, joten käännöstä ei voi parantaa. Valitse käännökselle ja puheelle eri palvelut. Asetuksesi säilyy.",
     "optimizeSpeechTextModel": "Tämä käännöspalvelu on itsekin tekstimalli, joten käännös ei tarvitse toista kierrosta. Asetuksesi säilyy.",
     "optimizeSpeechLeavesDevice": "Käännös tehdään tällä laitteella. Kun tämä on käytössä, kuultu puhe ja sen käännös lähtevät tältä tietokoneelta tekstimallipalveluun.",
     "optimizeSpeechNeedsTextModel": "Ei vielä valmis, joten käännöksiä käytetään sellaisinaan. Tarvitaan avain tai osoite sekä alla olevista asetuksista valittu malli.",

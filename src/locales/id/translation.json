@@ -528,7 +528,7 @@
     "reviewSpeech": "Tinjau sebelum berbicara",
     "optimizeSpeech": "Sempurnakan terjemahan",
     "optimizeSpeechAid": "Gunakan model teks Anda agar terjemahan saya terdengar alami dan perbaiki kesalahan kata yang jelas.",
-    "optimizeSpeechOneService": "Layanan ini menerjemahkan dan berbicara dalam satu langkah, jadi terjemahannya tidak bisa disempurnakan sebelum diucapkan. Pilih layanan terpisah untuk terjemahan dan suara. Setelan Anda tetap disimpan.",
+    "optimizeSpeechOneService": "Layanan ini menerjemahkan dan berbicara dalam satu langkah, jadi terjemahannya tidak bisa disempurnakan. Pilih layanan terpisah untuk terjemahan dan suara. Setelan Anda tetap disimpan.",
     "optimizeSpeechTextModel": "Layanan terjemahan ini sendiri adalah model teks, jadi terjemahannya tidak perlu disempurnakan lagi. Setelan Anda tetap disimpan.",
     "optimizeSpeechLeavesDevice": "Penerjemahan berjalan di perangkat ini. Jika ini diaktifkan, ucapan yang terdengar dan terjemahannya keluar dari komputer ini ke layanan model teks.",
     "optimizeSpeechNeedsTextModel": "Belum siap, jadi terjemahan digunakan apa adanya. Diperlukan kunci atau alamat, dan model yang dipilih di opsi di bawah.",

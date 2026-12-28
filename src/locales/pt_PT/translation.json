@@ -528,7 +528,7 @@
     "reviewSpeech": "Rever antes de falar",
     "optimizeSpeech": "Melhorar a tradução",
     "optimizeSpeechAid": "Utilizar o seu modelo de texto para tornar as minhas traduções naturais e corrigir erros evidentes de palavras.",
-    "optimizeSpeechOneService": "Este serviço traduz e fala num só passo, pelo que a tradução não pode ser melhorada antes de ser dita. Escolha serviços separados para a tradução e a fala. A sua definição é mantida.",
+    "optimizeSpeechOneService": "Este serviço traduz e fala num só passo, pelo que a tradução não pode ser melhorada. Escolha serviços separados para a tradução e a fala. A sua definição é mantida.",
     "optimizeSpeechTextModel": "Este serviço de tradução já é um modelo de texto, pelo que a tradução não precisa de uma segunda passagem. A sua definição é mantida.",
     "optimizeSpeechLeavesDevice": "A tradução é feita neste dispositivo. Com esta opção ativada, o que foi ouvido e a tradução saem deste computador para o serviço do modelo de texto.",
     "optimizeSpeechNeedsTextModel": "Ainda não está pronto, pelo que as traduções são usadas tal como estão. É necessária uma chave ou um endereço e um modelo escolhido nas opções abaixo.",
