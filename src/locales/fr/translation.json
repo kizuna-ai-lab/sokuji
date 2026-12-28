@@ -528,7 +528,7 @@
     "reviewSpeech": "Vérifier avant de parler",
     "optimizeSpeech": "Améliorer la traduction",
     "optimizeSpeechAid": "Utiliser votre modèle de texte pour rendre mes traductions plus naturelles et corriger les erreurs de mots évidentes.",
-    "optimizeSpeechOneService": "Ce service traduit et parle en une seule étape : la traduction ne peut donc pas être améliorée avant d’être dite. Choisissez des services distincts pour la traduction et la voix. Votre réglage est conservé.",
+    "optimizeSpeechOneService": "Ce service traduit et parle en une seule étape : la traduction ne peut donc pas être améliorée. Choisissez des services distincts pour la traduction et la voix. Votre réglage est conservé.",
     "optimizeSpeechTextModel": "Ce service de traduction est lui-même un modèle de texte : sa traduction n’a pas besoin d’un second passage. Votre réglage est conservé.",
     "optimizeSpeechLeavesDevice": "La traduction se fait sur cet appareil. Si vous activez cette option, ce qui a été entendu et sa traduction quittent cet ordinateur pour le service de modèle de texte.",
     "optimizeSpeechNeedsTextModel": "Pas encore prêt : les traductions sont utilisées telles quelles. Il faut une clé ou une adresse, et un modèle choisi dans les options ci-dessous.",

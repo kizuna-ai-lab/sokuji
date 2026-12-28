@@ -528,7 +528,7 @@
     "reviewSpeech": "Konuşmadan önce incele",
     "optimizeSpeech": "Çeviriyi iyileştir",
     "optimizeSpeechAid": "Çevirilerimi doğal hâle getirmek ve belirgin sözcük hatalarını düzeltmek için metin modelinizi kullanır.",
-    "optimizeSpeechOneService": "Bu hizmet çeviriyi ve konuşmayı tek adımda yapar; bu nedenle çeviri söylenmeden önce iyileştirilemez. Çeviri ve konuşma için ayrı hizmetler seçin. Ayarınız korunur.",
+    "optimizeSpeechOneService": "Bu hizmet çeviriyi ve konuşmayı tek adımda yapar; bu nedenle çeviri iyileştirilemez. Çeviri ve konuşma için ayrı hizmetler seçin. Ayarınız korunur.",
     "optimizeSpeechTextModel": "Bu çeviri hizmetinin kendisi bir metin modelidir; bu nedenle çevirinin ikinci kez işlenmesi gerekmez. Ayarınız korunur.",
     "optimizeSpeechLeavesDevice": "Çeviri bu cihazda yapılır. Bu açıkken duyulanlar ve çevirisi bu bilgisayardan çıkıp metin modeli hizmetine gönderilir.",
     "optimizeSpeechNeedsTextModel": "Henüz hazır değil, bu yüzden çeviriler olduğu gibi kullanılır. Bir anahtar veya adres ve aşağıdaki seçeneklerden seçilmiş bir model gerekir.",

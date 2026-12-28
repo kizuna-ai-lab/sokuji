@@ -123,7 +123,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   const nameOf = (id: string) => t(providerNameKey(id), id);
   const recipient = optimizeTarget?.baseUrl ? `${nameOf(providerId)} (${optimizeTarget.baseUrl})` : nameOf(providerId);
   const reason = blocked === 'one_service'
-    ? t('simpleConfig.optimizeSpeechOneService', 'This service translates and speaks in one step, so its translation cannot be optimized before it is spoken. Choose separate services for translation and speech. Your setting is kept.')
+    ? t('simpleConfig.optimizeSpeechOneService', 'This service translates and speaks in one step, so its translation cannot be optimized. Choose separate services for translation and speech. Your setting is kept.')
     : blocked === 'text_model'
     ? t('simpleConfig.optimizeSpeechTextModel', 'This translation service is a text model itself, so its translation does not need a second pass. Your setting is kept.')
     : notTranslated;
