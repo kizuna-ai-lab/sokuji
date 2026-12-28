@@ -1,3 +1,5 @@
+import de from '../../locales/de/translation.json';
+import ja from '../../locales/ja/translation.json';
 import { describe, expect, it, vi } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,6 +90,13 @@ describe('the settings categories', () => {
     expect(filterCategories('polish', t).map((c) => c.id)).toEqual(['lineup']);
     const named = (key: string) => (key === 'simpleConfig.optimizeSpeech' ? '润色译文' : key);
     expect(filterCategories('润色', named).map((c) => c.id)).toEqual(['lineup']);
+    // The card's own title, which some languages word unlike the line that adds it.
+    for (const locale of [de, ja]) {
+      const title = locale.settingsPage.lineup.stages.optimize;
+      expect(locale.simpleConfig.optimizeSpeech).not.toContain(title);
+      const words: Record<string, string> = { 'settingsPage.lineup.stages.optimize': title, 'simpleConfig.optimizeSpeech': locale.simpleConfig.optimizeSpeech };
+      expect(filterCategories(title, (key) => words[key] ?? key).map((c) => c.id)).toEqual(['lineup']);
+    }
   });
 
   // Three views (spec 2026-12-09): the Display page is found by their names, as its search words say.

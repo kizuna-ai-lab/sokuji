@@ -668,6 +668,9 @@ describe('bin, purge and space', () => {
     const file = s.createTranscript({ recordId: A, origin: { service: 'soniox', kind: 'file' } });
     s.appendSentences({ transcriptId: file, sentences: [{ ...sent(1, 'Hi.'), translation: '嗨。' }] });
     expect(s.getRecord(A).textBytes).toBe(12 + 3 + 6);
+    // A polished translation is kept with the one it came from.
+    s.putSegments({ recordId: A, leg: 'speaker', segments: [{ id: `${A}:speaker:2`, ref: 2, side: 'translation', text: 'Hello.', polishedFrom: 'hello there', final: true, openedAt: 1, marks: [] }] });
+    expect(s.getRecord(A).textBytes).toBe(12 + 3 + 6 + 17);
   });
 
   it('at launch an empty folder without a record is removed and one with files is only named', () => {
