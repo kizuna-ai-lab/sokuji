@@ -75,6 +75,16 @@ interface PolishWait {
   tails: LateSpeech[];
 }
 
+/**
+ * A row that is not polished, whose words for this leg's voice came while an earlier row's were in polish: from the
+ * first of them on, what it says waits, in its own order and languages, until every earlier row was read or dropped.
+ */
+interface HeldRow {
+  /** The optimizer's Clears when it began to wait: another since drops it. */
+  clears: number;
+  said: Array<{ text: string; span: TextRange; language: string } | 'end'>;
+}
+
 type LateSpeech = Parameters<NonNullable<AdapterEvents['lateSpeech']>>[0];
 
 /** A polished row's text, and what it had before polish where that differs. Past what was polished it stays as it came. */
@@ -135,6 +145,8 @@ export class CompositeLeg {
   private readonly clearedRefs = new Set<Ref>();
   /** Sentences in polish, by ref: each reaches the voice only after every earlier one did, or never will. */
   private readonly polishing = new Map<Ref, PolishWait>();
+  /** Rows not polished that wait behind those, by ref. */
+  private readonly heldRows = new Map<Ref, HeldRow>();
 
   constructor(
     readonly name: LegName,
@@ -147,8 +159,8 @@ export class CompositeLeg {
     this.optimizer = request.context.speech && request.speechOptimizer?.affects(this.name) ? request.speechOptimizer : undefined;
     const optimizer = this.optimizer;
     this.feed = createSpeechFeed({
-      speak: (ref, stretch, span, language) => voices.speak(this, ref, stretch, span, language),
-      end: (ref) => voices.end(this, ref),
+      speak: (ref, stretch, span, language) => this.read(ref, stretch, span, language),
+      end: (ref) => this.readEnd(ref),
     }, () => this.target);
     // The segment goes on first: a voice that answers at once speaks of text the leg already has.
     this.textEvents = {
@@ -179,7 +191,8 @@ export class CompositeLeg {
         }
         if (e.stableLen !== undefined) row.stable = e.stableLen;
         row.snapshots.push(e);
-        if (row.offTarget || (row.language !== undefined && row.language !== this.target)) {
+        // A row Clear emptied stays, to close unread (`closeOptimized`).
+        if ((row.offTarget || (row.language !== undefined && row.language !== this.target)) && row.clears === optimizer!.clears) {
           // Another language's stretches belong to their own voices (in shared Both, the participant's): hand them
           // to the normal feed exactly as they came, never polished into this leg's target or read by the wrong voice.
           this.optimizingRows.delete(e.ref);
@@ -207,8 +220,8 @@ export class CompositeLeg {
           this.latePolishedSpeech(e, polished);
           return;
         }
-        voices.speak(this, e.ref, e.text, e.span, e.language);
-        voices.end(this, e.ref);
+        this.read(e.ref, e.text, e.span, e.language);
+        this.readEnd(e.ref);
       },
       audio: () => this.unexpected('audio'),
       speechRanges: () => this.unexpected('speechRanges'),
@@ -301,6 +314,7 @@ export class CompositeLeg {
     this.ended = true;
     this.feed.reset();
     this.optimizingRows.clear();
+    this.heldRows.clear();
     // Rows still in polish close as they came, before the leg says it is over: nothing is spoken of them now.
     const open = [...this.polishing].sort(([a], [b]) => a - b);
     this.polishing.clear();
@@ -404,12 +418,48 @@ export class CompositeLeg {
     this.events.segmentClosed(wait.close);
   }
 
+  /** Reads a stretch of a row that is not polished: at once, or, for this leg's own voice, behind the earlier rows that wait. */
+  private read(ref: Ref, text: string, span: TextRange, language: string): void {
+    if (this.clearedRefs.has(ref)) return;
+    let held = this.heldRows.get(ref);
+    if (!held && language === this.target && [...this.polishing.keys(), ...this.heldRows.keys()].some((other) => other < ref)) {
+      held = { clears: this.optimizer!.clears, said: [] };
+      this.heldRows.set(ref, held);
+    }
+    if (held) held.said.push({ text, span, language });
+    else this.voices.speak(this, ref, text, span, language);
+  }
+
+  private readEnd(ref: Ref): void {
+    const held = this.heldRows.get(ref);
+    if (held) held.said.push('end');
+    else this.voices.end(this, ref);
+  }
+
+  /** A held row's turn: what it said so far is read, or, after a Clear, only ended. What it says next is read as it comes. */
+  private release(ref: Ref, { clears, said }: HeldRow): void {
+    this.heldRows.delete(ref);
+    const cleared = clears !== this.optimizer?.clears;
+    if (cleared) this.clearedRefs.add(ref);
+    for (const s of said) {
+      if (s === 'end') this.voices.end(this, ref);
+      else if (!cleared) this.voices.speak(this, ref, s.text, s.span, s.language);
+    }
+  }
+
   /**
-   * Hands polished sentences to the voice in sentence order, up to the first still being polished. One that waited is
-   * asked about again as it goes: a Clear meanwhile drops it.
+   * Hands sentences to the voice in sentence order, up to the first still being polished: the polished ones, and those
+   * held behind them. One that waited is asked about again as it goes: a Clear meanwhile drops it.
    */
   private speakPolished(): void {
-    for (const [ref, wait] of [...this.polishing].sort(([a], [b]) => a - b)) {
+    for (const ref of [...this.polishing.keys(), ...this.heldRows.keys()].sort((a, b) => a - b)) {
+      const held = this.heldRows.get(ref);
+      if (held) {
+        this.release(ref, held);
+        continue;
+      }
+      const wait = this.polishing.get(ref);
+      if (!wait) continue;
       if (!wait.done) return;
       this.polishing.delete(ref);
       if (this.ended || wait.spoken === undefined || !this.optimizer?.stillSpeaks(this.name, ref)) continue;
