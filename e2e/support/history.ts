@@ -35,6 +35,9 @@ export function readHistory(userData: string): StoredRecord[] {
   if (!fs.existsSync(file)) return [];
   const db = new DatabaseSync(file, { readOnly: true });
   try {
+    // A kept profile is read before the app opens it, so its database may be from before `polished_from` (version 4).
+    const { polished } = db.prepare("select count(*) as polished from pragma_table_info('segments') where name = 'polished_from'").get() as { polished: number };
+    const polishedFrom = polished > 0 ? 'polished_from' : 'null';
     const records = db.prepare('select * from records').all() as Record<string, unknown>[];
     return records.map((record) => {
       const id = String(record.id);
@@ -47,7 +50,7 @@ export function readHistory(userData: string): StoredRecord[] {
             fileBytes: fs.existsSync(onDisk) ? fs.statSync(onDisk).size : null,
           };
         });
-      const segments = (db.prepare('select side, text, polished_from as polishedFrom, opened_at as openedAt, start_ms as startMs, end_ms as endMs from segments where record_id = ? order by leg, position').all(id) as Record<string, unknown>[])
+      const segments = (db.prepare(`select side, text, ${polishedFrom} as polishedFrom, opened_at as openedAt, start_ms as startMs, end_ms as endMs from segments where record_id = ? order by leg, position`).all(id) as Record<string, unknown>[])
         .map((row) => ({ side: row.side as 'source' | 'translation', text: String(row.text), polishedFrom: row.polishedFrom === null ? null : String(row.polishedFrom), openedAt: Number(row.openedAt),
           startMs: row.startMs === null ? null : Number(row.startMs), endMs: row.endMs === null ? null : Number(row.endMs),
         }));
