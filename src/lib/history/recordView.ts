@@ -34,7 +34,7 @@ export interface RecordRow {
   timeKind: HistoryTimeKind;
   sentences: readonly { n: number; text: string }[];
   translation: string | null;
-  /** The translation as it came, where polish rewrote it (`Segment.polishedFrom`): shown under `translation`. Else null. */
+  /** The translation as it came, where polish rewrote it (`Segment.polishedFrom`): shown under `translation`, or under the sentences where they are the translation. Else null. */
   originalTranslation: string | null;
 }
 
@@ -92,6 +92,10 @@ export function recordRows(o: {
         if (original !== null) originalOf.set(r.segmentId, original);
       }
     }
+  }
+  // A transcript cut from the translation: its rows are the polished words themselves, by their own segments.
+  if (o.textKind === 'translation') {
+    for (const { segments } of o.legs) for (const g of segments) if (g.polishedFrom !== undefined) originalOf.set(g.id, g.polishedFrom);
   }
 
   // Speakers per side by first appearance, and the names given to them.

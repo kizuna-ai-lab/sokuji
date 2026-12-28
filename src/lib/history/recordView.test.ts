@@ -147,12 +147,20 @@ describe('a record\'s transcript rows', () => {
       expect(rows.map((r) => [r.translation, r.originalTranslation])).toEqual([['Uno. Dos.', 'uno dos'], [null, null]]);
     });
 
-    it("is null on a file transcript's own translations and on a transcript cut from the translation", () => {
+    it("is null on a file transcript's own translations", () => {
       const polishedLegs = [leg('speaker', [seg('run:speaker:1', 'source', 'Hello.', 'u1'), polished('run:speaker:2', 'Hola.', 'hola', 'u1')])];
       const file = recordRows({ sentences: [s(1, 'run:speaker:1', 'Hello.', { translation: '你好。' })], legs: polishedLegs, textKind: 'original', labels });
       expect(file[0]).toEqual(expect.objectContaining({ translation: '你好。', originalTranslation: null }));
-      const cut = recordRows({ sentences: [s(1, 'run:speaker:2', 'Hola.')], legs: polishedLegs, textKind: 'translation', labels });
-      expect(cut[0]).toEqual(expect.objectContaining({ translation: null, originalTranslation: null }));
+    });
+
+    // A model that translates speech directly gives no original: the sentences are the translation, polished.
+    it('is the polished segment\'s own on a transcript cut from the translation, once', () => {
+      const rows = recordRows({
+        sentences: [s(1, 'run:speaker:1', 'Uno.'), s(2, 'run:speaker:1', 'Dos.', { speakerByUser: 'u1' }), s(3, 'run:speaker:2', 'Tres.')],
+        legs: [leg('speaker', [polished('run:speaker:1', 'Uno. Dos.', 'uno dos', 'u1'), seg('run:speaker:2', 'translation', 'Tres.', 'u2')])],
+        textKind: 'translation', labels,
+      });
+      expect(rows.map((r) => [r.translation, r.originalTranslation])).toEqual([[null, 'uno dos'], [null, null], [null, null]]);
     });
   });
 

@@ -178,6 +178,17 @@ describe('a record', () => {
     expect(other.querySelector('.record-row__original-translation')).toBeNull();
   });
 
+  // A model that translates speech directly: the sentences are the translation, with no line of their own under them.
+  it('shows it under the sentences of a transcript cut from the translation', async () => {
+    record = { ...record, transcripts: [{ ...record.transcripts[0], textKind: 'translation' }] };
+    port.getSentences = async () => [sentence(1, `${A}:speaker:2`, '可以，我们能做到。', { side: 'mine', speaker: '1' })];
+    port.getLegs = async () => [{ ...legs[0], segments: [{ ...legs[0].segments[1], polishedFrom: '是的，我们可以。' }] }];
+    await renderRecord();
+    const row = (await screen.findByText('可以，我们能做到。')).closest('.record-row') as HTMLElement;
+    expect(row.querySelector('.record-row__translation')).toBeNull();
+    expect(row.querySelector('.record-row__original-translation')).toHaveTextContent('是的，我们可以。');
+  });
+
   it('shows no original translation where nothing was polished', async () => {
     await renderRecord();
     await screen.findByText('Can you ship by Wednesday?');
