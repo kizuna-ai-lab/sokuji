@@ -4,13 +4,14 @@
  * them. Its config is the leg's voice, resolved as the whole local session
  * resolves it; its session is `speechSession.ts`.
  */
+import type { SessionContext } from '../../lib/contract/adapter';
 import type { LegName } from '../../lib/conversation/types';
 import { canonicalTag } from '../../lib/language/code';
-import { localSpeechStagesOf } from '../../lib/lineup/localStages';
+import { localSpeechStagesOf, localTranscriptionStagesOf } from '../../lib/lineup/localStages';
 import { getTtsModelsForLanguage } from '../../lib/local-inference/modelManifest';
 import { SP } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
-import type { AdmittedConfigs, ProviderRefusal, UnitDefinition } from '../../lib/run/types';
+import type { AdmittedConfigs, ProviderRefusal, SharedSettings, UnitDefinition } from '../../lib/run/types';
 import type { LocalCredentials } from './adapter';
 import { buildLocalInference, fitsBudget, localModelsOf, localTts, modelIdsOf, resolveLocal, ttsMissingCode } from './config';
 import { defaultEngines, type LocalEngines } from './engines';
@@ -45,6 +46,16 @@ export function localSpeaks(language: string): boolean {
 }
 
 /**
+ * The recognition model of the other side where it only transcribes: that side has no voice whose config would count
+ * it (`admitLocalSpeech`), and it loads with this leg's.
+ */
+function otherRecognition({ direction }: SessionContext, s: LocalInferenceSettings, shared: SharedSettings): string[] {
+  if (!shared.bothLegs || !shared.sidesDiffer) return [];
+  const { asr } = resolveLocal({ source: direction.target, target: direction.source }, s, localTranscriptionStagesOf(shared.lineUp ?? null), localModelsOf(shared));
+  return asr ? [asr.modelId] : [];
+}
+
+/**
  * The local provider's speech unit: speech, and only when asked for exactly that. The model is the direction's
  * local voice model, resolved as the whole local session resolves it. A leg that should speak and has no model for its target is
  * built silent and says so when it opens, as the whole local session does: its subtitles go on.
@@ -69,7 +80,7 @@ export function createLocalSpeechUnit(deps: LocalSpeechUnitDeps = {}): LocalSpee
       if (shared.speechApart) {
         const text = buildLocalInference({ ...context, speech: false }, s, shared);
         // A direction it cannot hear is the text unit's own refusal to make.
-        if (!('refused' in text)) beside.beside = modelIdsOf({ speaker: text });
+        if (!('refused' in text)) beside.beside = [...modelIdsOf({ speaker: text }), ...otherRecognition(context, s, shared)];
       }
       if (!context.speech) return { off: true, ...beside };
       const { tts } = resolveLocal(context.direction, s, localSpeechStagesOf(shared.lineUp ?? null), localModelsOf(shared));

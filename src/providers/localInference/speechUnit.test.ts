@@ -692,6 +692,15 @@ describe("the local provider's speech unit", () => {
       expect(admitLocalSpeech({ speaker, participant: silent }, [])).toEqual(refused);
     });
 
+    it('counts the recognition of the other side where that side only transcribes: it has no voice to count it with', () => {
+      const speaker = localSpeechUnit.build(ctx(JA_EN, true), SETTINGS, { ...shared(), speechApart: { legSpeaks: true }, bothLegs: true, sidesDiffer: true }) as LocalSpeechConfig;
+      expect(speaker).toMatchObject({ modelId: 'tts-en', beside: ['asr-ja', 'mt', 'asr-en'] });
+      budget(1200);
+      expect(admitLocalSpeech({ speaker }, [])).toBe(true);
+      budget(1199);
+      expect(admitLocalSpeech({ speaker }, [])).toEqual(refused);
+    });
+
     it("over budget by the other side's voice alone, gives that one up and says so, as the one session does", () => {
       const configs = { speaker: built(JA_EN, true), participant: built(EN_JA, true, true) };
       budget(1600);
