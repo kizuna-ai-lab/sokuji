@@ -69,6 +69,16 @@ interface PolishWait {
   closed: boolean;
 }
 
+/**
+ * Polished words in the place of `raw`, with the space around it: a space-delimited script's sentences are joined by
+ * it (a later Soniox translation starts with one). `raw` itself where polish kept its words.
+ */
+function inPlaceOf(raw: string, polished: string): string {
+  const words = polished.trim();
+  if (words === raw.trim()) return raw;
+  return raw.slice(0, raw.length - raw.trimStart().length) + words + raw.slice(raw.trimEnd().length);
+}
+
 /** A segment's text without a stable length: none of it is promised to stay. */
 function unstable(e: Parameters<AdapterEvents['segmentText']>[0]): Parameters<AdapterEvents['segmentText']>[0] {
   if (e.stableLen === undefined) return e;
@@ -302,7 +312,7 @@ export class CompositeLeg {
     const settle = (spoken?: string) => {
       if (this.polishing.get(ref) !== wait) return;
       wait.done = true;
-      if (spoken !== undefined) wait.spoken = spoken;
+      if (spoken !== undefined) wait.spoken = inPlaceOf(raw, spoken);
       this.closeRow(ref, wait);
       this.speakPolished();
     };

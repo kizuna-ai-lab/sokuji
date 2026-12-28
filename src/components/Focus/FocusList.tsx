@@ -86,6 +86,7 @@ export function FocusList({ items, lit, settings, readings, noticeAction, bigCol
                   readings={readings}
                   dim={settings.dimMine && item.leg === 'speaker'}
                   review={review}
+                  polishLines
                 />
               );
             })}

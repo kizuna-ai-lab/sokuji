@@ -671,6 +671,19 @@ describe('startComposite over a text unit and a speech unit: polish', () => {
     expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['同じです。', '失敗します。', '遅いです。']);
   });
 
+  it('keeps the space around a translation it polishes, and counts words kept but for that space as kept', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, ' It is raw.');
+    translate(h.emit(), 4, ' It is the same.');
+    await p.answer(0, 'It is polished.');
+    await p.answer(1, 'It is the same.');
+    expect(row(h, 2).slice(-2)).toEqual([{ ref: 2, text: ' It is polished.', polishing: false, polishedFrom: ' It is raw.' }, 'closed']);
+    expect(row(h, 4)).toEqual([{ ref: 4, text: ' It is the same.' }, { ref: 4, text: ' It is the same.', polishing: true }, 'closed']);
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3], c[4]])).toEqual([[2, ' It is polished.', [0, 16]], [4, ' It is the same.', [0, 16]]]);
+  });
+
   it('speaks sentences in their order: one polished early waits for the one before it, then both go', async () => {
     const p = polisher();
     const h = leg({ speechOptimizer: p.optimizer });
