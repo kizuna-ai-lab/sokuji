@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const nodeRequire = createRequire(import.meta.url);
 const { openDatabase, transaction } = nodeRequire('./history-db.js');
-const { SCHEMA_VERSION } = nodeRequire('./history-schema.js');
+const { MIGRATIONS, SCHEMA_VERSION } = nodeRequire('./history-schema.js');
 
 let dir;
 let file;
@@ -88,6 +88,23 @@ describe('the history database file', () => {
     const { db, version } = openDatabase({ file, migrations: [v1] });
     expect(version).toBe(1);
     expect(db.prepare('select count(*) n from p').get().n).toBe(1);
+    db.close();
+  });
+
+  // Version 4 (optimizeSpeech): a polished translation keeps the words it had before polish rewrote them.
+  it('migrates a version 3 file to version 4: segments gain polished_from, null on the ones already there', () => {
+    const three = openDatabase({ file, migrations: MIGRATIONS.slice(0, 3) }).db;
+    three.exec(`insert into records (id, started_at, state, mode, my_language, target_language, services, app_version)
+      values ('r1', 1, 'closed', 'both', 'zh', 'en', '{}', '0.1.0')`);
+    three.exec(`insert into segments (record_id, id, leg, position, ref, side, text, final, opened_at, marks)
+      values ('r1', 'r1:speaker:1', 'speaker', 0, 1, 'translation', 'Hello.', 1, 10, '[]')`);
+    expect(three.prepare('pragma table_info(segments)').all().map((c) => c.name)).not.toContain('polished_from');
+    three.close();
+    const { db, version, migratedFrom } = openDatabase({ file, migrations: MIGRATIONS.slice(0, 4) });
+    expect([migratedFrom, version]).toEqual([3, 4]);
+    expect(existsSync(`${file}.before-v4`)).toBe(true);
+    expect(db.prepare('pragma table_info(segments)').all().map((c) => c.name)).toContain('polished_from');
+    expect(db.prepare("select text, polished_from from segments where id = 'r1:speaker:1'").get()).toEqual({ text: 'Hello.', polished_from: null });
     db.close();
   });
 });

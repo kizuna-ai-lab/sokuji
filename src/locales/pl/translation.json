@@ -526,6 +526,21 @@
     "swapNotSpoken": "Usługa mowy nie czyta tych języków w odwrotnym kierunku.",
     "textOnly": "Tylko tekst",
     "reviewSpeech": "Sprawdź przed mówieniem",
+    "optimizeSpeech": "Popraw tłumaczenie",
+    "optimizeSpeechAid": "Użyj swojego modelu tekstowego, aby moje tłumaczenia brzmiały naturalnie, i popraw oczywiste błędy w słowach, zanim zostaną wypowiedziane.",
+    "optimizeSpeechOneService": "Ta usługa tłumaczy i mówi w jednym kroku, więc tłumaczenia nie można poprawić przed wypowiedzeniem. Wybierz osobne usługi do tłumaczenia i mowy. Twoje ustawienie zostanie zachowane.",
+    "optimizeSpeechTextModel": "Ta usługa tłumaczeniowa sama jest modelem tekstowym, więc tłumaczenie nie wymaga drugiej poprawki. Twoje ustawienie zostanie zachowane.",
+    "optimizeSpeechLeavesDevice": "Tłumaczenie odbywa się na tym urządzeniu. Po włączeniu tej opcji to, co usłyszano, i jego tłumaczenie opuszczają ten komputer i trafiają do usługi modelu tekstowego.",
+    "optimizeSpeechNeedsTextModel": "Jeszcze niegotowe, więc tłumaczenia są wypowiadane bez zmian. Potrzebny jest klucz lub adres oraz model wybrany w opcjach poniżej.",
+    "optimizeSpeechAdd": "Popraw tłumaczenie (opcjonalnie)",
+    "optimizeSpeechOptional": "Opcjonalnie",
+    "optimizeSpeechScope": "Napisy, zapisy i mowa używają poprawionego tłumaczenia. W rozmowie i w zapisach pierwotne tłumaczenie zostaje pod nim małym drukiem.",
+    "optimizeSpeechPrompt": "Instrukcje poprawiania",
+    "optimizeSpeechPromptAid": "Jak model tekstowy ma dopracować każde tłumaczenie. Pozostaw puste, aby użyć instrukcji domyślnej.",
+    "optimizeSpeechResetPrompt": "Przywróć domyślne",
+    "optimizeSpeechRecipient": "To, co usłyszano, i jego tłumaczenie (oraz Twoje terminy i kontekst, jeśli są ustawione) są wysyłane do {{provider}} ({{model}}), aby dopracować każde zdanie przed jego wypowiedzeniem.",
+    "optimizeSpeechDelay": "Przez poprawianie mowa zaczyna się nieco później, zwykle o sekundę lub dwie.",
+    "optimizeSpeechInClear": "Ten adres używa nieszyfrowanego http://, więc Twoja rozmowa jest wysyłana bez szyfrowania. Używaj go tylko w zaufanej sieci.",
     "reviewSpeechAid": "Wstrzymuje moją przetłumaczoną mowę i pokazuje, co usłyszano i co zostanie powiedziane. Dla każdego zdania wybieram Wyślij lub Pomiń, zanim usłyszy je spotkanie.",
     "reviewSpeechWaiting": "Oczekujące: {{count}}",
     "reviewSpeechHeard": "Usłyszano",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Oczekiwanie na zakończenie poprzedniej sesji. Kliknij, aby anulować.",
     "clickToCancel": "Kliknij, aby anulować",
     "whatIHear": "Co słyszę",
-    "audioSettings": "Ustawienia dźwięku"
+    "audioSettings": "Ustawienia dźwięku",
+    "polishing": "Poprawianie",
+    "polishedFrom": "Pierwotne tłumaczenie"
   },
   "displayView": {
     "cycle": "Widok: {{view}} (kliknij, aby przełączyć na {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Transkrypcja",
         "translation": "Tłumaczenie",
+        "optimize": "Poprawianie",
         "speech": "Mowa",
         "summarisation": "Notatki"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Najniższy",
       "reasoningTooltip": "„Najniższy” prosi o najmniej rozumowania, jakie model przyjmuje, co jest najszybsze. Każdy inny wybór jest wysyłany dokładnie tak, jak jest: jeśli model go odrzuci, zestaw powie o tym przed rozpoczęciem.",
       "notesReasoningTooltip": "„Średni”, domyślny, prosi każdy krok notatek o rozumowanie, z którym go sprawdzono: Niski dla każdej części i notatek w trakcie sesji, Średni do ich ukończenia, a mniej tam, gdzie model przyjmuje mniej. Każdy inny wybór lub wpisana wartość jest wysyłana dokładnie tak przy każdym żądaniu: jeśli model ją odrzuci, karta „Notatki” o tym powie.",
+      "optimizeReasoningTooltip": "Najniższy poziom jest najszybszy. Im więcej model rozumuje, tym dłużej czeka każde zdanie; tłumaczenie niepoprawione w ciągu 5 sekund lub odrzucone przez model jest wypowiadane bez zmian.",
       "reasoningValue": "Lub wpisz wartość wysyłaną bez zmian",
       "listing": "Szukanie modeli…",
       "listEmpty": "Ta usługa nie podaje listy modeli: wpisz nazwę modelu.",

@@ -59,6 +59,8 @@ export interface LocalNativeConfig {
    * {@link speaksWithDefaultVoice}.
    */
   tts?: NativeStageConfig & { speed: number; voice: string; capability: VoiceCapability | null; leg: 'speaker' | 'participant'; defaultVoice?: true };
+  /** The voice this leg's translations are read with, loaded by the speech unit beside this session (`SharedSettings.speechApart`): the engine counts it in its memory budget. */
+  coLoadedTts?: string;
   /** ASR loads before translation (#578 ruling 15). */
   asrFirst: boolean;
   /** As LocalInference's: absent — one job per final; 0 — Auto; 1–5 — a job every N sentences. */
@@ -223,6 +225,8 @@ export function buildLocalNative(
     };
   } else if (context.speech) {
     config.ttsUnavailable = shared.reversed(context.direction) ? 'participant_tts_missing' : 'speaker_tts_missing';
+  } else if (shared.speechApart?.legSpeaks && resolved.tts) {
+    config.coLoadedTts = resolved.tts.modelId;
   }
   return config;
 }

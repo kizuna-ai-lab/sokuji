@@ -12,6 +12,7 @@
 // here, the expanded list through `.row-text`, the Focus view through `.focus-line`. Only the bar's toolbar moves
 // the window (SubtitleBar), so selecting a caption doesn't fight a drag.
 .row-text,
+.row-polish__text,
 .sys-row__text,
 .subtitle-stream__line,
 .focus-line,
@@ -40,6 +41,7 @@
 .record-row__speaker,
 .record-row__text,
 .record-row__translation,
+.record-row__original-translation,
 .record-sentence__original,
 .history-row__meta,
 .record-page__asked,

@@ -526,6 +526,21 @@
     "swapNotSpoken": "この音声サービスは、これらの言語を逆向きには読み上げられません。",
     "textOnly": "テキストのみ",
     "reviewSpeech": "話す前に確認",
+    "optimizeSpeech": "訳文を整える",
+    "optimizeSpeechAid": "テキストモデルを使って、話す前に自分の訳文を自然な表現に整え、明らかな語の誤りを直します。",
+    "optimizeSpeechOneService": "このサービスは翻訳と読み上げを一度に行うため、話す前に訳文を整えられません。翻訳と音声に別々のサービスを選んでください。この設定は保持されます。",
+    "optimizeSpeechTextModel": "この翻訳サービス自体がテキストモデルなので、訳文をもう一度整える必要はありません。この設定は保持されます。",
+    "optimizeSpeechLeavesDevice": "翻訳はこのデバイスで行われます。オンにすると、聞き取った内容と訳文がこのコンピューターからテキストモデルのサービスに送信されます。",
+    "optimizeSpeechNeedsTextModel": "まだ準備ができていないため、訳文はそのまま読み上げられます。キーまたはアドレスを設定し、下のオプションでモデルを選んでください。",
+    "optimizeSpeechAdd": "訳文を整える（任意）",
+    "optimizeSpeechOptional": "任意",
+    "optimizeSpeechScope": "字幕、記録、音声はすべて整えた訳文を使います。会話と記録では、元の訳文が下に小さく残ります。",
+    "optimizeSpeechPrompt": "整え方の指示",
+    "optimizeSpeechPromptAid": "テキストモデルが各訳文をどう整えるかの指示です。空欄にすると既定の指示を使います。",
+    "optimizeSpeechResetPrompt": "既定に戻す",
+    "optimizeSpeechRecipient": "聞き取った内容とその訳文（設定している場合は用語と背景も）を {{provider}}（{{model}}）に送り、話す前に一文ずつ整えます。",
+    "optimizeSpeechDelay": "訳文を整える分、話し始めが少し遅れます（通常 1〜2 秒）。",
+    "optimizeSpeechInClear": "このアドレスは暗号化されない http:// を使うため、会話の内容は暗号化されずに送信されます。信頼できるネットワークでのみ使ってください。",
     "reviewSpeechAid": "翻訳音声をいったん止めて、聞き取った内容とこれから話す内容を表示します。会議に流れる前に、文ごとに「送信」か「スキップ」を選びます。",
     "reviewSpeechWaiting": "{{count}} 件待機中",
     "reviewSpeechHeard": "聞き取った内容",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "前回のセッションの終了を待っています。キャンセルするにはクリック",
     "clickToCancel": "キャンセルするにはクリック",
     "whatIHear": "自分に聞こえる音",
-    "audioSettings": "音声の設定"
+    "audioSettings": "音声の設定",
+    "polishing": "調整中",
+    "polishedFrom": "元の訳文"
   },
   "displayView": {
     "cycle": "表示: {{view}}（クリックで{{next}}に切替）",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "文字起こし",
         "translation": "翻訳",
+        "optimize": "訳文の調整",
         "speech": "音声",
         "summarisation": "メモ"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "最低",
       "reasoningTooltip": "「最低」はモデルが受け付ける最小の推論を求め、最も速くなります。それ以外の選択はそのまま送られます。モデルが受け付けない場合は、開始前に構成の欄でお知らせします。",
       "notesReasoningTooltip": "既定の「中」は、メモの各段階に試したときの推論を求めます。各部分とセッション中のメモには「低」、仕上げには「中」、モデルがそれより少ない推論しか受け付けない場合はそれに合わせます。それ以外の選択や入力した値は、すべてのリクエストにそのまま送られます。モデルが受け付けない場合は「メモ」カードでお知らせします。",
+      "optimizeReasoningTooltip": "「最低」が最速です。推論が多いほど各文の待ち時間が長くなります。5 秒以内に整わない場合やモデルに拒否された場合は、元の訳文を読み上げます。",
       "reasoningValue": "または値を入力（そのまま送信）",
       "listing": "モデルを探しています…",
       "listEmpty": "このサービスはモデルの一覧を返しません。モデル名を入力してください。",

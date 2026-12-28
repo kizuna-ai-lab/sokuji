@@ -133,7 +133,7 @@ export class Conversation {
   private dispatch(event: AdapterEvent): void {
     switch (event.kind) {
       case 'segmentOpened': return this.open(event.payload.ref, event.payload.side, event.payload.origin, event.payload.person);
-      case 'segmentText': return this.text(event.payload.ref, event.payload.text, event.payload.timing, event.payload.language, event.payload.person, event.payload.heard);
+      case 'segmentText': return this.text(event.payload.ref, event.payload.text, event.payload.timing, event.payload.language, event.payload.person, event.payload.heard, event.payload);
       case 'segmentClosed': return this.close(event.payload.ref, event.payload.origin);
       case 'audio': this.audio(event.payload.ref, event.payload.range, event.payload.pcm, event.payload.voice); return;
       case 'speechRanges': return this.ranges(event.payload.ref, event.payload.ranges);
@@ -210,7 +210,8 @@ export class Conversation {
       const dropped = (ref: number, n: number) => { if (n > 0) this.clearedEntries.set(ref, (this.clearedEntries.get(ref) ?? 0) + n); };
       for (const seg of this.segments) dropped(seg.ref, seg.speech.length);
       for (const [ref, list] of this.pending) dropped(ref, list.length);
-      const kept = this.segments.filter((s) => !s.final).map((s) => ({ ...s, text: '', marks: [], speech: [], timing: undefined, heard: undefined }));
+      const kept = this.segments.filter((s) => !s.final)
+        .map(({ polishing: _polishing, polishedFrom: _polishedFrom, ...s }) => ({ ...s, text: '', marks: [], speech: [], timing: undefined, heard: undefined }));
       this.segments = kept;
       this.notices = [];
       this.indexByRef.clear();
@@ -265,17 +266,22 @@ export class Conversation {
     this.touch();
   }
 
-  private text(ref: number, text: string, timing?: SegmentTiming, language?: string, person?: string, heard?: Heard): void {
+  private text(ref: number, text: string, timing?: SegmentTiming, language?: string, person?: string, heard?: Heard,
+    polish: { polishing?: boolean; polishedFrom?: string } = {}): void {
     this.unfilled.delete(ref);
     const i = this.indexByRef.get(ref);
     if (i === undefined) return this.violation(`text for ref ${ref} before it opened`);
     const seg = this.segments[i];
+    // Polishing is said of an open translation only: once final there is nothing left to polish.
+    const polishing = polish.polishing === undefined ? seg.polishing : polish.polishing && !seg.final ? true : undefined;
+    const polishedFrom = polish.polishedFrom ?? seg.polishedFrom;
     if (seg.text === text && sameTiming(seg.timing, timing ?? seg.timing) && (language ?? seg.language) === seg.language
-      && (person ?? seg.person) === seg.person && sameHeard(seg.heard, heard ?? seg.heard)) return;
+      && (person ?? seg.person) === seg.person && sameHeard(seg.heard, heard ?? seg.heard)
+      && polishing === seg.polishing && polishedFrom === seg.polishedFrom) return;
     // A timing-, language-, person- or heard-only snapshot is not growth: a mark there
     // would read as the end of a pause to L2's cut.
     const revision = seg.final;
-    this.replaceText(i, text, { timing, language, person, heard, mark: seg.text !== text });
+    this.replaceText(i, text, { timing, language, person, heard, polishing, polishedFrom, mark: seg.text !== text });
     if (revision) this.clampRanges(i);
   }
 
@@ -383,7 +389,11 @@ export class Conversation {
   // ---- hooks ----
 
   /** Replaces a segment's text, re-anchoring its speech ranges and extending the growth trace. */
-  private replaceText(i: number, text: string, o: { timing?: SegmentTiming; language?: string; person?: string; heard?: Heard; mark: boolean }): void {
+  private replaceText(i: number, text: string, o: {
+    timing?: SegmentTiming; language?: string; person?: string; heard?: Heard; mark: boolean;
+    /** Stated whole (from `text`): absent clears. Not stated: the segment's stay. */
+    polishing?: true; polishedFrom?: string;
+  }): void {
     const seg = this.segments[i];
     const ranges = reanchorRanges(seg.text, text, seg.speech.map((s) => s.range));
     const speech = seg.speech.map((s, k) => (ranges[k] === s.range ? s : { ...s, range: ranges[k] }));
@@ -394,15 +404,22 @@ export class Conversation {
     const marks = o.mark ? pushMark(remapped, this.opts.clock.now(), text.length) : remapped;
     // A stated `heard` is about the new text; the one kept is re-anchored as the marks are when the text was rewritten.
     const heard = o.heard ?? (seg.heard && !grew ? reanchorHeard(seg.text, text, seg.heard) : seg.heard);
+    const { polishing: _polishing, polishedFrom: _polishedFrom, ...rest } = seg;
+    const polishing = 'polishing' in o ? o.polishing : seg.polishing;
+    const polishedFrom = 'polishedFrom' in o ? o.polishedFrom : seg.polishedFrom;
     this.replace(i, {
-      ...seg, text, timing: o.timing ?? seg.timing, language: o.language ?? seg.language, person: o.person ?? seg.person, marks, speech,
+      ...rest, text, timing: o.timing ?? seg.timing, language: o.language ?? seg.language, person: o.person ?? seg.person, marks, speech,
       ...(heard ? { heard } : {}),
+      ...(polishing ? { polishing } : {}),
+      ...(polishedFrom !== undefined ? { polishedFrom } : {}),
     });
   }
 
   /** Marks a segment final, checks its ranges against the now-settled text, and starts punctuation fill-in for it. */
   private markFinal(i: number): void {
-    const seg = { ...this.segments[i], final: true };
+    // A segment closed while polished (a stop, a failed leg) is no longer polishing: it keeps the text it has.
+    const { polishing: _polishing, ...rest } = this.segments[i];
+    const seg = { ...rest, final: true };
     this.replace(i, seg);
     this.clampRanges(i);
     const punctuate = this.opts.punctuate;

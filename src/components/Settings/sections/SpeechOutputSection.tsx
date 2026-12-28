@@ -3,6 +3,7 @@ import React, { useId, useMemo } from 'react';
 import { Info, Play, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import SettingRow from '../shared/SettingRow';
+import './LocalSettingsControls.scss';
 import { useFilteredDevices } from '../shared/hooks';
 import { ownProps, useProviderEntry, useRunPair, useStageProvider } from '../../providers/useProviderEntry';
 import { openLocalVoices } from '../../providers/openTtsSlot';
@@ -86,6 +87,7 @@ function VoiceLine({ leg, locked }: { leg: LegName; locked: boolean }) {
  * own output. Every row reads and writes the stores slice 1 taught the
  * model to read, so what the page shows is what the routing does.
  */
+
 const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActive, className = '' }) => {
   const { t } = useTranslation();
   const { trackEvent } = useAnalytics();
@@ -140,7 +142,6 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
 
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
   const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
-
   const previewOn = (outlet: OutletName) => {
     void getAppAudio()
       .then((app) => app.earPreview(outlet))

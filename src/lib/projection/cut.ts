@@ -67,7 +67,9 @@ export function cutSegment(seg: Segment, settings: CutSettings): Row[] {
   } else {
     ranges = [[0, seg.text.length]];
   }
-  return withoutBlankRanges(seg.text, ranges).map(([start, end], k) => ({
+  const kept = withoutBlankRanges(seg.text, ranges);
+  const last = kept.length - 1;
+  return kept.map(([start, end], k) => ({
     key: `${seg.id}:${k}`,
     segmentId: seg.id,
     side: seg.side,
@@ -78,6 +80,9 @@ export function cutSegment(seg: Segment, settings: CutSettings): Row[] {
     ...(seg.side === 'source' && !seg.final && seg.heard ? { stableEnd: Math.min(end, Math.max(start, seg.heard.stableLen)) } : {}),
     ...(seg.language !== undefined ? { language: seg.language } : {}),
     ...(seg.person !== undefined ? { person: seg.person } : {}),
+    // Said once, under the segment's last row: both are about the segment's whole text.
+    ...(k === last && seg.polishing && !seg.final ? { polishing: true as const } : {}),
+    ...(k === last && seg.polishedFrom !== undefined ? { polishedFrom: seg.polishedFrom } : {}),
   }));
 }
 

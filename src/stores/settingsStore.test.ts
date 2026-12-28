@@ -30,7 +30,10 @@ vi.mock('../services/ServiceFactory', () => ({
 const {
   default: useSettingsStore,
   clampChunkSentences,
+  defaultCommonSettings,
 } = await import('./settingsStore');
+
+const defaultCommonSettingsPrompt = () => defaultCommonSettings.optimizeSpeechPrompt;
 
 describe('settingsStore', () => {
   beforeEach(() => {
@@ -263,6 +266,41 @@ describe('settingsStore', () => {
       resolveSecond({ success: false });
       await Promise.all([savingTrue, savingFalse]);
       expect(useSettingsStore.getState().reviewSpeech).toBe(false);
+    });
+  });
+
+  describe('optimizeSpeech', () => {
+    it('defaults off with the default instruction, and loads stored values', async () => {
+      useSettingsStore.setState({ optimizeSpeechProvider: 'gemini_text', optimizeSpeechPrompt: 'Custom' });
+      mockGetSetting.mockImplementation(async (_key: string, fallback: unknown) => fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().optimizeSpeechProvider).toBe('');
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe(defaultCommonSettingsPrompt());
+
+      mockGetSetting.mockImplementation(async (key: string, fallback: unknown) =>
+        key === 'settings.common.optimizeSpeechProvider' ? 'openai_text' : key === 'settings.common.optimizeSpeechPrompt' ? 'Polish briefly' : fallback);
+      await useSettingsStore.getState().loadSettings();
+      expect(useSettingsStore.getState().optimizeSpeechProvider).toBe('openai_text');
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Polish briefly');
+    });
+
+    it('takes a stored service that is no text model as none', async () => {
+      for (const stored of ['bing', true, 3]) {
+        mockGetSetting.mockImplementation(async (key: string, fallback: unknown) => (key === 'settings.common.optimizeSpeechProvider' ? stored : fallback));
+        await useSettingsStore.getState().loadSettings();
+        expect(useSettingsStore.getState().optimizeSpeechProvider, String(stored)).toBe('');
+      }
+    });
+
+    it('persists the service and the custom instruction', async () => {
+      useSettingsStore.setState({ optimizeSpeechProvider: '', optimizeSpeechPrompt: 'Default' });
+      mockSetSetting.mockResolvedValue({ success: true });
+      await useSettingsStore.getState().setOptimizeSpeechProvider('openai_text');
+      await useSettingsStore.getState().setOptimizeSpeechPrompt('Shorter, natural');
+      expect(useSettingsStore.getState().optimizeSpeechProvider).toBe('openai_text');
+      expect(useSettingsStore.getState().optimizeSpeechPrompt).toBe('Shorter, natural');
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.optimizeSpeechProvider', 'openai_text');
+      expect(mockSetSetting).toHaveBeenCalledWith('settings.common.optimizeSpeechPrompt', 'Shorter, natural');
     });
   });
 

@@ -526,6 +526,21 @@
     "swapNotSpoken": "Perkhidmatan pertuturan tidak membacakan bahasa-bahasa ini dalam arah sebaliknya.",
     "textOnly": "Teks sahaja",
     "reviewSpeech": "Semak sebelum bercakap",
+    "optimizeSpeech": "Perbaik terjemahan",
+    "optimizeSpeechAid": "Gunakan model teks anda supaya terjemahan saya kedengaran semula jadi dan betulkan kesilapan perkataan yang jelas sebelum dituturkan.",
+    "optimizeSpeechOneService": "Perkhidmatan ini menterjemah dan bertutur dalam satu langkah, jadi terjemahannya tidak boleh diperbaik sebelum dituturkan. Pilih perkhidmatan berasingan untuk terjemahan dan pertuturan. Tetapan anda dikekalkan.",
+    "optimizeSpeechTextModel": "Perkhidmatan terjemahan ini sendiri ialah model teks, jadi terjemahannya tidak perlu diperbaik sekali lagi. Tetapan anda dikekalkan.",
+    "optimizeSpeechLeavesDevice": "Terjemahan dibuat pada peranti ini. Apabila ini dihidupkan, perkara yang didengar dan terjemahannya keluar dari komputer ini ke perkhidmatan model teks.",
+    "optimizeSpeechNeedsTextModel": "Belum sedia, jadi terjemahan dituturkan seadanya. Kunci atau alamat diperlukan, serta model yang dipilih dalam pilihan di bawah.",
+    "optimizeSpeechAdd": "Perbaik terjemahan (pilihan)",
+    "optimizeSpeechOptional": "Pilihan",
+    "optimizeSpeechScope": "Sari kata, rekod dan pertuturan semuanya menggunakan terjemahan yang diperbaik. Dalam perbualan dan rekod, terjemahan asal kekal di bawahnya dalam tulisan kecil.",
+    "optimizeSpeechPrompt": "Arahan pembaikan",
+    "optimizeSpeechPromptAid": "Cara model teks menggilap setiap terjemahan. Biarkan kosong untuk menggunakan arahan lalai.",
+    "optimizeSpeechResetPrompt": "Pulihkan lalai",
+    "optimizeSpeechRecipient": "Perkara yang didengar dan terjemahannya (serta istilah dan latar belakang anda, jika ditetapkan) dihantar kepada {{provider}} ({{model}}) untuk menggilap setiap ayat sebelum dituturkan.",
+    "optimizeSpeechDelay": "Pembaikan menyebabkan pertuturan bermula sedikit lewat, biasanya sesaat dua.",
+    "optimizeSpeechInClear": "Alamat ini menggunakan http:// tanpa penyulitan, jadi perbualan anda dihantar tanpa disulitkan. Gunakannya hanya pada rangkaian yang anda percayai.",
     "reviewSpeechAid": "Tahan pertuturan terjemahan saya dan tunjukkan apa yang didengar dan apa yang akan dituturkan. Saya memilih Hantar atau Langkau bagi setiap ayat sebelum mesyuarat mendengarnya.",
     "reviewSpeechWaiting": "{{count}} menunggu",
     "reviewSpeechHeard": "Didengar",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Menunggu sesi sebelumnya tamat. Klik untuk membatalkan.",
     "clickToCancel": "Klik untuk membatalkan",
     "whatIHear": "Apa yang saya dengar",
-    "audioSettings": "Tetapan audio"
+    "audioSettings": "Tetapan audio",
+    "polishing": "Memperbaik",
+    "polishedFrom": "Terjemahan asal"
   },
   "displayView": {
     "cycle": "Paparan: {{view}} (klik untuk menukar ke {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Transkripsi",
         "translation": "Terjemahan",
+        "optimize": "Pembaikan",
         "speech": "Pertuturan",
         "summarisation": "Nota"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Paling rendah",
       "reasoningTooltip": "“Paling rendah” meminta penaakulan paling sedikit yang diterima model, iaitu yang paling pantas. Pilihan lain dihantar tepat seperti adanya: jika model menolaknya, susunan memberitahu sebelum anda bermula.",
       "notesReasoningTooltip": "“Sederhana”, lalai, meminta setiap langkah nota menggunakan penaakulan yang diuji untuknya: Rendah untuk setiap bahagian dan nota semasa sesi, Sederhana untuk menyiapkannya, dan kurang jika model menerima kurang. Pilihan lain, atau nilai yang ditaip, dihantar tepat seperti adanya dalam setiap permintaan: jika model menolaknya, kad “Nota” memberitahu.",
+      "optimizeReasoningTooltip": "Tahap terendah ialah yang terpantas. Lebih banyak model menaakul, lebih lama setiap ayat menunggu; terjemahan yang tidak diperbaik dalam 5 saat, atau ditolak model, dituturkan seadanya.",
       "reasoningValue": "Atau taip nilai, dihantar seperti adanya",
       "listing": "Mencari model…",
       "listEmpty": "Perkhidmatan ini tidak menyenaraikan model: taip nama model.",

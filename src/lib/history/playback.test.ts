@@ -9,7 +9,7 @@ const track = (source: string, offsetMs: number, durationMs: number, over: Parti
 const row = (startMs: number, side: 'mine' | 'other' = 'mine', over: Partial<RecordRow> = {}): RecordRow => ({
   sideKnown: true,
   segmentId: `s${startMs}`, leg: side === 'mine' ? 'speaker' : 'participant', side, speaker: '1', speakerLabel: 'Me', startMs, endMs: startMs + 900,
-  timeKind: 'given', sentences: [{ n: 1, text: 'x' }], translation: null, ...over,
+  timeKind: 'given', sentences: [{ n: 1, text: 'x' }], translation: null, originalTranslation: null, ...over,
 });
 
 describe('playing a record', () => {

@@ -7,6 +7,7 @@ import { useReading } from '../../lib/reading/useReading';
 import { bigSide, formatClock, type FocusBlock, type FocusLine } from '../../lib/view/focus';
 import type { FocusEmphasis, FocusHeader } from '../../lib/view/focusView';
 import { personShade } from '../../lib/view/people';
+import { PolishLine } from '../Conversation/PolishLine';
 import { RubyText } from '../Conversation/RubyText';
 import { SpeechReviewLine } from '../Conversation/SpeechReviewLine';
 import type { SpeechReviewControls } from '../Conversation/SpeechReviewActions';
@@ -31,6 +32,8 @@ export interface FocusExchangeProps {
   newest?: boolean;
   /** Speech reviewed before it plays is decided, and marked, under its exchange (the main window). */
   review?: SpeechReviewControls;
+  /** Polish's mark, then the translation as it came, under the translation (the main window); captions show the polished words only. */
+  polishLines?: boolean;
 }
 
 /** Plain text with its first `played` characters lit. */
@@ -55,7 +58,7 @@ function Lit({ text, played, stable = Infinity }: { text: string; played: number
  * arrives below. The big line carries readings; the small one is plain, sized and coloured from the big one.
  */
 export const FocusExchange = memo(function FocusExchange({
-  block, emphasis, header, played, readings, older, dim, newest, review,
+  block, emphasis, header, played, readings, older, dim, newest, review, polishLines,
 }: FocusExchangeProps) {
   const { t } = useTranslation();
   const big = bigSide(block.mode, emphasis);
@@ -130,6 +133,10 @@ export const FocusExchange = memo(function FocusExchange({
           })}
         </div>
       </div>
+      {/* Under the translation and above its review line, as in the conversation's rows: one per sentence polished. */}
+      {polishLines && block.lines.find((l) => l.side === 'translation')?.rows
+        .filter((row) => row.polishing || row.polishedFrom !== undefined)
+        .map((row) => <PolishLine key={row.key} row={row} />)}
       {review && [...spoken].map(([id, text]) => <SpeechReviewLine key={id} id={id} controls={review} text={spoken.size > 1 ? text.trim() : undefined} />)}
     </div>
   );

@@ -291,6 +291,41 @@
   }
 }
 
+// ── Polish ──
+// Under a translation polish rewrites (`optimizeSpeech`), in line with its words as the review line is: "Polishing"
+// while it runs, then the translation as it came, smaller and quieter than the polished words above it.
+.row-polish {
+  margin: 0;
+  margin-inline-start: 62px;
+  padding-block: 1px;
+  font-size: 12px;
+  line-height: 18px;
+
+  .conversation-row.compact & { margin-inline-start: 16px; }
+  .focus-ex & { margin-inline-start: 0; }
+
+  // Sized from the translation it stood for, so it grows with the user's text size and stays below it.
+  &--original {
+    --polish-of: var(--conversation-font-size, 14px);
+    font-size: max(12px, calc(var(--polish-of) * 0.7));
+    line-height: 1.5;
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 6px;
+    align-items: baseline;
+    color: vars.$text-tertiary;
+  }
+
+  .focus-ex &--original { --polish-of: var(--focus-size, 22px); }
+  .focus-ex:has(.focus-line--translation.focus-line--small) &--original {
+    --polish-of: calc(var(--focus-size, 22px) * var(--focus-small, 0.7));
+  }
+
+  // Beside the text where that leaves it room, else on a line above it; a label wider than the panel breaks.
+  &__label { min-width: 0; overflow-wrap: anywhere; font-size: 0.92em; color: vars.$text-muted; }
+  &__text { flex: 1 1 10em; min-width: 0; overflow-wrap: anywhere; }
+}
+
 // "Dim what I said" does not dim a sentence that waits for the reader.
 .focus-ex.focus-ex--dim:has(.row-review--ready, .row-review--open, .row-review--behind) { opacity: 1; }
 

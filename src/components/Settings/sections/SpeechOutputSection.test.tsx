@@ -18,8 +18,9 @@ vi.mock('react-i18next', async (importOriginal) => ({
   }),
 }));
 vi.mock('../../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
+const settingsWrites = vi.hoisted(() => ({ setSetting: vi.fn(async (_key: string, _value: unknown) => ({ success: true })) }));
 vi.mock('../../../services/ServiceFactory', () => ({
-  ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: async () => ({ success: true }) }) },
+  ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, d: unknown) => d, setSetting: settingsWrites.setSetting }) },
 }));
 const runSpeech = vi.hoisted(() => ({ value: null as boolean | null }));
 vi.mock('../../../app/useRun', () => ({ useRunParticipantSpeech: () => runSpeech.value }));
@@ -84,6 +85,8 @@ beforeEach(() => {
   env.platform = 'electron';
   env.os = 'mac';
   preview.mockClear();
+  settingsWrites.setSetting.mockReset();
+  settingsWrites.setSetting.mockImplementation(async () => ({ success: true }));
   useLineUpStore.setState({ lineUp: null, stored: false });
   pick('soniox');
   useAudioStore.setState({
@@ -105,7 +108,7 @@ const sw = (label: string) => screen.getByRole('switch', { name: label });
 const greyed = (label: string) => row(label).classList.contains('setting-row--greyed');
 
 describe('SpeechOutputSection — the rows', () => {
-  it('is the speech section, with the eight rows in order, under the Speech heading', () => {
+  it('is the speech section, with the seven rows in order, under the Speech heading', () => {
     mount();
     expect(document.getElementById('speech-section')).not.toBeNull();
     expect(screen.getByRole('heading', { name: /Speech/ })).toBeInTheDocument();

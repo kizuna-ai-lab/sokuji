@@ -10,7 +10,7 @@
 import { useWordList } from '../../lib/words/list';
 import { modelTakesWords, wordServiceOf, wordsFor } from '../../lib/words/forService';
 import { effectiveGeminiModel } from '../../providers/gemini/settings';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AudioLines, ChevronDown, ChevronRight, Link2, ListX } from 'lucide-react';
 import { useAnalytics } from '../../lib/analytics';
@@ -55,6 +55,7 @@ import { useAuthContext } from '../providers/useAuthContext';
 import { SpeechSection } from '../Settings/sections/SpeechSection';
 import { asSonioxRegion, SONIOX_REGION_LABELS } from '../../lib/soniox/regions';
 import { LocalVoices } from './LocalVoices';
+import { OptimizeSpeech } from './OptimizeSpeech';
 import { providerTarget } from './accountRows';
 import { targetToCategory } from './categories';
 import type { AnyProvider } from '../../lib/provider/types';
@@ -761,7 +762,8 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
             // The card holding the transcription is the `lineup-transcription` target: what importing a recording needs.
             // `data-stages` lets a target name any stage of a shared card: `lineup-translation` finds the card holding it.
             // Each stage's part of a shared card is `lineup-<stage>-part`, where the drawing's stage names go.
-            <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`} key={stages.join('+')}
+            <Fragment key={stages.join('+')}>
+            <div className={`lineup-stage${joint || partners.length > 0 ? ' is-joint' : ''}`}
               id={`lineup-${first}-section`} data-stages={stages.join(' ')}>
               {joint ? (
                 <>
@@ -790,6 +792,9 @@ export function LineUpCategory({ locked }: CategoryBodyProps) {
                 </>
               )}
             </div>
+            {/* Between the translation and the speech, as it runs; no stage of its own: no session needs it. */}
+            {stages.includes('translation') && <OptimizeSpeech locked={locked} />}
+            </Fragment>
           );
         })}
         {isElectron() && (

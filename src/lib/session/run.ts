@@ -29,6 +29,7 @@ import { namingProvider, type RunNoticeCode } from './codes';
 import type { ConversationInfo } from './conversationSet';
 import type { AnalyticsPort, RunnerDeps, SpeechReviewItem } from './ports';
 import { SpeechOutcomes } from './speechOutcomes';
+import { SpeechOptimizer } from '../textModel/optimize';
 import { createPairCache, DEFAULT_PAIRING } from '../projection/pair';
 import { FLAP_WINDOW_MS } from './reconnect';
 import { reconnectClient } from './reconnectEvents';
@@ -229,6 +230,8 @@ export class Run {
   private readonly speed: PlaybackSpeed;
   /** Whether the speaker's translated speech waits for Send or Skip (`reviewSpeech` needs a port to act on it). */
   private readonly reviewSpeech: boolean;
+  /** Polish of the speaker's translations (`optimizeSpeech`), after translation and before speech; present only with a text model. */
+  private readonly speechOptimizer?: SpeechOptimizer;
   /** Held speaker clips by `leg:ref`, until Send or Skip. */
   private readonly reviewHeld = new Map<string, PendingReview>();
   /** Per leg: speaker clips no sentence owns, until the leg's next translation takes them (`takeUnowned`) or none came in time (`settleUnowned`). */
@@ -316,6 +319,19 @@ export class Run {
       }
     })();
     this.reviewSpeech = shape.reviewSpeech === true && deps.speechReview !== undefined;
+    this.speechOptimizer = shape.optimizeSpeech === true && !shape.textOnly && shape.optimizeModel !== undefined
+      ? new SpeechOptimizer({
+          clock: deps.clock,
+          signal: this.signal,
+          direction: shape.pair,
+          target: shape.optimizeModel,
+          ...(shape.shared.words ? { words: shape.shared.words } : {}),
+          ...(shape.optimizePrompt !== undefined ? { customPrompt: shape.optimizePrompt } : {}),
+          heard: (leg, ref) => this.reviewView(leg).item(ref).source,
+          // Once the run ends nothing more is polished: a sentence still waiting closes as it was translated.
+          canSpeak: () => !this.ending,
+        })
+      : undefined;
     this.reviewOutcomes = new SpeechOutcomes(deps.clock, (id, outcome) => deps.speechReview?.outcome?.(id, outcome));
     // The speech unit's own ceiling for fixed speed, read once with the speed (the shape is frozen at start).
     const { speedLimit } = capabilitiesOf(shape, 'speech');
@@ -428,6 +444,7 @@ export class Run {
       // Which leg this is, told outright: a same-language pair (en → en) gives both legs one direction, which no direction test can tell apart.
       const built = buildPlan(planForLeg(shape, leg), contexts[leg]!, { accounts }, (unit): SharedSettings => ({
         ...sharedOf(unit),
+        ...(planForLeg(shape, leg).speechApart ? { speechApart: { legSpeaks: contexts[leg]!.speech } } : {}),
         reversed: () => leg === 'participant',
       }));
       if ('refused' in built) {
@@ -629,7 +646,10 @@ export class Run {
       ...(shape.frames ? { frames: shape.frames } : {}),
     });
 
-    const planRequest = (leg: LegName) => request(leg, configs[leg]!, (unit: PlannedUnit) => legKeys.get(leg)!.get(unit.provider.id));
+    const planRequest = (leg: LegName) => ({
+      ...request(leg, configs[leg]!, (unit: PlannedUnit) => legKeys.get(leg)!.get(unit.provider.id)),
+      ...(this.speechOptimizer ? { speechOptimizer: this.speechOptimizer } : {}),
+    });
     if (together) {
       const events = { speaker: this.eventsFor('speaker'), participant: this.eventsFor('participant') };
       let sessions: Record<LegName, AdapterSession>;
@@ -1149,8 +1169,12 @@ export class Run {
     this.publishReview();
   }
 
-  /** Live Clear: drops waiting clips and remembers their rows as skipped, so later clips stay discarded. */
+  /**
+   * Live Clear: drops waiting clips and remembers their rows as skipped, so later clips stay discarded. Sentences still
+   * being polished are dropped too: their rows close as they were, and nothing of them is spoken.
+   */
   clearWaitingReview(): void {
+    this.speechOptimizer?.cancelAll();
     for (const key of this.reviewHeld.keys()) this.markSkipped(key);
     if (this.reviewSpeech) {
       // A translation already closed may not have a clip yet: mark its ref too, so a late clip cannot recreate the bar with no text.

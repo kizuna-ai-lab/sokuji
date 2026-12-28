@@ -131,6 +131,21 @@ describe('createProjector', () => {
   });
 });
 
+describe('createProjector — polish marks', () => {
+  it('gives a new entry when a translation goes into polish with the same words, and when its original arrives', () => {
+    const p = createProjector();
+    const src = seg('speaker', { side: 'source', origin: 'p1', text: 'やあ。' });
+    const tr = seg('speaker', { side: 'translation', origin: 'p1', text: 'Hi.', final: false });
+    const [before] = exchanges(p.project([legOf('speaker', [src, tr])], DEFAULT_PROJECTION));
+    const [polishing] = exchanges(p.project([legOf('speaker', [src, { ...tr, polishing: true }])], DEFAULT_PROJECTION));
+    expect(polishing).not.toBe(before);
+    expect(polishing.translation[polishing.translation.length - 1]).toMatchObject({ text: 'Hi.', polishing: true });
+    const [polished] = exchanges(p.project([legOf('speaker', [src, { ...tr, final: true, text: 'Hello.', polishedFrom: 'Hi.' }])], DEFAULT_PROJECTION));
+    expect(polished.translation[polished.translation.length - 1]).toMatchObject({ text: 'Hello.', polishedFrom: 'Hi.' });
+    expect(polished.translation[0].polishing).toBeUndefined();
+  });
+});
+
 describe('sameRow', () => {
   it('tells two rows apart by their person', () => {
     const r = { key: 'a:0', segmentId: 'a', side: 'source' as const, start: 0, end: 1, text: 'x', final: true };
@@ -143,5 +158,13 @@ describe('sameRow', () => {
     expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 2 })).toBe(true);
     expect(sameRow({ ...r, stableEnd: 2 }, { ...r, stableEnd: 3 })).toBe(false);
     expect(sameRow(r, { ...r, stableEnd: 2 })).toBe(false);
+  });
+  it('sees a row go into polish and come out of it, though its words stay', () => {
+    const r = { key: 'a:0', segmentId: 'a', side: 'translation' as const, start: 0, end: 4, text: 'abcd', final: false };
+    expect(sameRow({ ...r, polishing: true }, { ...r, polishing: true })).toBe(true);
+    expect(sameRow(r, { ...r, polishing: true })).toBe(false);
+    expect(sameRow({ ...r, polishedFrom: 'abce' }, { ...r, polishedFrom: 'abce' })).toBe(true);
+    expect(sameRow({ ...r, polishedFrom: 'abce' }, { ...r, polishedFrom: 'abcf' })).toBe(false);
+    expect(sameRow(r, { ...r, polishedFrom: 'abce' })).toBe(false);
   });
 });

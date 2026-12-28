@@ -93,6 +93,13 @@ describe('changedValues', () => {
     expect(changedValues({ a: 1 }, { a: 2, b: 3 }, keys)).toEqual({ a: 1 });
   });
 
+  it('turns off what must not carry over into a preset that never saw it, and leaves it alone where it is held', () => {
+    const own = [...keys, { key: 'off', fallback: '', offWhenAbsent: true as const }];
+    expect(changedValues({ a: 1 }, { a: 1, b: 3, off: 'on' }, own)).toEqual({ off: '' });
+    expect(changedValues({ a: 1 }, { a: 1, off: '' }, own)).toEqual({});
+    expect(changedValues({ off: 'mine' }, { off: 'on' }, own)).toEqual({ off: 'mine' });
+  });
+
   it('ignores a key that is not a preset key', () => {
     expect(changedValues({ a: 1, gone: 'old' }, { a: 2, gone: 'new' }, keys)).toEqual({ a: 1 });
   });

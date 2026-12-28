@@ -893,6 +893,7 @@ $lineup-rows-min: 600px;
     &.setting-row--greyed .setting-row__desc { opacity: 0.7; }
   }
   .speech-card .setting-row__text .setting-description { margin: 4px 0 0; font-size: 12px; }
+  // The Translation card's own row, under the service's options: a thin line apart, its reason and text as the audio page's.
   .speech-card > .setting-row__reason,
   .speech-card > .ears-hint { margin: 4px 0 8px; font-size: 12px; }
 }
@@ -1143,6 +1144,38 @@ $lineup-rows-min: 600px;
 // on the right in the control column; a setting made of several (the tuning, a model's settings) has its name as a small
 // heading over them. The providers draw these settings for other places too, so only this box lays them out so.
 .lineup-stage__options { margin-top: 2px; }
+
+// Polishing a translation (owner, 2026-12-28): off, one quiet line between two cards that adds it; on, a card.
+.lineup-optimize-add {
+  margin: 6px 0 -2px;
+  padding: 0 10px;
+  > button {
+    display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: none; background: none;
+    font: inherit; font-size: 12px; text-align: start; color: vars.$text-secondary; cursor: pointer;
+    &:hover:not(:disabled) { color: vars.$text-primary; }
+    &:focus-visible { @include vars.focus-ring; }
+    &:disabled { cursor: default; opacity: 0.6; }
+  }
+}
+.lineup-optimize {
+  &__choice { display: flex; flex: none; align-items: center; gap: 6px; width: $lineup-control; .provider-select { flex: 1; min-width: 0; width: 0; } }
+  @container lineup (max-width: #{$lineup-rows-min}) { &__choice { width: 100%; } }
+  &__remove {
+    display: inline-flex; flex: none; padding: 6px; border: none; border-radius: 6px; background: none; color: vars.$text-muted; cursor: pointer;
+    &:hover:not(:disabled) { color: vars.$text-primary; }
+    &:focus-visible { @include vars.focus-ring; }
+    &:disabled { cursor: default; opacity: 0.6; }
+  }
+  &__note { display: flex; gap: 6px; margin: 0; font-size: 12px; color: vars.$text-muted; > svg { flex: none; margin-top: 2px; } }
+  &-add &__note { margin-top: 2px; }
+  &__link {
+    padding: 0; border: none; background: none; font: inherit; color: vars.$color-primary; cursor: pointer;
+    text-decoration: underline; text-underline-offset: 2px;
+    &:focus-visible { @include vars.focus-ring; }
+  }
+  &__prompt { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; textarea { width: 100%; box-sizing: border-box; font-size: 13px; } }
+  &.is-dim .lineup-stage__name { color: vars.$text-muted; }
+}
 .lineup-stage__options-body {
   margin-top: 4px;
   padding: 0 12px;

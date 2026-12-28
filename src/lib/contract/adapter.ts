@@ -141,7 +141,12 @@ export interface AdapterEvents {
   /** `heard`: when its words were heard, if the adapter knows; a defined one replaces the segment's. */
   /** Taking a source segment back (a cancelled press): send `text: ''` with `heard: { pieces: [], stableLen: 0 }`, then close it. History drops the sentences already cut from it and the segment's own row; a segment emptied by Clear has no `heard`, so it is told apart. */
   /** `stableLen`: on a translation segment, the first `stableLen` characters of `text` will not change. Absent: nothing is known to be stable until the segment closes. */
-  segmentText(e: { ref: Ref; text: string; timing?: SegmentTiming; language?: string; person?: string; heard?: Heard; stableLen?: number }): void;
+  /** `polishing`: a translation whose words are being polished (`optimizeSpeech`); said of an open segment only, `false` ends it. */
+  /** `polishedFrom`: on a polished translation, the text it had before polish rewrote it; a defined one replaces the segment's. */
+  segmentText(e: {
+    ref: Ref; text: string; timing?: SegmentTiming; language?: string; person?: string; heard?: Heard; stableLen?: number;
+    polishing?: boolean; polishedFrom?: string;
+  }): void;
   segmentClosed(e: { ref: Ref; origin?: string }): void;
   /**
    * Translation text that arrived after its segment closed. An adapter may also send it as the closed segment's

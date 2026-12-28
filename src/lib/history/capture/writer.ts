@@ -155,7 +155,8 @@ type WriteKind = 'record' | 'segments' | 'notices' | 'sentences' | 'corrections'
 /** The kinds whose failed writes are kept and made again; the record's own calls are not. */
 type RetriedKind = Exclude<WriteKind, 'record'>;
 
-const withoutSpeech = ({ speech: _speech, heard: _heard, ...rest }: Segment): HistorySegment => rest;
+/** What History keeps of a segment: not its audio, nor when its words were heard, nor that it is still being polished. */
+const withoutSpeech = ({ speech: _speech, heard: _heard, polishing: _polishing, ...rest }: Segment): HistorySegment => rest;
 
 /** The record's "my language": what my side speaks, else what the other side is translated into. */
 export function myLanguageOf(legs: readonly Leg[]): string {

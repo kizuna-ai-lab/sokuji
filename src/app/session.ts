@@ -63,6 +63,7 @@ import { createAppPunctuation, type AppPunctuation } from './punctuation';
 import { createBrowserNetwork } from './network';
 import { driveReadiness } from './readiness';
 import { registerAuth } from './currentAuth';
+import { prepareSpeechOptimize } from './loadStores';
 import { registerRunPhase } from './runPhase';
 import { prepareScreenContext, releaseScreenContext, screenContextWanted, type PickedSource, type PickReason } from './screenContext';
 import { watchSonioxVoiceAccount } from './sonioxVoiceAccount';
@@ -209,6 +210,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     audioTap: { pcm: (leg, pcm) => recordingTap.recorder?.pcm(leg, pcm) },
     platform: getEnvironment(),
     network: createBrowserNetwork(),
+    prepareShape: (clock, signal) => prepareSpeechOptimize(bridges.auth, clock, signal),
     readShape: () => (options.refuse?.() ? null : readShapeFromStores(bridges.auth)),
     planRefusal: () => (options.refuse?.() ? null : planRefusalFromStores()),
     ensureReady: ensureReadyFromStores,

@@ -14,6 +14,8 @@ import { translateSidesOf } from '../lineup/translateSides';
 import { RUN_STAGES } from '../lineup/types';
 import type { LegName } from '../conversation/types';
 import useAudioStore from '../../stores/audioStore';
+import { useSettingsStore } from '../../stores/settingsStore';
+import { optimizeAsked } from '../textModel/optimizeScope';
 import type { LineUp, RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
 import type { LanguagePair, PlanAccount, UnitCapabilities, UnitDefinition } from '../run/types';
@@ -63,6 +65,27 @@ function runningLegs(): readonly LegName[] {
   return mode === 'both' ? BOTH_LEGS : mode === 'participant' ? PARTICIPANT_ONLY : SPEAKER_ONLY;
 }
 
+/**
+ * Whether my translation is polished before it is spoken, as the settings ask: then a provider that would translate
+ * and speak in one unit does them in two, where it can (`ComposeInput.speechApart`).
+ */
+function speechApartFor(legs: readonly LegName[], mineTranslates: boolean): boolean {
+  return mineTranslates && legs.includes('speaker') && optimizeAsked(useSettingsStore.getState());
+}
+
+/** The line-up a start runs now, chosen or shown meanwhile on this device; null when one provider runs alone. */
+function runningLineUp(): LineUp | null {
+  const { lineUp, stored, unstoredProvider } = useLineUpStore.getState();
+  return stored || unstoredProvider === 'local_inference' ? lineUp : null;
+}
+
+/** `speechApartFor` as the stores stand: a start that polishes nothing of mine has no text model to prepare. */
+export function polishAskedFromStores(): boolean {
+  const lineUp = runningLineUp();
+  // One provider alone has no per-side Translate.
+  return speechApartFor(runningLegs(), lineUp ? translateSidesOf(lineUp).speaker : true);
+}
+
 /** A plan with the entry of each of its providers; loading while one of them has not loaded. */
 function ready(plan: RunPlan, legPlans: Readonly<Partial<Record<LegName, RunPlan>>>, entries: Readonly<Record<string, ProviderEntry>>): PlanState {
   const accounts: Record<string, ProviderEntry> = {};
@@ -97,9 +120,10 @@ function storedPlan(lineUp: LineUp, providers: readonly AnyProvider[], entries: 
     if (!provider) complete = false;
     else if (!hosts.includes(provider)) hosts.push(provider);
   }
-  return kept(['stored', lineUp, legs, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], () => {
+  const speechApart = speechApartFor(legs, sides.speaker);
+  return kept(['stored', lineUp, legs, speechApart, complete, ...hosts.flatMap((p) => [p, entries[p.id]])], () => {
     if (complete && hosts.some((p) => !entries[p.id])) return LOADING;
-    const input = { providers, settings: (id: string) => entries[id]?.settings };
+    const input = { providers, settings: (id: string) => entries[id]?.settings, speechApart };
     const full = needFull ? compose({ ...lineUp, transcriptionOnly: false }, input) : null;
     if (full !== null && isRefusal(full)) return { state: 'refused', refusal: full };
     const alone = needAlone ? compose({ ...lineUp, transcriptionOnly: true }, input) : null;
@@ -134,20 +158,22 @@ export function planFromStores(): PlanState {
   const provider: AnyProvider | undefined = providers.find((p) => p.id === unstoredProvider) ?? providers[0];
   const entry = provider ? entries[provider.id] : undefined;
   if (!provider || !entry) return LOADING;
-  return kept(['unstored', provider, entry], () => {
-    const plan = wholePlan(provider);
+  const speechApart = speechApartFor(runningLegs(), true);
+  return kept(['unstored', provider, entry, speechApart], () => {
+    const plan = wholePlan(provider, speechApart);
     // One provider alone has no per-side Translate: every leg runs this plan, whichever legs the audio mode opens.
     return { state: 'ready', plan, legPlans: { speaker: plan, participant: plan }, accounts: { [provider.id]: entry } };
   });
 }
 
 /**
- * Hears every change of the two stores the plan is read from (the line-up store and the provider store), for code
+ * Hears every change of the stores the plan is read from (line-up, provider, audio, and what asks for polishing), for code
  * outside React that follows `planFromStores()`: the listener reads the plan again and compares. Returns the
  * unsubscribe.
  */
 export function subscribePlan(changed: () => void): () => void {
-  const offs = [useLineUpStore.subscribe(() => changed()), useProviderStore.subscribe(() => changed()), useAudioStore.subscribe(() => changed())];
+  const offs = [useLineUpStore.subscribe(() => changed()), useProviderStore.subscribe(() => changed()), useAudioStore.subscribe(() => changed()),
+    useSettingsStore.subscribe(optimizeAsked, () => changed())];
   return () => { for (const off of offs) off(); };
 }
 

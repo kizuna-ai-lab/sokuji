@@ -29,6 +29,16 @@ const keys = (c: HTMLElement) => [...c.querySelectorAll('.focus-ex')].map((el) =
 describe('FocusCaptions', () => {
   const five = [1, 2, 3, 4, 5].map((i) => exchange(i, i % 2 ? 'speaker' : 'participant'));
 
+  it('shows the polished words only: no "Polishing" and no original line', () => {
+    const translated = (i: number, translation: Row[]): Entry => ({ ...(exchange(i) as Extract<Entry, { kind: 'exchange' }>), translation });
+    const polishing = translated(1, [{ ...row('t1', 'translation', 'tr 1'), final: false, polishing: true }]);
+    const polished = translated(2, [{ ...row('t2', 'translation', 'Polished.'), polishedFrom: 'raw' }]);
+    const { container } = draw([polishing, polished]);
+    expect(container.querySelector('.row-polish')).toBeNull();
+    expect(container.textContent).toContain('Polished.');
+    expect(container.textContent).not.toContain('raw');
+  });
+
   it('shows the newest exchanges, as many as the lines setting says', () => {
     expect(keys(draw(five).container)).toEqual(['tr 4', 'tr 5']);
     expect(keys(draw(five, { lines: 4 }).container)).toEqual(['tr 2', 'tr 3', 'tr 4', 'tr 5']);

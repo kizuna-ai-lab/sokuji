@@ -1,20 +1,24 @@
 // src/lib/plan/compositeLeg.test.ts
 import { describe, expect, it, vi } from 'vitest';
 import { AdapterStartError } from '../contract/adapter';
-import type { AdapterEvents, AdapterSession, EnginePacing, SessionContext, StartRequest } from '../contract/adapter';
+import type { AdapterEvents, AdapterSession, EnginePacing, SessionContext } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { recordEvents } from '../contract/events';
 import { runScenario, scenarioNames, type AdapterHarness } from '../contract/testing/scenarios';
 import type { LegName } from '../conversation/types';
 import type { SharedSettings } from '../run/types';
 import { buildPlan, startComposite } from './composite';
-import { CompositeLeg } from './compositeLeg';
+import { CompositeLeg, type PlanRequest } from './compositeLeg';
 import { unitFor } from './read';
 import { planOf, stubProvider, stubSpeechUnit, stubTextUnit, textAndSpeechPlan, type StubCalls } from './testing';
 import type { PlanConfigs, PlannedUnit, RunPlan } from './types';
+import { SpeechOptimizer } from '../textModel/optimize';
+import type { TextModelAnswer, TextModelTransport } from '../textModel/client';
 
 const SPEAKS: SessionContext = { direction: { source: 'en', target: 'ja' }, speech: true, turns: 'auto' };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+/** The `n`th item from the end of a list. */
+const last = <T,>(list: readonly T[], n = 1): T | undefined => list[list.length - n];
 /** The calls of a list, by name. */
 const named = (calls: StubCalls) => calls.map((c) => c[0]);
 const only = (calls: StubCalls, what: string) => calls.filter((c) => c[0] === what);
@@ -25,6 +29,7 @@ interface Options {
   voice?: Parameters<typeof stubSpeechUnit>[1];
   leg?: LegName;
   pacing?: EnginePacing;
+  speechOptimizer?: SpeechOptimizer;
 }
 
 /** A leg over a stub text unit and a stub speech unit, started; the text unit's events and the voice are at hand. */
@@ -36,7 +41,7 @@ function leg(o: Options = {}) {
   const configs: PlanConfigs = new Map<PlannedUnit, unknown>([[text.planned, { unit: 'text' }], [voice.planned, { unit: 'voice' }]]);
   const controller = new AbortController();
   const credentials = (unit: PlannedUnit) => (unit === text.planned ? { key: 'text' } : { key: 'voice' });
-  const request: StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> = { context: o.context ?? SPEAKS, config: configs, credentials, clock: createVirtualClock(0), signal: controller.signal, ...(o.pacing ? { pacing: o.pacing } : {}) };
+  const request: PlanRequest = { context: o.context ?? SPEAKS, config: configs, credentials, clock: createVirtualClock(0), signal: controller.signal, ...(o.pacing ? { pacing: o.pacing } : {}), ...(o.speechOptimizer ? { speechOptimizer: o.speechOptimizer } : {}) };
   const rec = recordEvents();
   const starting = o.leg ? startComposite(plan, request, rec.events, o.leg) : startComposite(plan, request, rec.events);
   return { calls, text, voice, plan, request, controller, rec, starting, emit: () => text.starts[0].events, said: () => rec.log.map((e) => e.kind) };
@@ -597,9 +602,306 @@ describe('buildPlan over several units', () => {
   });
 });
 
-describe('startComposite over a text unit and a speech unit: conformance', () => {
+describe('startComposite over a text unit and a speech unit: polish', () => {
+  const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  /** A polisher whose requests are answered by hand, in any order. */
+  function polisher() {
+    const asked: Array<{ content: string; answer: (a: TextModelAnswer) => void }> = [];
+    const transport: TextModelTransport = (_url, init) => new Promise<TextModelAnswer>((answer) => {
+      const body = JSON.parse(init.body!) as { messages: Array<{ content: string }> };
+      asked.push({ content: body.messages[body.messages.length - 1].content, answer });
+    });
+    const clock = createVirtualClock(0);
+    const optimizer = new SpeechOptimizer({
+      clock, signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
+      target: { service: 'openai', model: 'gpt-test', reasoning: 'lowest', maxTokens: 64, transport },
+    });
+    const answer = async (i: number, text: string) => {
+      asked[i].answer({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: text } }] }) });
+      await settle();
+    };
+    const fail = async (i: number) => { asked[i].answer({ status: 500, text: async () => 'down' }); await settle(); };
+    return { optimizer, asked, answer, fail, clock };
+  }
+  /** The leg's text events for a translation row, as they went up. */
+  const row = (h: ReturnType<typeof leg>, ref: number) => h.rec.log
+    .filter((e) => (e.kind === 'segmentText' || e.kind === 'segmentClosed') && (e.payload as { ref: number }).ref === ref)
+    .map((e) => (e.kind === 'segmentClosed' ? 'closed' : e.payload));
+  const spoken = (h: ReturnType<typeof leg>) => h.calls.filter((c) => c[0] === 'voice.speak' || c[0] === 'voice.endUtterance');
+
+  it('holds the row open while it polishes, then gives it the polished words, with what it had before, closes it and speaks it once', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    const e = h.emit();
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: '生の', stableLen: 2 });
+    e.segmentText({ ref: 2, text: '生の訳です。', stableLen: 6 });
+    e.segmentClosed({ ref: 2 });
+    expect(p.asked.map((a) => a.content)).toEqual(['<translation>生の訳です。</translation>']);
+    // Nothing of it is read while it polishes, and nothing of it is said to be stable: polish may rewrite all of it.
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '生の' }, { ref: 2, text: '生の訳です。' }, { ref: 2, text: '生の訳です。', polishing: true }]);
+    expect(spoken(h)).toEqual([]);
+    await p.answer(0, '磨いた訳です。');
+    expect(row(h, 2)).toEqual([
+      { ref: 2, text: '生の' }, { ref: 2, text: '生の訳です。' }, { ref: 2, text: '生の訳です。', polishing: true },
+      { ref: 2, text: '磨いた訳です。', polishing: false, polishedFrom: '生の訳です。' },
+      'closed',
+    ]);
+    expect(spoken(h)).toEqual([
+      ['voice.speak', 'speaker', 2, '磨いた訳です。', [0, 7], 'ja', undefined],
+      ['voice.endUtterance', 'speaker', 2],
+    ]);
+  });
+
+  it('closes the row as it came when polish changes nothing, fails or runs out of time, and speaks what was translated', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '同じです。');
+    translate(h.emit(), 4, '失敗します。');
+    translate(h.emit(), 6, '遅いです。');
+    await p.answer(0, '同じです。');
+    await p.fail(1);
+    p.clock.advance(5_000);
+    await settle();
+    for (const [ref, text] of [[2, '同じです。'], [4, '失敗します。'], [6, '遅いです。']] as const) {
+      expect(row(h, ref)).toEqual([{ ref, text }, { ref, text, polishing: true }, 'closed']);
+    }
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['同じです。', '失敗します。', '遅いです。']);
+  });
+
+  it('keeps the space around a translation it polishes, and counts words kept but for that space as kept', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, ' It is raw.');
+    translate(h.emit(), 4, ' It is the same.');
+    await p.answer(0, 'It is polished.');
+    await p.answer(1, 'It is the same.');
+    expect(row(h, 2).slice(-2)).toEqual([{ ref: 2, text: ' It is polished.', polishing: false, polishedFrom: ' It is raw.' }, 'closed']);
+    expect(row(h, 4)).toEqual([{ ref: 4, text: ' It is the same.' }, { ref: 4, text: ' It is the same.', polishing: true }, 'closed']);
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3], c[4]])).toEqual([[2, ' It is polished.', [0, 16]], [4, ' It is the same.', [0, 16]]]);
+  });
+
+  it('speaks sentences in their order: one polished early waits for the one before it, then both go', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '一つ目。');
+    translate(h.emit(), 4, '二つ目。');
+    await p.answer(1, '二番目。');
+    // The second row is done and closes; its speech waits for the first.
+    expect(last(row(h, 4))).toBe('closed');
+    expect(spoken(h)).toEqual([]);
+    await p.answer(0, '一番目。');
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3]])).toEqual([[2, '一番目。'], [4, '二番目。']]);
+  });
+
+  it('polishes only what was said to be stable; the rest stays as it came, and is not read', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    const e = h.emit();
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: '生の訳です。続き', stableLen: 6 });
+    e.segmentClosed({ ref: 2 });
+    expect(p.asked.map((a) => a.content)).toEqual(['<translation>生の訳です。</translation>']);
+    await p.answer(0, '磨いた訳。');
+    expect(last(row(h, 2), 2)).toEqual({ ref: 2, text: '磨いた訳。続き', polishing: false, polishedFrom: '生の訳です。続き' });
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['磨いた訳。']);
+  });
+
+  it('closes a row with nothing stable at once, asks nothing and ends its utterance', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    const e = h.emit();
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'まだ', stableLen: 0 });
+    e.segmentClosed({ ref: 2 });
+    expect(p.asked).toEqual([]);
+    expect(row(h, 2)).toEqual([{ ref: 2, text: 'まだ' }, 'closed']);
+    expect(spoken(h)).toEqual([['voice.endUtterance', 'speaker', 2]]);
+  });
+
+  /** A late stretch as Soniox says it: to be read, then in the closed row's whole text. */
+  const later = (h: ReturnType<typeof leg>, ref: number, before: string, text: string) => {
+    h.emit().lateSpeech!({ ref, text, span: [before.length, before.length + text.length], language: 'ja' });
+    h.emit().segmentText({ ref, text: before + text, stableLen: before.length + text.length, language: 'ja' });
+  };
+
+  it('polishes the sentence again with words that come while it polishes, and speaks it once, whole', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳');
+    later(h, 2, '生の訳', 'です。');
+    expect(p.asked.map((a) => a.content)).toEqual(['<translation>生の訳</translation>', '<translation>生の訳です。</translation>']);
+    // The first ask's answer is of half a sentence: not used.
+    await p.answer(0, '半分。');
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '生の訳' }, { ref: 2, text: '生の訳', polishing: true }, { ref: 2, text: '生の訳です。', polishing: true, language: 'ja' }]);
+    await p.answer(1, '磨いた訳です。');
+    expect(last(row(h, 2), 2)).toEqual({ ref: 2, text: '磨いた訳です。', polishing: false, polishedFrom: '生の訳です。' });
+    expect(last(row(h, 2))).toBe('closed');
+    expect(spoken(h)).toEqual([['voice.speak', 'speaker', 2, '磨いた訳です。', [0, 7], 'ja', undefined], ['voice.endUtterance', 'speaker', 2]]);
+  });
+
+  it('gives a sentence asked again only the time it had: at the first deadline all of it goes as it came', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳');
+    p.clock.advance(4_000);
+    later(h, 2, '生の訳', 'です。');
+    await settle();
+    p.clock.advance(1_000);
+    await settle();
+    expect(last(row(h, 2), 2)).toEqual({ ref: 2, text: '生の訳です。', polishing: true, language: 'ja' });
+    expect(last(row(h, 2))).toBe('closed');
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['生の訳です。']);
+  });
+
+  it('puts words that come after polish behind the polished ones, as they came, and reads them there', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳です。');
+    await p.answer(0, 'もっと磨いた訳です。');
+    later(h, 2, '生の訳です。', '追加。');
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: 'もっと磨いた訳です。追加。', polishedFrom: '生の訳です。追加。', language: 'ja' });
+    later(h, 2, '生の訳です。追加。', '終。');
+    expect(p.asked).toHaveLength(1);
+    expect(only(h.calls, 'voice.speak').map((c) => [c[3], c[4]])).toEqual([['もっと磨いた訳です。', [0, 10]], ['追加。', [10, 13]], ['終。', [13, 15]]]);
+    expect(last(spoken(h))).toEqual(['voice.endUtterance', 'speaker', 2]);
+  });
+
+  it('reads late words behind their own sentence when it still waits for the one before it', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '一つ目。');
+    translate(h.emit(), 4, '二つ目');
+    await p.answer(1, '二番目');
+    later(h, 4, '二つ目', '。');
+    expect(spoken(h)).toEqual([]);
+    await p.answer(0, '一番目。');
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3]])).toEqual([[2, '一番目。'], [4, '二番目'], [4, '。']]);
+  });
+
+  it('takes who spoke a row said after it closed, with the words it shows, asking and reading nothing more', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳です。');
+    h.emit().segmentText({ ref: 2, text: '生の訳です。', person: 'B' });
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: '生の訳です。', polishing: true, person: 'B' });
+    await p.answer(0, '磨いた訳です。');
+    h.emit().segmentText({ ref: 2, text: '生の訳です。', person: 'C' });
+    expect(last(row(h, 2))).toEqual({ ref: 2, text: '磨いた訳です。', polishedFrom: '生の訳です。', person: 'C' });
+    expect(p.asked).toHaveLength(1);
+    expect(only(h.calls, 'voice.speak')).toHaveLength(1);
+  });
+
+  it('shows and reads nothing that comes late for a row after a Clear or a stop', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    const session = await h.starting;
+    translate(h.emit(), 2, '一つ目');
+    await p.answer(0, '一番目');
+    translate(h.emit(), 4, '二つ目');
+    h.emit().segmentOpened({ ref: 6, side: 'translation' });
+    h.emit().segmentText({ ref: 6, text: '三つ目', stableLen: 3 });
+    p.optimizer.cancelAll();
+    h.emit().segmentClosed({ ref: 6 });
+    const shown = [row(h, 2), row(h, 4)];
+    later(h, 2, '一つ目', '。');
+    later(h, 4, '二つ目', '。');
+    later(h, 6, '三つ目', '。');
+    expect([row(h, 2), row(h, 4)]).toEqual(shown);
+    translate(h.emit(), 8, '四つ目');
+    await p.answer(2, '四番目');
+    await session.stop();
+    later(h, 8, '四つ目', '。');
+    expect(p.asked).toHaveLength(3);
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['一番目', '四番目']);
+  });
+
+  it('on Clear, closes a row in polish without its polished words and speaks nothing of it; later rows polish again', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '消える訳。');
+    p.optimizer.cancelAll();
+    await settle();
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '消える訳。' }, { ref: 2, text: '消える訳。', polishing: true }, 'closed']);
+    await p.answer(0, '磨いた。');
+    translate(h.emit(), 4, '次の訳。');
+    await p.answer(1, '次の磨いた訳。');
+    expect(only(h.calls, 'voice.speak').map((c) => [c[2], c[3]])).toEqual([[4, '次の磨いた訳。']]);
+  });
+
+  it('on Clear, also drops a sentence polished early that waited for the one before it', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    translate(h.emit(), 2, '一つ目。');
+    translate(h.emit(), 4, '二つ目。');
+    await p.answer(1, '二番目。');
+    p.optimizer.cancelAll();
+    await settle();
+    expect(only(h.calls, 'voice.speak')).toEqual([]);
+    expect(last(row(h, 2))).toBe('closed');
+  });
+
+  it('closes a row that was open at a Clear as it is, polishes none of it and reads none of it; rows opened after polish again', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    await h.starting;
+    const e = h.emit();
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: '途中の', stableLen: 3 });
+    p.optimizer.cancelAll();
+    e.segmentText({ ref: 2, text: '途中の訳。', stableLen: 5 });
+    e.segmentClosed({ ref: 2 });
+    expect(p.asked).toEqual([]);
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '途中の' }, { ref: 2, text: '途中の訳。' }, 'closed']);
+    expect(spoken(h)).toEqual([['voice.endUtterance', 'speaker', 2]]);
+    translate(e, 4, '後の訳。');
+    await p.answer(0, '後の磨いた訳。');
+    expect(only(h.calls, 'voice.speak').map((c) => c[3])).toEqual(['後の磨いた訳。']);
+  });
+
+  it('on a stop, closes the rows still in polish as they came, in order, before it says it is over, and speaks none of them', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer });
+    const session = await h.starting;
+    translate(h.emit(), 4, '二つ目。');
+    translate(h.emit(), 2, '一つ目。');
+    await session.stop();
+    await p.answer(0, '遅い。');
+    const closes = h.rec.log.filter((e) => e.kind === 'segmentClosed').map((e) => (e.payload as { ref: number }).ref);
+    expect(closes).toEqual([2, 4]);
+    expect(h.rec.log.filter((e) => e.kind === 'segmentText' && 'polishedFrom' in (e.payload as object))).toEqual([]);
+    expect(only(h.calls, 'voice.speak')).toEqual([]);
+  });
+
+  it('polishes nothing for a leg that does not speak: its rows go up and close as they come', async () => {
+    const p = polisher();
+    const h = leg({ speechOptimizer: p.optimizer, context: { ...SPEAKS, speech: false } });
+    await h.starting;
+    translate(h.emit(), 2, '生の訳です。');
+    expect(p.asked).toEqual([]);
+    expect(row(h, 2)).toEqual([{ ref: 2, text: '生の訳です。', stableLen: 6 }, 'closed']);
+  });
+});
+
+describe.each([
+  { polished: false, title: '' },
+  { polished: true, title: ', with every translation polished' },
+])('startComposite over a text unit and a speech unit: conformance$title', ({ polished }) => {
   /** One scenario's units: fresh stubs, the text unit's start held until the scenario opens it. */
-  interface Scenario { plan: RunPlan; text: ReturnType<typeof stubTextUnit>; voice: ReturnType<typeof stubSpeechUnit> }
+  interface Scenario { plan: RunPlan; text: ReturnType<typeof stubTextUnit>; voice: ReturnType<typeof stubSpeechUnit>; optimizer?: SpeechOptimizer }
   let now: Scenario;
   const events = () => now.text.starts[now.text.starts.length - 1].events;
   /** The text session's own ending: once it has said so, or was stopped, the stub text unit says nothing more. */
@@ -607,14 +909,27 @@ describe('startComposite over a text unit and a speech unit: conformance', () =>
   /** The text unit's segment counter: an exchange after a reconnect goes on from it. */
   let ref = 0;
   const say = (emit: (e: AdapterEvents) => void) => { if (!over) emit(events()); };
+  /** A polisher that answers each translation at once, with words of another length. */
+  const optimizer = () => new SpeechOptimizer({
+    clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
+    target: {
+      service: 'openai', model: 'gpt-test', reasoning: 'lowest', maxTokens: 64,
+      transport: async () => ({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: 'やあ。' } }] }) }),
+    },
+  });
   const harness: AdapterHarness<Scenario, undefined> = {
-    adapter: { start: (request, sink) => startComposite(request.config.plan, { ...request, config: new Map(), credentials: () => undefined }, sink) },
+    adapter: {
+      start: (request, sink) => startComposite(request.config.plan, {
+        ...request, config: new Map(), credentials: () => undefined,
+        ...(request.config.optimizer ? { speechOptimizer: request.config.optimizer } : {}),
+      } as PlanRequest, sink),
+    },
     config: () => {
       over = false;
       ref = 0;
       const text = stubTextUnit([], { held: true, session: { stop: async () => { over = true; }, networkRestored: () => {} } });
       const voice = stubSpeechUnit([], { answers: true });
-      now = { plan: textAndSpeechPlan(text.planned, voice.planned), text, voice };
+      now = { plan: textAndSpeechPlan(text.planned, voice.planned), text, voice, ...(polished ? { optimizer: optimizer() } : {}) };
       return now;
     },
     credentials: undefined,
@@ -631,8 +946,14 @@ describe('startComposite over a text unit and a speech unit: conformance', () =>
         e.segmentText({ ref: translation, text: 'こんにちは。', stableLen: 6 });
         e.segmentClosed({ ref: translation });
       }) },
+      // A polished row is read once, whole, when its answer lands.
+      ...(polished ? [{ flush: true } as const] : []),
       // The voice's fill-in, where the leg speaks.
-      { run: () => { if (!over) now.voice.voices[0]?.events.speechRanges({ ref, ranges: [{ index: 0, range: [0, 2] }, { index: 1, range: [3, 6] }] }); } },
+      { run: () => {
+        if (over) return;
+        const ranges: Array<{ index: number; range: [number, number] }> = polished ? [{ index: 0, range: [0, 3] }] : [{ index: 0, range: [0, 2] }, { index: 1, range: [3, 6] }];
+        now.voice.voices[0]?.events.speechRanges({ ref, ranges });
+      } },
     ],
     serverClose: [{ run: () => say((e) => { over = true; e.closed({ reason: 'server' }); }) }],
     refuse: [{ run: () => now.text.starts[0].refuse(new AdapterStartError('Refused.', 'invalid_key')) }],
@@ -655,8 +976,12 @@ describe('startComposite over a text unit and a speech unit: conformance', () =>
     const starting = harness.adapter.start({ context: SPEAKS, config: scenario, credentials: undefined, clock: createVirtualClock(0), signal: new AbortController().signal }, rec.events);
     scenario.text.starts[0].open();
     const session: AdapterSession = await starting;
-    for (const step of harness.exchange) if ('run' in step) await step.run({ session, clock: createVirtualClock(0), log: [] });
-    expect(rec.log.filter((e) => e.kind === 'audio')).toHaveLength(2);
+    for (const step of harness.exchange) {
+      if ('run' in step) await step.run({ session, clock: createVirtualClock(0), log: [] });
+      else if ('flush' in step) await flush();
+    }
+    expect(rec.log.filter((e) => e.kind === 'audio')).toHaveLength(polished ? 1 : 2);
     expect(rec.log.filter((e) => e.kind === 'speechRanges')).toHaveLength(1);
+    if (polished) expect(last(rec.log.filter((e) => e.kind === 'segmentText'))?.payload).toMatchObject({ text: 'やあ。', polishedFrom: 'こんにちは。' });
   });
 });

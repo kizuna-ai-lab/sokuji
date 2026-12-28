@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { TextModelAnswer, TextModelTransport } from './client';
 import { fingerprint } from './fingerprint';
+import { forgetListedModels, listedModelIds, listedModelsVersion } from './listedModels';
 import { forgetTextModelLists, textModelList } from './modelList';
 
 const KEY = 'test-key-0000';
@@ -94,5 +95,61 @@ describe('a fingerprint', () => {
     expect(fingerprint(['a', 'bc'])).not.toBe(fingerprint(['ab', 'c']));
     expect(fingerprint([KEY])).not.toContain(KEY);
     expect(fingerprint([KEY]).length).toBeLessThanOrEqual(11);
+  });
+});
+
+describe('textModelList deadline clock', () => {
+  it('uses the supplied clock for its deadline and cancels it once the list settles', async () => {
+    const { createVirtualClock } = await import('../contract/clock');
+    const { LIST_TIMEOUT_MS } = await import('./modelList');
+    const clock = createVirtualClock(0);
+    const s = service(['gpt-clock'], true);
+    const work = textModelList(at('https://clock.example.com/v1', KEY, s.transport), true, clock);
+    expect(clock.pending()).toBe(1);
+    s.release();
+    await expect(work).resolves.toEqual({ ok: true, ids: ['gpt-clock'] });
+    expect(clock.pending()).toBe(0);
+
+    // Never-settling transport: advancing only the virtual clock triggers the deadline controller.
+    let sawAbort = false;
+    const hanging: TextModelTransport = (_url, init) => new Promise<TextModelAnswer>(() => {
+      init.signal?.addEventListener('abort', () => { sawAbort = true; });
+    });
+    textModelList(at('https://hang.example.com/v1', KEY, hanging), true, clock);
+    clock.advance(LIST_TIMEOUT_MS);
+    expect(sawAbort).toBe(true);
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('hands on no list that another ask replaced while it was on its way', async () => {
+    forgetTextModelLists();
+    forgetListedModels();
+    const answers: Array<(ids: string[]) => void> = [];
+    const ask = (apiKey: string) => textModelList({
+      service: 'openai', apiKey,
+      transport: () => new Promise((resolve) => { answers.push((ids) => resolve({ status: 200, text: async () => JSON.stringify({ data: ids.map((id) => ({ id })) }) })); }),
+    });
+    const older = ask(KEY);
+    void ask(OTHER);
+    const newer = ask(KEY);
+    answers[2](['gpt-6-luna']);
+    await newer;
+    answers[0](['gpt-4.1-mini']);
+    await older;
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-6-luna']);
+  });
+
+  it('hands every list that comes, a fresh one too, to what Automatic polishing resolves from; a failure changes nothing', async () => {
+    forgetListedModels();
+    const ask = (ids: string[], again: boolean) => textModelList({ service: 'openai', apiKey: KEY, transport: service(ids).transport }, again);
+    await ask(['gpt-4.1-mini'], false);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini']);
+    const before = listedModelsVersion();
+    await ask(['gpt-4.1-mini', 'gpt-6-luna'], true);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini', 'gpt-6-luna']);
+    expect(listedModelsVersion()).toBeGreaterThan(before);
+    expect(listedModelIds('openai', OTHER)).toEqual([]);
+    await textModelList({ service: 'openai', apiKey: KEY, transport: async () => ({ status: 500, text: async () => 'down' }) }, true);
+    expect(listedModelIds('openai', KEY)).toEqual(['gpt-4.1-mini', 'gpt-6-luna']);
   });
 });

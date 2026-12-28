@@ -52,17 +52,20 @@ describe("a text model's translation unit", () => {
   it('its settings: a model and a reasoning for the translation, stored as they were chosen; anything else read as the default', () => {
     expect(TEXT_MODEL_DEFAULTS).toEqual({
       translationModel: { listed: '', typed: '' }, translationReasoning: DEFAULT_REASONING_CHOICE,
+      optimizeModel: { listed: '', typed: '' }, optimizeReasoning: DEFAULT_REASONING_CHOICE,
       // Text models, part C: the notes' pair, Medium by default.
       notesModel: { listed: '', typed: '' }, notesReasoning: { level: 'medium', typed: '' },
     });
     expect(migrateTextModelSettings({
       translationModel: { listed: 'gpt-5.4', typed: '' }, translationReasoning: { level: 'high', typed: '' },
+      optimizeModel: { listed: '', typed: 'gpt-polish' }, optimizeReasoning: { level: 'low', typed: '' },
       notesModel: { listed: '', typed: 'gpt-6-sol' }, notesReasoning: { level: 'off', typed: '' },
     })).toEqual({
       translationModel: { listed: 'gpt-5.4', typed: '' }, translationReasoning: { level: 'high', typed: '' },
+      optimizeModel: { listed: '', typed: 'gpt-polish' }, optimizeReasoning: { level: 'low', typed: '' },
       notesModel: { listed: '', typed: 'gpt-6-sol' }, notesReasoning: { level: 'off', typed: '' },
     });
-    expect(migrateTextModelSettings({ translationModel: 'x', translationReasoning: 3, notesModel: null, notesReasoning: { level: 'ultra' } })).toEqual(TEXT_MODEL_DEFAULTS);
+    expect(migrateTextModelSettings({ translationModel: 'x', translationReasoning: 3, optimizeModel: 1, optimizeReasoning: null, notesModel: null, notesReasoning: { level: 'ultra' } })).toEqual(TEXT_MODEL_DEFAULTS);
   });
 });
 

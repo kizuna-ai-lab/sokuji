@@ -80,7 +80,7 @@ function useModelList(service: TextModelService, credentials: Readonly<Record<st
 
 export interface TextModelSettingsViewProps extends SettingsProps<TextModelSettings> {
   service: TextModelService;
-  /** Which stage's model and reasoning: the translation's (the Translation card's), by default, or the notes'. */
+  /** Which stage's model and reasoning: the translation's (the Translation card's), by default, the notes', or polishing's. */
   stage?: TextModelStage;
 }
 
@@ -88,6 +88,7 @@ export interface TextModelSettingsViewProps extends SettingsProps<TextModelSetti
 const FIELDS = {
   translation: { model: 'translationModel', reasoning: 'translationReasoning' },
   notes: { model: 'notesModel', reasoning: 'notesReasoning' },
+  optimize: { model: 'optimizeModel', reasoning: 'optimizeReasoning' },
 } as const;
 
 /** The Translation card's options of a text-model provider, or the Notes card's. */
@@ -110,11 +111,13 @@ export function TextModelSettingsView({ service, settings, update, disabled = fa
   const listsNone = typeof list === 'object' && list.ok && ids.length === 0;
   const noList = listsNone && model.listed === '';
   // The Notes card's fields stand beside the Translation card's for the same provider: ids of their own.
-  const idPrefix = stage === 'notes' ? `text-model-${service}-notes` : `text-model-${service}`;
+  const idPrefix = stage === 'translation' ? `text-model-${service}` : `text-model-${service}-${stage}`;
   // A value typed wins over the list above it, which is disabled while it is filled.
   const overrides = t('settingsPage.textModel.typedOverrides', 'Overrides the selection above. Clear to use the list again.');
   const tooltip = stage === 'notes'
     ? t('settingsPage.textModel.notesReasoningTooltip', 'Medium, the default, asks each step of the notes for the reasoning it was tested with: Low for each part and for the live notes, Medium to finish them, and less where the model takes less. Any other choice, or a value typed, is sent exactly as it is with every request: if the model refuses it, the Notes card says so.')
+    : stage === 'optimize'
+    ? t('settingsPage.textModel.optimizeReasoningTooltip', 'Lowest is fastest. The more a model reasons, the longer each sentence waits; a translation not polished within 5 seconds, or refused by the model, is kept as it was.')
     : t('settingsPage.textModel.reasoningTooltip', 'Lowest asks for the least reasoning the model takes, which is fastest. Any other choice is sent exactly as it is; if the model refuses it, the line-up says so before you start.');
   const body = (
     <div className="settings-section text-model-settings">
@@ -153,8 +156,8 @@ export function TextModelSettingsView({ service, settings, update, disabled = fa
         onChange={(typed) => setReasoning({ typed })} disabled={disabled} note={overrides} />
     </div>
   );
-  // The notes are no run stage: their card holds these options itself.
-  return stage === 'notes' ? body : <StagePart stages={TL}>{body}</StagePart>;
+  // The notes and polishing are no run stage: their cards hold these options themselves.
+  return stage !== 'translation' ? body : <StagePart stages={TL}>{body}</StagePart>;
 }
 
 /** A provider's `Settings`: the view, told which service it is. */

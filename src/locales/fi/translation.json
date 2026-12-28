@@ -526,6 +526,21 @@
     "swapNotSpoken": "Puhepalvelu ei lue näitä kieliä toisin päin.",
     "textOnly": "Vain teksti",
     "reviewSpeech": "Tarkista ennen puhumista",
+    "optimizeSpeech": "Paranna käännöstä",
+    "optimizeSpeechAid": "Käytä tekstimalliasi tekemään käännöksistäni luontevia ja korjaamaan selvät sanavirheet ennen kuin ne puhutaan.",
+    "optimizeSpeechOneService": "Tämä palvelu kääntää ja puhuu yhdessä vaiheessa, joten käännöstä ei voi parantaa ennen puhumista. Valitse käännökselle ja puheelle eri palvelut. Asetuksesi säilyy.",
+    "optimizeSpeechTextModel": "Tämä käännöspalvelu on itsekin tekstimalli, joten käännös ei tarvitse toista kierrosta. Asetuksesi säilyy.",
+    "optimizeSpeechLeavesDevice": "Käännös tehdään tällä laitteella. Kun tämä on käytössä, kuultu puhe ja sen käännös lähtevät tältä tietokoneelta tekstimallipalveluun.",
+    "optimizeSpeechNeedsTextModel": "Ei vielä valmis, joten käännökset puhutaan sellaisinaan. Tarvitaan avain tai osoite sekä alla olevista asetuksista valittu malli.",
+    "optimizeSpeechAdd": "Paranna käännöstä (valinnainen)",
+    "optimizeSpeechOptional": "Valinnainen",
+    "optimizeSpeechScope": "Tekstitykset, tallenteet ja puhe käyttävät kaikki parannettua käännöstä. Keskustelussa ja tallenteissa alkuperäinen käännös jää sen alle pienellä.",
+    "optimizeSpeechPrompt": "Parannusohjeet",
+    "optimizeSpeechPromptAid": "Miten tekstimallin tulee viimeistellä kukin käännös. Jätä tyhjäksi, jos haluat käyttää oletusohjetta.",
+    "optimizeSpeechResetPrompt": "Palauta oletus",
+    "optimizeSpeechRecipient": "Kuultu puhe ja sen käännös (sekä termisi ja taustatiedot, jos ne on asetettu) lähetetään palveluun {{provider}} ({{model}}) kunkin lauseen viimeistelyä varten ennen kuin se puhutaan.",
+    "optimizeSpeechDelay": "Parannus viivästyttää puheen alkua hieman, yleensä sekunnin tai kaksi.",
+    "optimizeSpeechInClear": "Tämä osoite käyttää salaamatonta http://-yhteyttä, joten keskustelusi lähetetään salaamattomana. Käytä sitä vain luotetussa verkossa.",
     "reviewSpeechAid": "Pidättää käännetyn puheeni ja näyttää, mitä kuultiin ja mitä sanotaan. Valitsen jokaiselle lauseelle Lähetä tai Ohita, ennen kuin kokous kuulee sen.",
     "reviewSpeechWaiting": "{{count}} odottaa",
     "reviewSpeechHeard": "Kuultu",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Odotetaan edellisen istunnon päättymistä. Napsauta peruuttaaksesi.",
     "clickToCancel": "Napsauta peruuttaaksesi",
     "whatIHear": "Mitä kuulen",
-    "audioSettings": "Ääniasetukset"
+    "audioSettings": "Ääniasetukset",
+    "polishing": "Parannetaan",
+    "polishedFrom": "Alkuperäinen käännös"
   },
   "displayView": {
     "cycle": "Näkymä: {{view}} (vaihda näkymään {{next}} napsauttamalla)",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Litterointi",
         "translation": "Käännös",
+        "optimize": "Parannus",
         "speech": "Puhe",
         "summarisation": "Muistiinpanot"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Pienin",
       "reasoningTooltip": "”Pienin” pyytää vähimmän päättelyn, jonka malli hyväksyy, mikä on nopeinta. Muu valinta lähetetään täsmälleen sellaisenaan: jos malli hylkää sen, kokoonpano kertoo sen ennen aloittamista.",
       "notesReasoningTooltip": "”Keskitaso”, oletus, pyytää muistiinpanojen jokaiselta vaiheelta sen päättelyn, jolla vaihe on testattu: Matala jokaiselle osalle ja istunnon aikaisille muistiinpanoille, Keskitaso viimeistelyyn, ja vähemmän, jos malli hyväksyy vähemmän. Muu valinta tai kirjoitettu arvo lähetetään jokaisessa pyynnössä täsmälleen sellaisenaan: jos malli hylkää sen, ”Muistiinpanot”-kortti kertoo sen.",
+      "optimizeReasoningTooltip": "Alin taso on nopein. Mitä enemmän malli päättelee, sitä kauemmin kukin lause odottaa. Jos käännöstä ei ehditä parantaa 5 sekunnissa tai malli kieltäytyy, se puhutaan sellaisenaan.",
       "reasoningValue": "Tai kirjoita arvo, joka lähetetään sellaisenaan",
       "listing": "Haetaan malleja…",
       "listEmpty": "Tämä palvelu ei luettele malleja: kirjoita mallin nimi.",

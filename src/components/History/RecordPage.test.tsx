@@ -159,6 +159,43 @@ describe('a record', () => {
     expect(screen.getByText('Length 1:05')).toBeInTheDocument();
   });
 
+  // optimizeSpeech: a translation polish rewrote shows, under it, the translation as it came, labelled.
+  it('shows under a polished translation the translation as it came, with its label, and nothing under the others', async () => {
+    const polishedLegs: Leg[] = legs.map((l) => (l.leg !== 'participant' ? l : {
+      ...l,
+      segments: l.segments.map((g) => (g.id === `${A}:participant:2` ? { ...g, polishedFrom: 'You can ship before Wednesday?' } : g)),
+    }));
+    port.getLegs = async () => polishedLegs;
+    await renderRecord();
+    const polished = (await screen.findByText('Can you ship by Wednesday?')).closest('.record-row') as HTMLElement;
+    const original = polished.querySelector('.record-row__original-translation') as HTMLElement;
+    expect(original).not.toBeNull();
+    expect(within(original).getByText('Original translation')).toHaveClass('record-row__original-label');
+    expect(within(original).getByText('You can ship before Wednesday?')).toBeInTheDocument();
+    expect(document.querySelectorAll('.record-row__original-translation')).toHaveLength(1);
+    expect(screen.getAllByText('Original translation')).toHaveLength(1);
+    const other = screen.getByText('One more question.').closest('.record-row') as HTMLElement;
+    expect(other.querySelector('.record-row__original-translation')).toBeNull();
+  });
+
+  // A model that translates speech directly: the sentences are the translation, with no line of their own under them.
+  it('shows it under the sentences of a transcript cut from the translation', async () => {
+    record = { ...record, transcripts: [{ ...record.transcripts[0], textKind: 'translation' }] };
+    port.getSentences = async () => [sentence(1, `${A}:speaker:2`, '可以，我们能做到。', { side: 'mine', speaker: '1' })];
+    port.getLegs = async () => [{ ...legs[0], segments: [{ ...legs[0].segments[1], polishedFrom: '是的，我们可以。' }] }];
+    await renderRecord();
+    const row = (await screen.findByText('可以，我们能做到。')).closest('.record-row') as HTMLElement;
+    expect(row.querySelector('.record-row__translation')).toBeNull();
+    expect(row.querySelector('.record-row__original-translation')).toHaveTextContent('是的，我们可以。');
+  });
+
+  it('shows no original translation where nothing was polished', async () => {
+    await renderRecord();
+    await screen.findByText('Can you ship by Wednesday?');
+    expect(document.querySelector('.record-row__original-translation')).toBeNull();
+    expect(screen.queryByText('Original translation')).toBeNull();
+  });
+
   it('renames the record in place and goes back to the automatic title on blank', async () => {
     await renderRecord();
     fireEvent.click(screen.getByRole('button', { name: when() }));

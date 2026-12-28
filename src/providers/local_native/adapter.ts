@@ -236,7 +236,7 @@ class NativeSession implements AdapterSession {
           report = await translation.init({
             sourceLang: source, targetLang: target, modelId: tr.modelId, device: tr.device, variant: tr.variant,
             // Co-loaded stages, so the sidecar accounts for their memory.
-            asrModel: config.asr.modelId, ttsModel: config.tts?.modelId,
+            asrModel: config.asr.modelId, ttsModel: config.tts?.modelId ?? config.coLoadedTts,
           });
         } catch (error) {
           throw new Error(`Translation engine init failed: ${describeCause(error)}`);

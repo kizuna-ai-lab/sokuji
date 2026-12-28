@@ -204,6 +204,56 @@ describe('the conversation as the app holds it', () => {
     expect(s.closeRecord({ id: ID, endedAt: 20 })).toEqual({ kept: false });
     expect(s.getRecord(ID)).toBeNull();
   });
+
+  // optimizeSpeech: a polished translation keeps the words it had before polish rewrote them (`polishedFrom`).
+  describe('a polished translation', () => {
+    const tr = (n, over = {}) => seg(n, { side: 'translation', ...over });
+    const legNow = () => s.getLegs(ID)[0].segments;
+    beforeEach(() => {
+      s.openRecord(rec());
+      s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+    });
+
+    it('reads back the words it had before polish, and a segment never polished has none', () => {
+      s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1, { text: 'Hello there.', polishedFrom: 'hello there' }), tr(2, { text: 'Bye.' })] });
+      const [polished, plain] = legNow();
+      expect(polished).toEqual({ id: `${ID}:speaker:1`, ref: 1, side: 'translation', text: 'Hello there.', final: true, openedAt: 11, marks: [], polishedFrom: 'hello there', speech: [] });
+      expect(plain).not.toHaveProperty('polishedFrom');
+    });
+
+    it('takes a null polishedFrom as none, and a segment sent again whole keeps only what it says now', () => {
+      s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1, { polishedFrom: null })] });
+      expect(legNow()[0]).not.toHaveProperty('polishedFrom');
+      s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1, { text: 'Hi!', polishedFrom: 'hi' })] });
+      expect(legNow()[0]).toMatchObject({ text: 'Hi!', polishedFrom: 'hi' });
+      s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1, { text: 'Hi!' })] });
+      expect(legNow()[0]).not.toHaveProperty('polishedFrom');
+    });
+
+    it('refuses a polishedFrom that is not a string, as it refuses a language or a person that is not one, and keeps nothing of that call', () => {
+      for (const bad of [{ polishedFrom: 5 }, { polishedFrom: { text: 'x' } }, { polishedFrom: true }, { language: 5 }, { person: 5 }]) {
+        expect(() => s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1), tr(2, bad)] }))
+          .toThrow(expect.objectContaining({ code: 'BAD_INPUT' }));
+      }
+      expect(legNow()).toEqual([]);
+    });
+
+    it('opens a version 3 file, adds the column, and then keeps it', () => {
+      const { openDatabase } = nodeRequire('./history-db.js');
+      const { MIGRATIONS } = nodeRequire('./history-schema.js');
+      s.close();
+      rmSync(dir, { recursive: true, force: true });
+      dir = mkdtempSync(join(tmpdir(), 'sokuji-history-'));
+      mkdirSync(join(dir, 'records'), { recursive: true });
+      openDatabase({ file: join(dir, 'history.db'), migrations: MIGRATIONS.slice(0, 3) }).db.close();
+      s = openHistory({ dir });
+      s.openRecord(rec());
+      s.putLeg({ recordId: ID, leg: 'speaker', languages: { source: 'zh', target: 'en' } });
+      s.putSegments({ recordId: ID, leg: 'speaker', segments: [tr(1, { text: 'Hello there.', polishedFrom: 'hello there' })] });
+      expect(legNow()[0].polishedFrom).toBe('hello there');
+      expect(existsSync(join(dir, 'history.db.before-v4'))).toBe(true);
+    });
+  });
 });
 
 describe('transcripts and sentences', () => {
@@ -618,6 +668,9 @@ describe('bin, purge and space', () => {
     const file = s.createTranscript({ recordId: A, origin: { service: 'soniox', kind: 'file' } });
     s.appendSentences({ transcriptId: file, sentences: [{ ...sent(1, 'Hi.'), translation: '嗨。' }] });
     expect(s.getRecord(A).textBytes).toBe(12 + 3 + 6);
+    // A polished translation is kept with the one it came from.
+    s.putSegments({ recordId: A, leg: 'speaker', segments: [{ id: `${A}:speaker:2`, ref: 2, side: 'translation', text: 'Hello.', polishedFrom: 'hello there', final: true, openedAt: 1, marks: [] }] });
+    expect(s.getRecord(A).textBytes).toBe(12 + 3 + 6 + 17);
   });
 
   it('at launch an empty folder without a record is removed and one with files is only named', () => {

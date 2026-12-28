@@ -8,6 +8,7 @@
 
 import type { ReasoningAsk, TextModelService } from './client';
 import { defaultTextModel, type TextModelStage } from './models';
+import { OPTIMIZE_TEMPERATURE } from './optimizeDefaults';
 import { lowestReasoningEffort } from './reasoning';
 
 /** A model chosen from the service's list (`''`: the default), and a model's name typed by hand (`''`: none). */
@@ -96,22 +97,23 @@ export const ANSWER_TOKENS = 1024;
 /**
  * The tokens one answer may take, reasoning included (OpenAI counts a model's reasoning in its budget): the answer's
  * own, and more the more the model is asked to reason. A compatible service asked for its lowest is sent no value,
- * so its model reasons as it does by default: it gets the room of a medium effort.
+ * so its model reasons as it does by default: it gets the room of a medium effort. `answer` is the stage's own length:
+ * the translation's unless given.
  */
-export function maxTokensFor(service: TextModelService, model: string, ask: Exclude<ReasoningAsk, 'default'>): number {
+export function maxTokensFor(service: TextModelService, model: string, ask: Exclude<ReasoningAsk, 'default'>, answer: number = ANSWER_TOKENS): number {
   const effort = ask === 'lowest' ? (service === 'compatible' ? 'medium' : lowestReasoningEffort(service, model)) : 'exact' in ask ? ask.exact : ask.preferred;
   switch (effort) {
     case null:
     case 'none':
     case 'minimal':
-      return ANSWER_TOKENS;
+      return answer;
     case 'low':
-      return ANSWER_TOKENS * 2;
+      return answer * 2;
     case 'medium':
-      return ANSWER_TOKENS * 4;
+      return answer * 4;
     default:
       // High, or a value typed by hand: the most a short answer could need.
-      return ANSWER_TOKENS * 8;
+      return answer * 8;
   }
 }
 
@@ -124,12 +126,20 @@ const GEMINI_TAKES_TEMPERATURE = /^(?:gemini-[12](?:[.-]|$)|gemma-)/;
 export const TRANSLATION_TEMPERATURE = 0.2;
 
 /**
- * The temperature a translation is sent, or undefined to send none: only to a model known to take one. OpenAI's
- * models that do not reason (gpt-4.x, gpt-4o, a `-chat-` model); Gemini before 3, and Gemma. A compatible service's
- * model is unknown, and may refuse it: none.
+ * Whether a model is known to take a temperature. OpenAI's models that do not reason (gpt-4.x, gpt-4o, a `-chat-`
+ * model); Gemini before 3, and Gemma. A compatible service's model is unknown, and may refuse it: no.
  */
+function takesTemperature(service: TextModelService, model: string): boolean {
+  if (service === 'openai') return !OPENAI_REASONS.test(model) || model.includes('-chat');
+  return service === 'gemini' && GEMINI_TAKES_TEMPERATURE.test(model);
+}
+
+/** The temperature a translation is sent, or undefined to send none: only to a model known to take one. */
 export function translationTemperature(service: TextModelService, model: string): number | undefined {
-  if (service === 'openai') return OPENAI_REASONS.test(model) && !model.includes('-chat') ? undefined : TRANSLATION_TEMPERATURE;
-  if (service === 'gemini') return GEMINI_TAKES_TEMPERATURE.test(model) ? TRANSLATION_TEMPERATURE : undefined;
-  return undefined;
+  return takesTemperature(service, model) ? TRANSLATION_TEMPERATURE : undefined;
+}
+
+/** The temperature polishing is sent, by the same rule. */
+export function optimizeTemperature(service: TextModelService, model: string): number | undefined {
+  return takesTemperature(service, model) ? OPTIMIZE_TEMPERATURE : undefined;
 }

@@ -5,6 +5,7 @@
 // embedding and realtime models beside the text ones, and a listed model may still be refused at use (Gemini lists
 // models that are no longer available to new keys), so a model is only known usable once a request to it has worked.
 
+import { OPTIMIZE_MODEL_PREFERENCES } from './optimizeDefaults';
 import type { TextModelService } from './client';
 
 /** OpenAI's chat text models: the GPT and o-series families, not the ones that do something else. */
@@ -27,8 +28,8 @@ export function textModelIds(service: TextModelService, ids: readonly string[]):
   return [...new Set(kept)];
 }
 
-/** The stages a text model serves: the translation, a run stage; the notes, which are not one. */
-export type TextModelStage = 'translation' | 'notes';
+/** What a text model serves: the translation, a run stage; the notes and polishing a translation, which are not one. */
+export type TextModelStage = 'translation' | 'notes' | 'optimize';
 
 /**
  * The models chosen when the user has chosen none, in order of preference: fast, cheap, and good enough for a
@@ -52,12 +53,18 @@ export const NOTES_MODEL_PREFERENCES: Readonly<Record<Exclude<TextModelService, 
   gemini: ['gemini-3.8-flash', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'],
 };
 
+const PREFERENCES: Readonly<Record<TextModelStage, typeof TEXT_MODEL_PREFERENCES>> = {
+  translation: TEXT_MODEL_PREFERENCES,
+  notes: NOTES_MODEL_PREFERENCES,
+  optimize: OPTIMIZE_MODEL_PREFERENCES,
+};
+
 /**
  * The first preferred model among `ids` for `stage`, or null: none of them is listed, or the service is a compatible
  * one.
  */
 export function defaultTextModel(service: TextModelService, ids: readonly string[], stage: TextModelStage = 'translation'): string | null {
   if (service === 'compatible') return null;
-  const preferences = stage === 'notes' ? NOTES_MODEL_PREFERENCES : TEXT_MODEL_PREFERENCES;
+  const preferences = PREFERENCES[stage];
   return preferences[service].find((id) => ids.includes(id)) ?? null;
 }

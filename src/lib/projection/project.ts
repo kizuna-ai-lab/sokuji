@@ -149,5 +149,7 @@ export function sameRow(a: Row, b: Row): boolean {
   if (a === b) return true;
   if (a.key !== b.key || a.segmentId !== b.segmentId || a.side !== b.side || a.start !== b.start || a.end !== b.end) return false;
   if (a.text !== b.text || a.final !== b.final || a.stableEnd !== b.stableEnd || a.language !== b.language || a.person !== b.person) return false;
+  // A row going into polish keeps its words: only its mark changes.
+  if (a.polishing !== b.polishing || a.polishedFrom !== b.polishedFrom) return false;
   return true;
 }

@@ -34,6 +34,8 @@ import {
 } from '../services/providers/LocalNativeProviderConfig';
 import { reportError, reportWarning, describeCause } from '../lib/diagnostics/report';
 import { persistSetting } from '../services/persistSetting';
+import { isTextModelProvider } from '../lib/textModel/ids';
+import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../lib/textModel/optimize';
 import { setUsageSharing } from '../lib/usageSharing';
 import { isThemeSetting, type ThemeSetting } from '../lib/theme/theme';
 
@@ -73,6 +75,10 @@ export interface CommonSettings {
   textOnly: boolean;
   /** Hold the speaker's translated speech for Send or Skip before it plays. */
   reviewSpeech: boolean;
+  /** The text model that polishes the speaker's closed translations before review/TTS: its provider's id, or '' for none, the default. */
+  optimizeSpeechProvider: string;
+  /** Custom polish instruction; blank or absent falls back to `DEFAULT_OPTIMIZE_INSTRUCTION` in the prompt builder. */
+  optimizeSpeechPrompt: string;
   keepReplayAudio: boolean;
   playbackSpeedMode: SpeedMode;
   autoMaxSpeed: number;
@@ -184,6 +190,8 @@ export const defaultCommonSettings: CommonSettings = {
   theme: 'dark',
   textOnly: false,
   reviewSpeech: false,
+  optimizeSpeechProvider: '',
+  optimizeSpeechPrompt: DEFAULT_OPTIMIZE_INSTRUCTION,
   keepReplayAudio: false,
   playbackSpeedMode: SPEED_DEFAULTS.mode,
   autoMaxSpeed: SPEED_DEFAULTS.max,
@@ -251,6 +259,8 @@ export interface SettingsStore {
   textOnly: boolean;
   /** Hold the speaker's translated speech for Send or Skip before it plays. */
   reviewSpeech: boolean;
+  optimizeSpeechProvider: string;
+  optimizeSpeechPrompt: string;
 
   // Keep per-item PCM audio in memory so the inline replay button works.
   // Off by default — reduces memory use during long sessions. Cached by
@@ -317,6 +327,8 @@ export interface SettingsStore {
   setUILanguage: (lang: string) => Promise<void>;
   setTextOnly: (textOnly: boolean) => void;
   setReviewSpeech: (reviewSpeech: boolean) => Promise<void>;
+  setOptimizeSpeechProvider: (optimizeSpeechProvider: string) => Promise<void>;
+  setOptimizeSpeechPrompt: (optimizeSpeechPrompt: string) => Promise<void>;
   setKeepReplayAudio: (keepReplayAudio: boolean) => Promise<void>;
   setPlaybackSpeedMode: (mode: SpeedMode) => Promise<void>;
   setAutoMaxSpeed: (max: number) => Promise<void>;
@@ -450,7 +462,7 @@ async function updateProviderSlice(
   }
 }
 
-type OrderedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'reviewSpeech';
+type OrderedField = 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'reviewSpeech' | 'optimizeSpeechProvider' | 'optimizeSpeechPrompt';
 /**
  * Per field: the newest write's number, the writes in flight, the value storage last confirmed, and the last write
  * queued. Writes overlap (a slider drag writes at every step, a switch can flip twice), so they reach storage one at a time, in the order they
@@ -462,6 +474,8 @@ const orderedWrites: Record<OrderedField, { latest: number; pending: number; sto
   autoMaxSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   fixedSpeed: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
   reviewSpeech: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  optimizeSpeechProvider: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
+  optimizeSpeechPrompt: { latest: 0, pending: 0, stored: undefined, tail: Promise.resolve() },
 };
 
 /** Sets a field and saves it; a failed save restores what storage holds unless a newer write followed (`orderedWrites`). */
@@ -488,14 +502,16 @@ export async function speedSaved(): Promise<void> {
 }
 
 /** The fields a session preset holds that this store keeps. */
-type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'reviewSpeech' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
+type SessionFields = Pick<SettingsStore, 'provider' | 'textOnly' | 'reviewSpeech' | 'optimizeSpeechProvider' | 'optimizeSpeechPrompt' | 'keepReplayAudio' | 'playbackSpeedMode' | 'autoMaxSpeed' | 'fixedSpeed' | 'notesAfterSession' | 'liveNotes'>;
 
 /** The session fields as `loadSettings` reads them, its defaults and normalisation; what a preset applied reads again. */
 async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>): Promise<SessionFields> {
-  const [provider, textOnly, reviewSpeech, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
+  const [provider, textOnly, reviewSpeech, optimizeProviderRaw, optimizePromptRaw, keepReplayAudio, mode, max, fixed, notesAfterSession, liveNotes] = await Promise.all([
     service.getSetting('settings.common.provider', defaultCommonSettings.provider),
     service.getSetting('settings.common.textOnly', defaultCommonSettings.textOnly),
     service.getSetting('settings.common.reviewSpeech', defaultCommonSettings.reviewSpeech),
+    service.getSetting<unknown>('settings.common.optimizeSpeechProvider', defaultCommonSettings.optimizeSpeechProvider),
+    service.getSetting<unknown>('settings.common.optimizeSpeechPrompt', defaultCommonSettings.optimizeSpeechPrompt),
     service.getSetting('settings.common.keepReplayAudio', defaultCommonSettings.keepReplayAudio),
     service.getSetting<unknown>('settings.common.playbackSpeedMode', defaultCommonSettings.playbackSpeedMode),
     service.getSetting<unknown>('settings.common.autoMaxSpeed', defaultCommonSettings.autoMaxSpeed),
@@ -509,6 +525,8 @@ async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>):
     provider: ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI,
     textOnly,
     reviewSpeech: reviewSpeech === true,
+    optimizeSpeechProvider: typeof optimizeProviderRaw === 'string' && isTextModelProvider(optimizeProviderRaw) ? optimizeProviderRaw : '',
+    optimizeSpeechPrompt: typeof optimizePromptRaw === 'string' ? optimizePromptRaw : defaultCommonSettings.optimizeSpeechPrompt,
     keepReplayAudio,
     playbackSpeedMode: speed.mode,
     autoMaxSpeed: speed.max,
@@ -572,6 +590,10 @@ const useSettingsStore = create<SettingsStore>()(
     },
 
     setReviewSpeech: (reviewSpeech) => writeInOrder('reviewSpeech', reviewSpeech),
+
+    setOptimizeSpeechProvider: (optimizeSpeechProvider) => writeInOrder('optimizeSpeechProvider', optimizeSpeechProvider),
+
+    setOptimizeSpeechPrompt: (optimizeSpeechPrompt) => writeInOrder('optimizeSpeechPrompt', optimizeSpeechPrompt),
 
     setKeepReplayAudio: async (keepReplayAudio) => {
       const previous = get().keepReplayAudio;
@@ -1033,6 +1055,10 @@ export const useSettingsLoaded = () => useSettingsStore((state) => state.setting
 export const useTextOnly = () => useSettingsStore((state) => state.textOnly);
 export const useReviewSpeech = () => useSettingsStore((state) => state.reviewSpeech);
 export const useSetReviewSpeech = () => useSettingsStore((state) => state.setReviewSpeech);
+export const useOptimizeSpeechProvider = () => useSettingsStore((state) => state.optimizeSpeechProvider);
+export const useSetOptimizeSpeechProvider = () => useSettingsStore((state) => state.setOptimizeSpeechProvider);
+export const useOptimizeSpeechPrompt = () => useSettingsStore((state) => state.optimizeSpeechPrompt);
+export const useSetOptimizeSpeechPrompt = () => useSettingsStore((state) => state.setOptimizeSpeechPrompt);
 export const useKeepReplayAudio = () => useSettingsStore((state) => state.keepReplayAudio);
 export const usePlaybackSpeed = (): PlaybackSpeed => {
   const mode = useSettingsStore((state) => state.playbackSpeedMode);

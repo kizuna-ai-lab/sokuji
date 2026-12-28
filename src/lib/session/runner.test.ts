@@ -111,6 +111,7 @@ interface Options {
   closeTimeoutMs?: number;
   replayAudio?: { get(): boolean; subscribe(listener: () => void): () => void };
   participantSpeech?: { get(): boolean; subscribe(listener: () => void): () => void };
+  prepareShape?: RunnerDeps['prepareShape'];
 }
 
 function setup(o: Options = {}) {
@@ -178,12 +179,115 @@ function setup(o: Options = {}) {
     closeTimeoutMs: o.closeTimeoutMs,
     replayAudio: o.replayAudio,
     participantSpeech: o.participantSpeech,
+    ...(o.prepareShape ? { prepareShape: o.prepareShape } : {}),
   });
   const events = (name: string) => tracked.filter(([e]) => e === name).map(([, p]) => p);
   return { clock, runner, sources, playback, events, shape, persistIfUnchanged, startRequests };
 }
 
 describe('runner — starting', () => {
+  it('publishes cancellable starting during prepareShape, awaits it before reading shape, and joins concurrent Start', async () => {
+    let release!: () => void;
+    const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+    const prepareShape = vi.fn(() => gate.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    const second = h.runner.start();
+    expect(second).toBe(first);
+    expect(h.runner.state.getState().phase).toBe('starting');
+    expect(h.runner.state.getState()).toMatchObject({ step: 'preparing' });
+    expect(prepareShape).toHaveBeenCalledTimes(1);
+    expect(h.startRequests).toEqual([]);
+    gate.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('running');
+    expect(h.startRequests).toHaveLength(1);
+    await h.runner.stop();
+  });
+
+  it('Stop while prepareShape runs cancels at once to idle and never starts, and a prepareShape failure still starts', async () => {
+    let release!: () => void;
+    const gate = { promise: new Promise<void>((resolve) => { release = resolve; }), resolve: () => release() };
+    const h = setup({ prepareShape: () => gate.promise });
+    const started = h.runner.start();
+    await Promise.resolve();
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+    gate.resolve();
+    await started;
+    expect(h.runner.state.getState().phase).toBe('idle');
+    expect(h.startRequests).toEqual([]);
+
+    const ok = setup({ prepareShape: async () => { throw new Error('model list offline'); } });
+    await ok.runner.start();
+    expect(ok.runner.state.getState().phase).toBe('running');
+    await ok.runner.stop();
+  });
+
+  it('Stop then Start before the cancelled prepareShape settles runs a fresh attempt and ignores the stale one', async () => {
+    const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+    const g1 = deferred<void>();
+    const g2 = deferred<void>();
+    const prepareShape = vi.fn().mockImplementationOnce(() => g1.promise).mockImplementationOnce(() => g2.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    expect(h.runner.state.getState().phase).toBe('starting');
+    await h.runner.stop();
+    expect(h.runner.state.getState().phase).toBe('idle');
+
+    const second = h.runner.start();
+    expect(second).not.toBe(first);
+    expect(prepareShape).toHaveBeenCalledTimes(2);
+    expect(h.runner.state.getState().phase).toBe('starting');
+
+    g1.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('starting');
+    expect(h.startRequests).toEqual([]);
+
+    g2.resolve();
+    await second;
+    expect(h.runner.state.getState().phase).toBe('running');
+    expect(h.startRequests).toHaveLength(1);
+    await h.runner.stop();
+  });
+
+  it('Stop during prepareShape settles the original Start promise immediately even if prepareShape never settles', async () => {
+    const seenSignals: AbortSignal[] = [];
+    const prepareShape = vi.fn((_clock: unknown, signal: AbortSignal) => {
+      seenSignals.push(signal);
+      return new Promise<void>(() => {}); // never resolves and ignores signal internally
+    });
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    expect(h.runner.state.getState().phase).toBe('starting');
+    await h.runner.stop();
+    // Resolves now without waiting for prepareShape and without a 15s model-list timeout.
+    await first;
+    expect(seenSignals[0]?.aborted).toBe(true);
+    expect(h.runner.state.getState().phase).toBe('idle');
+    expect(h.startRequests).toEqual([]);
+  });
+
+  it('abandon during prepareShape releases the handle and restores idle so a fresh Start works', async () => {
+    const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+    const g1 = deferred<void>();
+    const g2 = deferred<void>();
+    const prepareShape = vi.fn().mockImplementationOnce(() => g1.promise).mockImplementationOnce(() => g2.promise);
+    const h = setup({ prepareShape });
+    const first = h.runner.start();
+    h.runner.abandon();
+    expect(h.runner.state.getState().phase).toBe('idle');
+    const second = h.runner.start();
+    g2.resolve();
+    await second;
+    expect(h.runner.state.getState().phase).toBe('running');
+    g1.resolve();
+    await first;
+    expect(h.runner.state.getState().phase).toBe('running');
+    await h.runner.stop();
+  });
+
   it("checks the readiness of the plan's provider on the frozen shape, with the run's signal", async () => {
     const ensureReady = vi.fn<RunnerDeps['ensureReady']>(async () => ({ state: 'ready', models: [] }));
     const { runner, shape } = setup({ ensureReady });

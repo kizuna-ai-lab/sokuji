@@ -7,6 +7,7 @@ import type { Leg, LegName } from '../conversation/types';
 import type { TranscriptScope } from '../export/transcript';
 import { joinSegmentTexts } from '../projection/join';
 import { createProjector, DEFAULT_PROJECTION } from '../projection/project';
+import type { Row } from '../projection/types';
 import type { Cue } from './subtitles';
 import type { HistorySentence, HistorySentenceSide, HistoryTimeKind } from './types';
 
@@ -33,9 +34,28 @@ export interface RecordRow {
   timeKind: HistoryTimeKind;
   sentences: readonly { n: number; text: string }[];
   translation: string | null;
+  /** The translation as it came, where polish rewrote it (`Segment.polishedFrom`): shown under `translation`, or under the sentences where they are the translation. Else null. */
+  originalTranslation: string | null;
 }
 
 const legOf = (side: HistorySentenceSide): LegName => (side === 'mine' ? 'speaker' : 'participant');
+
+/**
+ * A round's translation as it came, segment by segment: a polished segment's `polishedFrom` (said on its last row),
+ * the others' own words. Null when polish rewrote none of it.
+ */
+function unpolished(rows: readonly Row[]): string | null {
+  const bySegment = new Map<string, { text: string; from?: string }>();
+  for (const r of rows) {
+    const seg = bySegment.get(r.segmentId) ?? { text: '' };
+    seg.text += r.text;
+    if (r.polishedFrom !== undefined) seg.from = r.polishedFrom;
+    bySegment.set(r.segmentId, seg);
+  }
+  const segments = [...bySegment.values()];
+  if (!segments.some((seg) => seg.from !== undefined)) return null;
+  return joinSegmentTexts(segments.map((seg) => seg.from ?? seg.text)) || null;
+}
 const effective = (s: HistorySentence) => s.speakerByUser ?? s.speaker;
 /** The weakest of a row's times: one estimated sentence makes the row's time estimated. */
 const RANK: Record<HistoryTimeKind, number> = { given: 0, spread: 1, estimated: 2 };
@@ -56,6 +76,8 @@ export function recordRows(o: {
   // own, carried by its sentences, when it has them: a row shows its sentences' translations. A transcript cut from the
   // translation has none: its sentences already are the translation.
   const translationOf = new Map<string, string>();
+  // The same, as it came before polish, where polish rewrote any of it.
+  const originalOf = new Map<string, string>();
   // A transcript is a file's (its sentences carry translations) or a session's (they never do), never a mix of the two.
   const carried = o.textKind === 'original' && o.sentences.some((s) => s.translation);
   if (o.textKind === 'original' && !carried && o.legs.length > 0) {
@@ -63,8 +85,17 @@ export function recordRows(o: {
       if (e.kind !== 'exchange') continue;
       const text = joinSegmentTexts(e.translation.map((r) => r.text));
       if (!text) continue;
-      for (const r of e.source) if (!translationOf.has(r.segmentId)) translationOf.set(r.segmentId, text);
+      const original = unpolished(e.translation);
+      for (const r of e.source) {
+        if (translationOf.has(r.segmentId)) continue;
+        translationOf.set(r.segmentId, text);
+        if (original !== null) originalOf.set(r.segmentId, original);
+      }
     }
+  }
+  // A transcript cut from the translation: its rows are the polished words themselves, by their own segments.
+  if (o.textKind === 'translation') {
+    for (const { segments } of o.legs) for (const g of segments) if (g.polishedFrom !== undefined) originalOf.set(g.id, g.polishedFrom);
   }
 
   // Speakers per side by first appearance, and the names given to them.
@@ -102,12 +133,13 @@ export function recordRows(o: {
     }
     const segmentId = s.segmentId ?? `n${s.n}`;
     // A round split between speakers shows its translation once, on its first row.
-    const translation = carried ? s.translation || null
-      : s.segmentId !== null && !translated.has(s.segmentId) ? translationOf.get(s.segmentId) ?? null : null;
+    const first = s.segmentId !== null && !translated.has(s.segmentId);
+    const translation = carried ? s.translation || null : first ? translationOf.get(s.segmentId!) ?? null : null;
+    const originalTranslation = !carried && first ? originalOf.get(s.segmentId!) ?? null : null;
     if (s.segmentId !== null) translated.add(s.segmentId);
     rows.push({
       segmentId, leg: legOf(s.side), side: s.side, speaker: who, speakerLabel: labelOf(s.side, who), sideKnown: sidesKnown,
-      startMs: s.startMs, endMs: s.endMs, timeKind: s.timeKind, sentences: [{ n: s.n, text: s.text }], translation,
+      startMs: s.startMs, endMs: s.endMs, timeKind: s.timeKind, sentences: [{ n: s.n, text: s.text }], translation, originalTranslation,
     });
   }
   return rows;

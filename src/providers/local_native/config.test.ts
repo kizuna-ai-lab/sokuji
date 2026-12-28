@@ -51,6 +51,16 @@ beforeEach(() => {
 });
 
 describe('buildLocalNative', () => {
+  it('names the voice another unit loads beside it, for the engine to count, only where the speech is apart and the leg speaks', () => {
+    const text = { ...forward, speech: false };
+    const apart = built(buildLocalNative(text, s(), shared({ speechApart: { legSpeaks: true } })));
+    expect(apart.tts).toBeUndefined();
+    expect(apart.coLoadedTts).toBe('tts-a');
+    expect(apart.ttsUnavailable).toBeUndefined();
+    for (const over of [{}, { speechApart: { legSpeaks: false } }]) expect(built(buildLocalNative(text, s(), shared(over)))).not.toHaveProperty('coLoadedTts');
+    expect(built(buildLocalNative(forward, s(), shared()))).not.toHaveProperty('coLoadedTts');
+  });
+
   it('resolves the three stages for the leg, with the devices the settings pin', () => {
     const c = built(buildLocalNative(forward, s({ asrDevice: 'gpu', translationDevice: 'cpu', ttsDevice: 'auto', ttsVoice: 'builtin:Bella' }), shared({ speed: { mode: 'fixed', max: 1.5, fixed: 1.2 } })));
     expect(c.asr).toEqual({ modelId: 'asr-a', device: 'gpu', partials: true });

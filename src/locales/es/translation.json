@@ -526,6 +526,21 @@
     "swapNotSpoken": "El servicio de voz no lee estos idiomas en sentido inverso.",
     "textOnly": "Solo texto",
     "reviewSpeech": "Revisar antes de hablar",
+    "optimizeSpeech": "Mejorar la traducción",
+    "optimizeSpeechAid": "Usa tu modelo de texto para que mis traducciones suenen naturales y corregir errores evidentes de palabras antes de que se digan.",
+    "optimizeSpeechOneService": "Este servicio traduce y habla en un solo paso, así que la traducción no se puede mejorar antes de decirse. Elige servicios distintos para la traducción y la voz. Tu ajuste se conserva.",
+    "optimizeSpeechTextModel": "Este servicio de traducción ya es un modelo de texto, así que su traducción no necesita una segunda pasada. Tu ajuste se conserva.",
+    "optimizeSpeechLeavesDevice": "La traducción se hace en este dispositivo. Si activas esto, lo que se oyó y su traducción salen de este ordenador hacia el servicio del modelo de texto.",
+    "optimizeSpeechNeedsTextModel": "Aún no está listo, así que las traducciones se dicen tal cual. Necesita una clave o dirección y un modelo elegido en las opciones de abajo.",
+    "optimizeSpeechAdd": "Mejorar la traducción (opcional)",
+    "optimizeSpeechOptional": "Opcional",
+    "optimizeSpeechScope": "Los subtítulos, los registros y la voz usan la traducción mejorada. En la conversación y en los registros, la traducción original queda debajo en letra pequeña.",
+    "optimizeSpeechPrompt": "Instrucciones de mejora",
+    "optimizeSpeechPromptAid": "Cómo debe pulir el modelo de texto cada traducción. Déjalo en blanco para usar la instrucción predeterminada.",
+    "optimizeSpeechResetPrompt": "Restaurar valor predeterminado",
+    "optimizeSpeechRecipient": "Lo que se oyó y su traducción (además de tus términos y el contexto, si los has definido) se envían a {{provider}} ({{model}}) para pulir cada frase antes de que se diga.",
+    "optimizeSpeechDelay": "Mejorar la traducción hace que la voz empiece un poco más tarde, normalmente uno o dos segundos.",
+    "optimizeSpeechInClear": "Esta dirección usa http:// sin cifrar, así que tu conversación se envía sin cifrado. Úsala solo en una red de confianza.",
     "reviewSpeechAid": "Retiene mi voz traducida y muestra lo que se oyó y lo que se dirá. Elijo Enviar u Omitir para cada frase antes de que la reunión la oiga.",
     "reviewSpeechWaiting": "{{count}} en espera",
     "reviewSpeechHeard": "Se oyó",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Esperando a que termine la sesión anterior. Haz clic para cancelar.",
     "clickToCancel": "Haz clic para cancelar",
     "whatIHear": "Lo que oigo",
-    "audioSettings": "Configuración de audio"
+    "audioSettings": "Configuración de audio",
+    "polishing": "Mejorando",
+    "polishedFrom": "Traducción original"
   },
   "displayView": {
     "cycle": "Vista: {{view}} (haz clic para cambiar a {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Transcripción",
         "translation": "Traducción",
+        "optimize": "Mejora",
         "speech": "Voz",
         "summarisation": "Notas"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Mínimo",
       "reasoningTooltip": "«Mínimo» pide el menor razonamiento que admite el modelo, que es lo más rápido. Cualquier otra opción se envía tal cual: si el modelo la rechaza, la combinación lo indica antes de empezar.",
       "notesReasoningTooltip": "«Medio», el predeterminado, pide a cada paso de las notas el razonamiento con el que se probó: Bajo para cada parte y para las notas durante la sesión, Medio para terminarlas, y menos donde el modelo admite menos. Cualquier otra opción, o un valor escrito, se envía tal cual en cada solicitud: si el modelo la rechaza, la tarjeta «Notas» lo indica.",
+      "optimizeReasoningTooltip": "El nivel más bajo es el más rápido. Cuanto más razona un modelo, más espera cada frase; una traducción que no se mejore en 5 segundos, o que el modelo rechace, se dice tal cual.",
       "reasoningValue": "O escribe un valor, que se envía tal cual",
       "listing": "Buscando modelos…",
       "listEmpty": "Este servicio no lista modelos: escribe el nombre del modelo.",

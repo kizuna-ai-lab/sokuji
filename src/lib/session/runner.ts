@@ -92,6 +92,11 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
    * finished, so two runs never hold the microphone at once.
    */
   let lingering: { run: Run; done: Promise<void> } | null = null;
+  /** Guards an async shape preparation: a second Start joins it, and Stop or abandon while it runs cancels that start and releases the handle. */
+  let starting: Promise<void> | null = null;
+  let startEpoch = 0;
+  /** Non-null controller while a start is awaiting `prepareShape` (before any `Run` exists); Stop/abandon aborts it. */
+  let prepareController: AbortController | null = null;
 
   const set = (next: RunState) => { state.setState(next, true); };
   const legs = (run: Run) => Object.fromEntries(run.legStates) as Partial<Record<LegName, LegState>>;
@@ -225,7 +230,7 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     end: (result) => { void end(run, result); },
   });
 
-  const start = async (method: ControlMethod = 'button'): Promise<void> => {
+  const startInner = async (method: ControlMethod): Promise<void> => {
     if (state.getState().phase !== 'idle') return;
     deps.analytics.track('session_control_clicked', { action: 'start', method });
     if (lingering) {
@@ -233,6 +238,29 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       set({ phase: 'idle', lastEnd: { reason: 'refused', notice: { code: 'still_stopping' satisfies RunNoticeCode, message: 'The last session is still stopping.' } } });
       return;
     }
+    const epoch = startEpoch;
+    const prepareShape = deps.prepareShape;
+    if (prepareShape) {
+      const controller = new AbortController();
+      prepareController = controller;
+      // Publish cancellable `starting` at once so the footer offers Stop/Cancel during preparation, and the
+      // settings lock holds from Start (never idle until `readShape`).
+      set({ phase: 'starting', participantSpeech: deps.participantSpeech?.get() ?? false, step: 'preparing' });
+      try {
+        // Settle the Start promise as soon as preparation finishes OR is aborted on Stop — never held by a slow list.
+        await new Promise<void>((resolve) => {
+          const finish = () => { controller.signal.removeEventListener('abort', finish); resolve(); };
+          controller.signal.addEventListener('abort', finish, { once: true });
+          prepareShape(deps.clock, controller.signal).then(finish, (error) => {
+            if (!controller.signal.aborted) reportWarning('SessionRunner', `Preparing session settings before start failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'prepareShape' });
+            finish();
+          });
+        });
+      } finally {
+        if (prepareController === controller) prepareController = null;
+      }
+      if (epoch !== startEpoch || state.getState().phase !== 'starting') return;
+    } else if (state.getState().phase !== 'idle') return;
     const shape = deps.readShape();
     if (!shape) {
       // A line-up that cannot run says why itself; otherwise nothing is chosen, or it has not loaded.
@@ -311,7 +339,24 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
     }
   };
 
+  const start = (method: ControlMethod = 'button'): Promise<void> => {
+    if (starting) return starting;
+    const promise = startInner(method).finally(() => { if (starting === promise) starting = null; });
+    // A synchronous subscriber may have stopped or refused the start already inside `startInner`.
+    if (state.getState().phase !== 'idle') starting = promise;
+    return promise;
+  };
+
   const stop = (method: ControlMethod = 'button'): Promise<void> => {
+    startEpoch += 1;
+    starting = null;
+    const wasPreparing = prepareController !== null;
+    prepareController?.abort();
+    prepareController = null;
+    if (wasPreparing && !current) {
+      deps.analytics.track('session_control_clicked', { action: 'cancel', method });
+      set({ phase: 'idle', lastEnd: { reason: 'user' } });
+    }
     const run = current;
     if (!run) return Promise.resolve();
     if (!ending) {
@@ -331,10 +376,18 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       for (let wait = ending ?? lingering?.done; wait; wait = ending ?? lingering?.done) await wait;
     },
     abandon: () => {
+      startEpoch += 1;
+      starting = null;
+      const wasPreparing = prepareController !== null;
+      prepareController?.abort();
+      prepareController = null;
       // The current run, or an ending still unwinding past its bound — never
       // both, since a start is refused while one lingers.
       const run = current ?? lingering?.run;
-      if (!run) return;
+      if (!run) {
+        if (wasPreparing && state.getState().phase === 'starting') set({ phase: 'idle' });
+        return;
+      }
       const wasCurrent = run === current;
       abandoned.add(run);
       current = null;

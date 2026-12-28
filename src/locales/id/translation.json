@@ -526,6 +526,21 @@
     "swapNotSpoken": "Layanan ucapan tidak membacakan bahasa-bahasa ini dalam arah sebaliknya.",
     "textOnly": "Teks saja",
     "reviewSpeech": "Tinjau sebelum berbicara",
+    "optimizeSpeech": "Sempurnakan terjemahan",
+    "optimizeSpeechAid": "Gunakan model teks Anda agar terjemahan saya terdengar alami dan perbaiki kesalahan kata yang jelas sebelum diucapkan.",
+    "optimizeSpeechOneService": "Layanan ini menerjemahkan dan berbicara dalam satu langkah, jadi terjemahannya tidak bisa disempurnakan sebelum diucapkan. Pilih layanan terpisah untuk terjemahan dan suara. Setelan Anda tetap disimpan.",
+    "optimizeSpeechTextModel": "Layanan terjemahan ini sendiri adalah model teks, jadi terjemahannya tidak perlu disempurnakan lagi. Setelan Anda tetap disimpan.",
+    "optimizeSpeechLeavesDevice": "Penerjemahan berjalan di perangkat ini. Jika ini diaktifkan, ucapan yang terdengar dan terjemahannya keluar dari komputer ini ke layanan model teks.",
+    "optimizeSpeechNeedsTextModel": "Belum siap, jadi terjemahan diucapkan apa adanya. Diperlukan kunci atau alamat, dan model yang dipilih di opsi di bawah.",
+    "optimizeSpeechAdd": "Sempurnakan terjemahan (opsional)",
+    "optimizeSpeechOptional": "Opsional",
+    "optimizeSpeechScope": "Teks, catatan, dan ucapan semuanya memakai terjemahan yang disempurnakan. Di percakapan dan catatan, terjemahan asli tetap ada di bawahnya dengan huruf kecil.",
+    "optimizeSpeechPrompt": "Instruksi penyempurnaan",
+    "optimizeSpeechPromptAid": "Cara model teks memoles setiap terjemahan. Biarkan kosong untuk memakai instruksi default.",
+    "optimizeSpeechResetPrompt": "Pulihkan default",
+    "optimizeSpeechRecipient": "Ucapan yang terdengar dan terjemahannya (serta istilah dan latar belakang Anda, jika diatur) dikirim ke {{provider}} ({{model}}) untuk memoles setiap kalimat sebelum diucapkan.",
+    "optimizeSpeechDelay": "Penyempurnaan membuat ucapan dimulai sedikit lebih lambat, biasanya satu atau dua detik.",
+    "optimizeSpeechInClear": "Alamat ini memakai http:// tanpa enkripsi, jadi percakapan Anda dikirim tanpa enkripsi. Gunakan hanya di jaringan yang Anda percayai.",
     "reviewSpeechAid": "Tahan ucapan terjemahan saya dan tampilkan apa yang terdengar dan apa yang akan diucapkan. Saya memilih Kirim atau Lewati untuk setiap kalimat sebelum rapat mendengarnya.",
     "reviewSpeechWaiting": "{{count}} menunggu",
     "reviewSpeechHeard": "Terdengar",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Menunggu sesi sebelumnya berakhir. Klik untuk membatalkan.",
     "clickToCancel": "Klik untuk membatalkan",
     "whatIHear": "Yang saya dengar",
-    "audioSettings": "Pengaturan audio"
+    "audioSettings": "Pengaturan audio",
+    "polishing": "Menyempurnakan",
+    "polishedFrom": "Terjemahan asli"
   },
   "displayView": {
     "cycle": "Tampilan: {{view}} (klik untuk beralih ke {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Transkripsi",
         "translation": "Terjemahan",
+        "optimize": "Penyempurnaan",
         "speech": "Ucapan",
         "summarisation": "Catatan"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Terendah",
       "reasoningTooltip": "“Terendah” meminta penalaran paling sedikit yang diterima model, yang paling cepat. Pilihan lain dikirim persis apa adanya: jika model menolaknya, susunan memberi tahu sebelum Anda mulai.",
       "notesReasoningTooltip": "“Sedang”, bawaan, meminta tiap langkah catatan memakai penalaran yang dipakai saat diuji: Rendah untuk tiap bagian dan catatan selama sesi, Sedang untuk menyelesaikannya, dan lebih sedikit jika model menerima lebih sedikit. Pilihan lain, atau nilai yang diketik, dikirim persis apa adanya di setiap permintaan: jika model menolaknya, kartu “Catatan” memberi tahu.",
+      "optimizeReasoningTooltip": "Tingkat terendah adalah yang tercepat. Makin banyak model bernalar, makin lama setiap kalimat menunggu; terjemahan yang tidak selesai dalam 5 detik, atau ditolak model, diucapkan apa adanya.",
       "reasoningValue": "Atau ketik nilai, dikirim apa adanya",
       "listing": "Mencari model…",
       "listEmpty": "Layanan ini tidak mencantumkan model: ketik nama modelnya.",

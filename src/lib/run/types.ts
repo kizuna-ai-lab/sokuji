@@ -15,6 +15,7 @@ import type { LocalModels } from '../local-inference/selection/types';
 import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { WordEntry } from '../words/list';
 import type { TurnDetectionSettings } from '../turn/turnDetectionSettings';
+import type { TextModelOptimizeTarget } from '../textModel/optimizeTypes';
 
 export interface LanguagePair { source: string; target: string }
 
@@ -73,6 +74,11 @@ export interface SharedSettings {
    * Set by the run; absent: false.
    */
   sidesDiffer?: boolean;
+  /**
+   * The provider's own speech is apart from its translation in this run (`RunPlanOf.speechApart`), and whether this
+   * leg speaks: the models of both units load together, so a builder counts the other's. Set by the run; absent: not apart.
+   */
+  speechApart?: { legSpeaks: boolean };
   /**
    * The stored line-up as the run froze it at its start: the id each stage was given to. A builder whose provider
    * runs a stage in more than one way reads it here (the local provider: Bing or a local model, Edge or a local
@@ -184,6 +190,11 @@ export interface RunPlanOf<P> {
   /** In the order transcription, translation, speech; a unit that occupies several appears once. */
   units: readonly PlannedUnitOf<P>[];
   byStage: StageUnits<P>;
+  /**
+   * One unit would have translated and spoken; its provider speaks through a unit of its own here, so that something
+   * may come between (`ComposeInput.speechApart`). What that unit alone would have run still runs. Absent: no such cut.
+   */
+  speechApart?: true;
 }
 
 /** One global setting (D15). Push-to-talk and push-to-translate are the same to an adapter: manual turns. */
@@ -254,6 +265,16 @@ export interface RunShapeOf<P> {
   textOnly: boolean;
   /** Hold the speaker's translated speech, with its source text, until the user sends or skips it. Absent: false. */
   reviewSpeech?: boolean;
+  /**
+   * Polish the speaker's closed translations with `optimizeModel`: the row's translation becomes the polished text,
+   * and only then is it spoken (review, if on, comes after). Active only on composite legs with a `SpeechSession`;
+   * ignored on end-to-end direct-audio legs.
+   */
+  optimizeSpeech?: boolean;
+  /** The text model `optimizeSpeech` asks; absent (unconfigured): optimization is bypassed cleanly. */
+  optimizeModel?: TextModelOptimizeTarget;
+  /** The user's custom polish instruction; absent or blank: the default instruction. */
+  optimizePrompt?: string;
   /** Translation I hear: the other's translation is spoken to me (the switch, the provider's flags and the recapture rule applied — `speakFor`). */
   participantSpeech: boolean;
   /** Both with the other side beside me, under a provider that offers it (spec 2026-10-08, slice 3). Absent: false. */

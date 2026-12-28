@@ -526,6 +526,21 @@
     "swapNotSpoken": "Il servizio per la voce non legge queste lingue nel verso opposto.",
     "textOnly": "Solo testo",
     "reviewSpeech": "Rivedi prima di parlare",
+    "optimizeSpeech": "Migliora la traduzione",
+    "optimizeSpeechAid": "Usa il tuo modello di testo per rendere naturali le mie traduzioni e correggere gli errori evidenti prima che vengano pronunciate.",
+    "optimizeSpeechOneService": "Questo servizio traduce e parla in un unico passaggio, quindi la traduzione non può essere migliorata prima di essere pronunciata. Scegli servizi separati per la traduzione e la voce. La tua impostazione viene mantenuta.",
+    "optimizeSpeechTextModel": "Questo servizio di traduzione è già un modello di testo, quindi la traduzione non ha bisogno di un secondo passaggio. La tua impostazione viene mantenuta.",
+    "optimizeSpeechLeavesDevice": "La traduzione avviene su questo dispositivo. Se attivi questa opzione, ciò che è stato sentito e la sua traduzione lasciano questo computer e vanno al servizio del modello di testo.",
+    "optimizeSpeechNeedsTextModel": "Non ancora pronto, quindi le traduzioni vengono pronunciate così come sono. Servono una chiave o un indirizzo e un modello scelto nelle opzioni qui sotto.",
+    "optimizeSpeechAdd": "Migliora la traduzione (facoltativo)",
+    "optimizeSpeechOptional": "Facoltativo",
+    "optimizeSpeechScope": "Sottotitoli, registrazioni e voce usano tutti la traduzione migliorata. Nella conversazione e nelle registrazioni la traduzione originale resta sotto, in piccolo.",
+    "optimizeSpeechPrompt": "Istruzioni di miglioramento",
+    "optimizeSpeechPromptAid": "Come il modello di testo deve rifinire ogni traduzione. Lascia vuoto per usare l’istruzione predefinita.",
+    "optimizeSpeechResetPrompt": "Ripristina predefinito",
+    "optimizeSpeechRecipient": "Ciò che è stato sentito e la sua traduzione (più i tuoi termini e il contesto, se impostati) vengono inviati a {{provider}} ({{model}}) per rifinire ogni frase prima che venga pronunciata.",
+    "optimizeSpeechDelay": "Il miglioramento fa iniziare la voce un po’ più tardi, di solito uno o due secondi.",
+    "optimizeSpeechInClear": "Questo indirizzo usa http:// non cifrato, quindi la tua conversazione viene inviata in chiaro. Usalo solo su una rete di cui ti fidi.",
     "reviewSpeechAid": "Trattiene il mio parlato tradotto e mostra ciò che è stato sentito e ciò che verrà detto. Scelgo Invia o Salta per ogni frase prima che la riunione la senta.",
     "reviewSpeechWaiting": "{{count}} in attesa",
     "reviewSpeechHeard": "Sentito",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "In attesa che la sessione precedente termini. Clicca per annullare.",
     "clickToCancel": "Clicca per annullare",
     "whatIHear": "Cosa sento",
-    "audioSettings": "Impostazioni audio"
+    "audioSettings": "Impostazioni audio",
+    "polishing": "Miglioramento in corso",
+    "polishedFrom": "Traduzione originale"
   },
   "displayView": {
     "cycle": "Vista: {{view}} (clicca per passare a {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Trascrizione",
         "translation": "Traduzione",
+        "optimize": "Miglioramento",
         "speech": "Voce",
         "summarisation": "Note"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Minimo",
       "reasoningTooltip": "«Minimo» chiede il minimo ragionamento che il modello accetta, ed è il più veloce. Ogni altra scelta viene inviata esattamente così: se il modello la rifiuta, la composizione lo dice prima di iniziare.",
       "notesReasoningTooltip": "«Medio», il predefinito, chiede a ogni passo delle note il ragionamento con cui è stato provato: Basso per ogni parte e per le note durante la sessione, Medio per completarle, e meno dove il modello ne accetta meno. Ogni altra scelta, o un valore scritto, viene inviata esattamente così a ogni richiesta: se il modello la rifiuta, la scheda «Note» lo dice.",
+      "optimizeReasoningTooltip": "Il livello più basso è il più veloce. Più un modello ragiona, più ogni frase attende; una traduzione non migliorata entro 5 secondi, o rifiutata dal modello, viene pronunciata così com’era.",
       "reasoningValue": "Oppure scrivi un valore, inviato così com'è",
       "listing": "Ricerca dei modelli…",
       "listEmpty": "Questo servizio non elenca modelli: scrivi il nome del modello.",

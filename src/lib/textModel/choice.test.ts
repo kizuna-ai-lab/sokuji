@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   ANSWER_TOKENS, automaticModel, DEFAULT_MODEL_CHOICE, DEFAULT_NOTES_REASONING_CHOICE, DEFAULT_REASONING_CHOICE, isDefaultNotesReasoning, maxTokensFor,
-  modelChoiceOf, modelToUse, notesProbeAsk, reasoningAskOf, reasoningChoiceOf, translationTemperature, TRANSLATION_TEMPERATURE,
+  modelChoiceOf, modelToUse, notesProbeAsk, optimizeTemperature, reasoningAskOf, reasoningChoiceOf, translationTemperature, TRANSLATION_TEMPERATURE,
 } from './choice';
+import { OPTIMIZE_TEMPERATURE } from './optimizeDefaults';
 
 describe('the model a stage asks for', () => {
   const OPENAI = ['gpt-4.1-mini', 'gpt-5-mini', 'gpt-6-luna', 'gpt-5.4'];
@@ -87,6 +88,11 @@ describe("a translation's temperature", () => {
     expect(translationTemperature('gemini', 'gemma-3-27b-it')).toBe(TRANSLATION_TEMPERATURE);
     expect(translationTemperature('gemini', 'gemini-3.1-flash-lite')).toBeUndefined();
     expect(translationTemperature('compatible', 'anything')).toBeUndefined();
+  });
+
+  it('polishing has its own value, sent to the same models', () => {
+    for (const [service, model] of [['openai', 'gpt-4.1-mini'], ['gemini', 'gemini-2.5-flash']] as const) expect(optimizeTemperature(service, model)).toBe(OPTIMIZE_TEMPERATURE);
+    for (const [service, model] of [['openai', 'gpt-5'], ['gemini', 'gemini-3.1-flash-lite'], ['compatible', 'anything']] as const) expect(optimizeTemperature(service, model)).toBeUndefined();
   });
 });
 

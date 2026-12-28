@@ -309,7 +309,8 @@
     &--ready,
     &--open { font-weight: 500; color: tk.$color-primary; }
     &--partial { color: vars.$color-warning; }
-    &--open svg { animation: speech-review-spin 1.2s linear infinite; }
+    &--open svg,
+    &--polishing svg { animation: speech-review-spin 1.2s linear infinite; }
     @media (prefers-reduced-motion: reduce) { svg { animation: none; } }
   }
   &__state-label { min-width: 0; overflow-wrap: anywhere; }

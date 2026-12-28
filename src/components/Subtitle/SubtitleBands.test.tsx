@@ -211,6 +211,32 @@ describe('SubtitleBody — expanded', () => {
   });
 });
 
+// optimizeSpeech: captions are read at a glance, so they show the polished words only, never that a translation is
+// being polished nor what polish replaced (ConversationList's polish lines are the main window's).
+describe('SubtitleBody — polish', () => {
+  const polishedEntries = (): Entry[] => [
+    exchange('a', [row('s1', 0, 0, 'Hello.')], [{ ...row('t1', 0, 0, 'こんにちは。', 'translation'), polishedFrom: 'こんにちわ' }]),
+    exchange('b', [row('s2', 0, 0, 'Bye.')], [{ ...row('t2', 0, 0, 'さよなら', 'translation'), final: false, polishing: true }]),
+  ];
+
+  it('the expanded view draws neither the Polishing mark nor the original translation', () => {
+    const { container } = render(<SubtitleBody {...props({ view: 'expanded', entries: polishedEntries() })} />);
+    expect([...container.querySelectorAll('.conversation-row .row-text')].map((el) => el.textContent)).toEqual(['Hello.', 'こんにちは。', 'Bye.', 'さよなら']);
+    expect(container.querySelector('.row-polish')).toBeNull();
+    expect(container.textContent).not.toContain('Polishing');
+    expect(container.textContent).not.toContain('Original translation');
+    expect(container.textContent).not.toContain('こんにちわ');
+  });
+
+  it.each(['compact', 'focus'] as const)('the %s view shows the polished words only', (view) => {
+    const { container } = render(<SubtitleBody {...props({ view, entries: polishedEntries() })} />);
+    expect(container.textContent).toContain('こんにちは。');
+    expect(container.textContent).not.toContain('Polishing');
+    expect(container.textContent).not.toContain('Original translation');
+    expect(container.textContent).not.toContain('こんにちわ');
+  });
+});
+
 describe('SubtitleBody — a transient notice (#481)', () => {
   const transient: Entry = { kind: 'notice', id: 'n', leg: 'speaker', severity: 'info', message: 'Now using the microphone "USB Mic".', at: 10_000, lifetime: 'transient' };
 

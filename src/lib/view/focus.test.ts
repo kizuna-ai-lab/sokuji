@@ -86,6 +86,16 @@ describe('focusItems', () => {
     expect(focusItems([notice, e1, e2b], BOTH, second)[2]).toBe(second[2]);
   });
 
+  it('makes a new block when a translation goes into polish or gets its original, its words unchanged', () => {
+    const e = (extra: Partial<Row>) => exchange('e1', [row('s1', 'source', 'A')], [row('t1', 'translation', 'B', { final: false, ...extra })]);
+    const first = focusItems([e({})], BOTH);
+    const polishing = focusItems([e({ polishing: true })], BOTH, first);
+    expect(polishing[0]).not.toBe(first[0]);
+    const polished = focusItems([e({ polishedFrom: 'b' })], BOTH, polishing);
+    expect(polished[0]).not.toBe(polishing[0]);
+    expect(focusItems([e({ polishedFrom: 'b' })], BOTH, polished)[0]).toBe(polished[0]);
+  });
+
   it('takes a line’s language from its first row, else from the leg', () => {
     const e = exchange('e1', [row('s', 'source', 'A', { language: 'ja' })], [row('t', 'translation', 'B')]);
     const [b] = blocks(focusItems([e], BOTH));

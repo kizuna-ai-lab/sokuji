@@ -1,13 +1,16 @@
 // src/lib/plan/compositeBoth.test.ts
 import { describe, expect, it } from 'vitest';
 import { AdapterStartError, LegStartError } from '../contract/adapter';
-import type { AdapterEvents, SessionContext, StartRequest } from '../contract/adapter';
+import type { AdapterEvents, SessionContext } from '../contract/adapter';
 import { createVirtualClock } from '../contract/clock';
 import { checkConformance, recordConformance } from '../contract/conformance';
 import type { LegName } from '../conversation/types';
 import { startCompositeBoth } from './compositeBoth';
+import { SpeechOptimizer } from '../textModel/optimize';
+import type { TextModelTransport } from '../textModel/client';
 import { stubSpeechUnit, stubStartBoth, stubTextUnit, textAndSpeechPlan, type StubCalls } from './testing';
-import type { PlanConfigs, PlannedUnit } from './types';
+import type { PlanRequest } from './compositeLeg';
+import type { PlannedUnit } from './types';
 
 const LEGS: readonly LegName[] = ['speaker', 'participant'];
 /** The speaker hears English and is answered in Japanese; the participant the other way round. */
@@ -26,6 +29,7 @@ interface Options {
   fails?: unknown;
   /** What a leg's text session says while the legs start. */
   during?: (events: Record<LegName, AdapterEvents>) => void;
+  speechOptimizer?: SpeechOptimizer;
 }
 
 /** Both legs over a stub text provider that starts both and a stub speech unit, started. */
@@ -39,12 +43,13 @@ async function both(o: Options = {}) {
   const signal = new AbortController().signal;
   const rec = { speaker: recordConformance(), participant: recordConformance() };
   const contexts = Object.fromEntries(LEGS.map((leg) => [leg, { ...CONTEXTS[leg], speech: (o.speaks ?? LEGS).includes(leg) }])) as Record<LegName, SessionContext>;
-  const request = (leg: LegName): StartRequest<PlanConfigs, (unit: PlannedUnit) => unknown> => ({
+  const request = (leg: LegName): PlanRequest => ({
     context: contexts[leg],
     config: new Map<PlannedUnit, unknown>([[textUnit.planned, { unit: 'text', leg }], [voice.planned, { unit: 'voice', leg }]]),
     credentials: (unit) => ({ key: unit === textUnit.planned ? 'text' : 'voice', leg }),
     clock,
     signal,
+    ...(o.speechOptimizer ? { speechOptimizer: o.speechOptimizer } : {}),
   });
   const requests = { speaker: request('speaker'), participant: request('participant') };
   const starting = startCompositeBoth(plan, requests, { speaker: rec.speaker.events, participant: rec.participant.events });
@@ -344,5 +349,218 @@ describe('startCompositeBoth: speech off, reconnects and endings', () => {
     e.segmentClosed({ ref: 2 });
     translate(h.emit('participant'), 4, 'Good morning.');
     expect(h.calls).toEqual([]);
+  });
+});
+
+describe('startCompositeBoth: polish and voice routing', () => {
+  const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+  const polishedOptimizer = (inputs: string[]) => {
+    const clock = createVirtualClock(0);
+    const transport: TextModelTransport = async (_url, init) => {
+      const body = JSON.parse(init.body!) as { messages: Array<{ role: string; content: string }> };
+      inputs.push(body.messages[body.messages.length - 1].content);
+      return { status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: '磨いた訳です。' } }] }) };
+    };
+    return new SpeechOptimizer({
+      clock,
+      signal: new AbortController().signal,
+      direction: { source: 'en', target: 'ja' },
+      target: { service: 'openai', model: 'gpt-test', reasoning: 'lowest', maxTokens: 1024, transport },
+    });
+  };
+  /** A leg's text events for one row that say anything of polish. */
+  const polishOf = (h: Awaited<ReturnType<typeof both>>, leg: LegName, ref: number) =>
+    h.of(leg, 'segmentText').filter((p) => p.ref === ref && ('polishing' in p || 'polishedFrom' in p));
+
+  it('keeps a participant-voice row in shared Both on its normal feed: never polished', async () => {
+    const inputs: string[] = [];
+    const optimizer = polishedOptimizer(inputs);
+    const h = await both({ speechOptimizer: optimizer });
+    const e = h.emit('speaker');
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'It is fine.', stableLen: 11, language: 'en' });
+    e.segmentClosed({ ref: 2 });
+    await flush();
+    expect(inputs).toEqual([]);
+    expect(only(h.calls, 'voice.speak')).toEqual([
+      ['voice.speak', 'participant', 2, 'It is fine.', [0, 11], 'en', 'speaker'],
+    ]);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([{ ref: 2 }]);
+  });
+
+  it('speaks a mixed-language row stretch by stretch by its own voice, never whole by its final language', async () => {
+    const inputs: string[] = [];
+    const optimizer = polishedOptimizer(inputs);
+    const h = await both({ speechOptimizer: optimizer });
+    const e = h.emit('speaker');
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'おはよう。', stableLen: 5 });
+    e.segmentText({ ref: 2, text: 'おはよう。 Fine.', stableLen: 11, language: 'en' });
+    e.segmentText({ ref: 2, text: 'おはよう。 Fine.よろしく。', stableLen: 16, language: 'ja' });
+    e.segmentClosed({ ref: 2 });
+    await flush();
+    expect(inputs).toEqual([]);
+    expect(only(h.calls, 'voice.speak')).toEqual([
+      ['voice.speak', 'speaker', 2, 'おはよう。', [0, 5], 'ja', undefined],
+      ['voice.speak', 'participant', 2, ' Fine.', [5, 11], 'en', 'speaker'],
+      ['voice.speak', 'speaker', 2, 'よろしく。', [11, 16], 'ja', undefined],
+    ]);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
+  });
+
+  /** Polish answered by hand, in the order it was asked. */
+  const byHand = () => {
+    const answers: Array<(words: string) => void> = [];
+    const transport: TextModelTransport = () => new Promise((resolve) => {
+      answers.push((words) => resolve({ status: 200, text: async () => JSON.stringify({ choices: [{ message: { content: words } }] }) }));
+    });
+    const optimizer = new SpeechOptimizer({
+      clock: createVirtualClock(0), signal: new AbortController().signal, direction: { source: 'en', target: 'ja' },
+      target: { service: 'openai', model: 'gpt-test', reasoning: 'lowest', maxTokens: 1024, transport },
+    });
+    return { optimizer, answer: async (i: number, words: string) => { answers[i](words); await flush(); } };
+  };
+  type Emit = ReturnType<Awaited<ReturnType<typeof both>>['emit']>;
+  /** A row that says my target language, then the other side's; left open. */
+  const mixed = (e: Emit, ref: number) => {
+    e.segmentOpened({ ref, side: 'translation' });
+    e.segmentText({ ref, text: 'はい。', stableLen: 3 });
+    e.segmentText({ ref, text: 'はい。 Fine.', stableLen: 9, language: 'en' });
+  };
+  const spokenOf = (h: Awaited<ReturnType<typeof both>>) => only(h.calls, 'voice.speak').map((c) => [c[1], c[2], c[3]]);
+
+  it('holds a mixed-language row behind an earlier one still in polish, whole and in its order, and later rows behind it', async () => {
+    const p = byHand();
+    const h = await both({ speechOptimizer: p.optimizer });
+    const e = h.emit('speaker');
+    translate(e, 2, '一つ目。', 'ja');
+    mixed(e, 4);
+    e.segmentClosed({ ref: 4 });
+    e.lateSpeech!({ ref: 4, text: 'では。', span: [9, 12], language: 'ja' });
+    translate(e, 6, '三つ目。', 'ja');
+    await p.answer(1, '磨いた三つ目。');
+    expect(spokenOf(h)).toEqual([]);
+    await p.answer(0, '磨いた一つ目。');
+    expect(spokenOf(h)).toEqual([
+      ['speaker', 2, '磨いた一つ目。'],
+      ['speaker', 4, 'はい。'], ['participant', 4, ' Fine.'], ['speaker', 4, 'では。'],
+      ['speaker', 6, '磨いた三つ目。'],
+    ]);
+    const order = h.calls.filter((c) => c[0] === 'voice.speak' || c[0] === 'voice.endUtterance').map((c) => `${c[0]} ${c[2]}`);
+    expect(order.lastIndexOf('voice.endUtterance 4')).toBeGreaterThan(order.lastIndexOf('voice.speak 4'));
+    expect(order.lastIndexOf('voice.endUtterance 4')).toBeLessThan(order.indexOf('voice.speak 6'));
+  });
+
+  it('goes on reading a mixed-language row as it comes once the one before it was read', async () => {
+    const p = byHand();
+    const h = await both({ speechOptimizer: p.optimizer });
+    const e = h.emit('speaker');
+    translate(e, 2, '一つ目。', 'ja');
+    mixed(e, 4);
+    await p.answer(0, '磨いた。');
+    e.segmentText({ ref: 4, text: 'はい。 Fine.では。', stableLen: 12, language: 'ja' });
+    expect(spokenOf(h)).toEqual([['speaker', 2, '磨いた。'], ['speaker', 4, 'はい。'], ['participant', 4, ' Fine.'], ['speaker', 4, 'では。']]);
+  });
+
+  it("reads a row wholly in the other side's language at once, though an earlier one is still in polish", async () => {
+    const p = byHand();
+    const h = await both({ speechOptimizer: p.optimizer });
+    translate(h.emit('speaker'), 2, '一つ目。', 'ja');
+    translate(h.emit('speaker'), 4, 'Fine.', 'en');
+    expect(spokenOf(h)).toEqual([['participant', 4, 'Fine.']]);
+  });
+
+  it('drops a held row on Clear, also what it says after, and on stop; the next row is spoken', async () => {
+    const p = byHand();
+    const h = await both({ speechOptimizer: p.optimizer });
+    const e = h.emit('speaker');
+    translate(e, 2, '一つ目。', 'ja');
+    mixed(e, 4);
+    p.optimizer.cancelAll();
+    e.segmentText({ ref: 4, text: 'はい。 Fine.では。', stableLen: 12, language: 'ja' });
+    e.segmentClosed({ ref: 4 });
+    e.lateSpeech!({ ref: 4, text: 'ね。', span: [12, 14], language: 'ja' });
+    await flush();
+    expect(spokenOf(h)).toEqual([]);
+    translate(e, 6, '三つ目。', 'ja');
+    await p.answer(1, '磨いた三つ目。');
+    expect(spokenOf(h)).toEqual([['speaker', 6, '磨いた三つ目。']]);
+
+    translate(e, 8, '四つ目。', 'ja');
+    mixed(e, 10);
+    e.closed({ reason: 'gone' });
+    await flush();
+    expect(spokenOf(h)).toHaveLength(1);
+  });
+
+  it('reads nothing of a row a Clear emptied before it changed language', async () => {
+    const p = byHand();
+    const h = await both({ speechOptimizer: p.optimizer });
+    const e = h.emit('speaker');
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'はい。', stableLen: 3 });
+    p.optimizer.cancelAll();
+    e.segmentText({ ref: 2, text: 'はい。 Fine.', stableLen: 9, language: 'en' });
+    e.segmentClosed({ ref: 2 });
+    await flush();
+    expect(spokenOf(h)).toEqual([]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([{ ref: 2 }]);
+  });
+
+  it('polishes a speaker-target row once: the row says it polishes, takes the polished words, then closes and is spoken by the speaker voice', async () => {
+    const inputs: string[] = [];
+    const optimizer = polishedOptimizer(inputs);
+    const h = await both({ speechOptimizer: optimizer });
+    translate(h.emit('speaker'), 2, '生の訳です。', 'ja');
+    expect(polishOf(h, 'speaker', 2)).toEqual([{ ref: 2, text: '生の訳です。', polishing: true }]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([]);
+    await flush();
+    const spoken = '磨いた訳です。';
+    expect(inputs).toEqual(['<translation>生の訳です。</translation>']);
+    expect(polishOf(h, 'speaker', 2)).toEqual([
+      { ref: 2, text: '生の訳です。', polishing: true },
+      { ref: 2, text: spoken, polishing: false, polishedFrom: '生の訳です。' },
+    ]);
+    expect(h.of('speaker', 'segmentClosed')).toEqual([{ ref: 2 }]);
+    expect(only(h.calls, 'voice.speak')).toEqual([
+      ['voice.speak', 'speaker', 2, spoken, [0, spoken.length], 'ja', undefined],
+    ]);
+    expect(checkConformance(h.rec.speaker.log, h.contexts.speaker)).toEqual([]);
+  });
+
+  it('reads late speech by its language, behind the polished words of a row that was polished', async () => {
+    const inputs: string[] = [];
+    const optimizer = polishedOptimizer(inputs);
+    const h = await both({ speechOptimizer: optimizer });
+    const e = h.emit('speaker');
+
+    // Participant-voice English row in shared Both: bypassed to normal feed and read by participant voice.
+    e.segmentOpened({ ref: 2, side: 'translation' });
+    e.segmentText({ ref: 2, text: 'Fine.', stableLen: 5, language: 'en' });
+    e.segmentClosed({ ref: 2 });
+    e.lateSpeech!({ ref: 2, text: ' Really.', span: [5, 12], language: 'en' });
+
+    // Speaker-target Japanese row, polished: English that comes meanwhile is not polished into it, but read after it.
+    translate(e, 4, '生の訳です。', 'ja');
+    e.lateSpeech!({ ref: 4, text: ' Yes.', span: [6, 11], language: 'en' });
+    await flush();
+    e.lateSpeech!({ ref: 4, text: 'あと。', span: [11, 14], language: 'ja' });
+
+    const speaks = only(h.calls, 'voice.speak');
+    expect(speaks).toEqual(expect.arrayContaining([
+      ['voice.speak', 'participant', 2, 'Fine.', [0, 5], 'en', 'speaker'],
+      ['voice.speak', 'participant', 2, ' Really.', [5, 12], 'en', 'speaker'],
+    ]));
+    expect(speaks.filter((c) => c[2] === 2)).toHaveLength(2);
+    expect(speaks.filter((c) => c[2] === 4)).toEqual([
+      ['voice.speak', 'speaker', 4, '磨いた訳です。', [0, 7], 'ja', undefined],
+      ['voice.speak', 'participant', 4, ' Yes.', [7, 12], 'en', 'speaker'],
+      ['voice.speak', 'speaker', 4, 'あと。', [12, 15], 'ja', undefined],
+    ]);
+    expect(inputs).toEqual(['<translation>生の訳です。</translation>']);
+    expect(polishOf(h, 'speaker', 2)).toEqual([]);
+    const polished = polishOf(h, 'speaker', 4);
+    expect(polished[polished.length - 1]).toMatchObject({ text: '磨いた訳です。 Yes.', polishedFrom: '生の訳です。 Yes.' });
   });
 });

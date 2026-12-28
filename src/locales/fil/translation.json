@@ -526,6 +526,21 @@
     "swapNotSpoken": "Hindi binabasa ng serbisyo sa pagsasalita ang mga wikang ito nang pabaligtad.",
     "textOnly": "Teksto lamang",
     "reviewSpeech": "Review before speaking",
+    "optimizeSpeech": "Pagandahin ang salin",
+    "optimizeSpeechAid": "Gamitin ang iyong text model para maging natural ang mga salin ko at itama ang mga halatang mali sa salita bago ito sabihin.",
+    "optimizeSpeechOneService": "Sabay na nagsasalin at nagsasalita ang serbisyong ito, kaya hindi mapapaganda ang salin bago ito sabihin. Pumili ng magkahiwalay na serbisyo para sa salin at pananalita. Mananatili ang iyong setting.",
+    "optimizeSpeechTextModel": "Text model na mismo ang serbisyong ito sa pagsasalin, kaya hindi na kailangang pagandahin ulit ang salin. Mananatili ang iyong setting.",
+    "optimizeSpeechLeavesDevice": "Sa device na ito ginagawa ang pagsasalin. Kapag naka-on ito, lalabas sa computer na ito ang narinig at ang salin nito papunta sa serbisyo ng text model.",
+    "optimizeSpeechNeedsTextModel": "Hindi pa handa, kaya sinasabi ang mga salin nang walang pagbabago. Kailangan ng key o address, at ng modelong pinili sa mga opsyon sa ibaba.",
+    "optimizeSpeechAdd": "Pagandahin ang salin (opsyonal)",
+    "optimizeSpeechOptional": "Opsyonal",
+    "optimizeSpeechScope": "Ginagamit ng mga caption, record at pananalita ang pinagandang salin. Sa usapan at sa mga record, nananatili sa ibaba nito ang orihinal na salin sa maliit na titik.",
+    "optimizeSpeechPrompt": "Mga tagubilin sa pagpapaganda",
+    "optimizeSpeechPromptAid": "Kung paano pakikinisin ng text model ang bawat salin. Iwanang blangko para gamitin ang default na tagubilin.",
+    "optimizeSpeechResetPrompt": "Ibalik ang default",
+    "optimizeSpeechRecipient": "Ang narinig at ang salin nito (pati ang iyong mga termino at background, kung nakatakda) ay ipinapadala sa {{provider}} ({{model}}) para pakinisin ang bawat pangungusap bago ito sabihin.",
+    "optimizeSpeechDelay": "Dahil sa pagpapaganda, medyo mahuhuli ang pagsisimula ng pagsasalita, karaniwang isa o dalawang segundo.",
+    "optimizeSpeechInClear": "Gumagamit ang address na ito ng http:// na walang encryption, kaya ipinapadala ang usapan mo nang hindi naka-encrypt. Gamitin lang ito sa network na pinagkakatiwalaan mo.",
     "reviewSpeechAid": "Pigilan muna ang isinalin kong pagsasalita at ipakita ang narinig at ang sasabihin. Pipiliin ko ang Ipadala o Laktawan sa bawat pangungusap bago ito marinig sa meeting.",
     "reviewSpeechWaiting": "{{count}} ang naghihintay",
     "reviewSpeechHeard": "Narinig",
@@ -803,7 +818,9 @@
     "waitingForPreviousSessionTitle": "Hinihintay na matapos ang nakaraang session. I-click upang kanselahin.",
     "clickToCancel": "I-click upang kanselahin",
     "whatIHear": "Ang naririnig ko",
-    "audioSettings": "Mga setting ng audio"
+    "audioSettings": "Mga setting ng audio",
+    "polishing": "Pinapaganda",
+    "polishedFrom": "Orihinal na salin"
   },
   "displayView": {
     "cycle": "View: {{view}} (i-click para lumipat sa {{next}})",
@@ -2057,6 +2074,7 @@
       "stages": {
         "transcription": "Transkripsyon",
         "translation": "Salin",
+        "optimize": "Pagpapaganda",
         "speech": "Pagsasalita",
         "summarisation": "Mga tala"
       },
@@ -2249,6 +2267,7 @@
       "lowest": "Pinakamababa",
       "reasoningTooltip": "Ang “Pinakamababa” ay humihingi ng pinakakaunting pangangatuwiran na tinatanggap ng modelo, na pinakamabilis. Ang ibang pili ay ipinapadala nang eksakto: kung tanggihan ito ng modelo, sasabihin ito ng line-up bago ka magsimula.",
       "notesReasoningTooltip": "Ang “Katamtaman”, ang default, ay humihingi sa bawat hakbang ng mga tala ng pangangatuwirang sinubok dito: Mababa para sa bawat bahagi at sa mga tala habang may session, Katamtaman para tapusin ang mga ito, at mas kaunti kung mas kaunti ang tinatanggap ng modelo. Ang ibang pili, o halagang itina-type, ay ipinapadala nang eksakto sa bawat request: kung tanggihan ito ng modelo, sasabihin ito ng card na “Mga tala”.",
+      "optimizeReasoningTooltip": "Pinakamababa ang pinakamabilis. Habang mas nangangatwiran ang modelo, mas matagal maghintay ang bawat pangungusap; ang salin na hindi napaganda sa loob ng 5 segundo, o tinanggihan ng modelo, ay sinasabi nang walang pagbabago.",
       "reasoningValue": "O mag-type ng value, ipapadala nang ganoon",
       "listing": "Hinahanap ang mga modelo…",
       "listEmpty": "Walang inililistang modelo ang serbisyong ito: i-type ang pangalan ng modelo.",

@@ -22,12 +22,14 @@ export const CHECK_TIMEOUT_MS = 15_000;
 /** No model is chosen, and the service has no default for one: a compatible service's model is chosen or typed. */
 export const TEXT_MODEL_UNSET = 'text_model_unset';
 
-/** The stage settings a check reads: the translation's model and reasoning, and the notes'. */
+/** The stage settings a check reads: the translation's model and reasoning, and the notes'; and what polishes a translation, which no check reads. */
 export interface TextModelStageSettings {
   translationModel: ModelChoice;
   translationReasoning: ReasoningChoice;
   notesModel: ModelChoice;
   notesReasoning: ReasoningChoice;
+  optimizeModel: ModelChoice;
+  optimizeReasoning: ReasoningChoice;
 }
 
 /** The model a stage would run and the reasoning a probe asks it with. */

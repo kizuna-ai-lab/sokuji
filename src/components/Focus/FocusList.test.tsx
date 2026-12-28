@@ -150,3 +150,29 @@ describe('FocusList — speech under review', () => {
     expect(container.querySelector('.row-review')).toBeNull();
   });
 });
+
+describe('FocusList — polish', () => {
+  afterEach(() => { useSpeechReviewStore.setState(useSpeechReviewStore.getInitialState(), true); });
+
+  it('says "Polishing" under a translation being polished', () => {
+    const b = block(1);
+    b.lines = [b.lines[0], { ...b.lines[1], final: false, rows: [{ ...row('t1', 'translation', 'tr 1'), final: false, polishing: true }] }];
+    const { container } = render(<FocusList {...props([b])} />);
+    expect(container.querySelector('.row-polish--polishing')?.textContent).toBe('Polishing');
+  });
+
+  it('draws the translation as it came under each polished sentence, above its review line, and nothing under one never polished', () => {
+    useSpeechReviewStore.getState().outcome('a', 'unsent');
+    const b = block(1);
+    b.lines = [b.lines[0], { side: 'translation', text: 'One. Two. Three.', language: 'en', final: true, rows: [
+      { ...row('a', 'translation', 'One.'), polishedFrom: 'one' },
+      row('b', 'translation', 'Two.'),
+      { ...row('c', 'translation', 'Three.'), polishedFrom: 'three' },
+    ] }];
+    const { container } = render(<FocusList {...props([b], { review: { send: vi.fn(), skip: vi.fn() } })} />);
+    expect([...container.querySelectorAll('.row-polish__text')].map((e) => e.textContent)).toEqual(['one', 'three']);
+    expect(container.querySelector('.focus-line--translation')?.textContent).toBe('One. Two. Three.');
+    const order = [...container.querySelectorAll('.focus-flow, .row-polish, .row-review')].map((e) => e.className.split(' ')[0]);
+    expect(order).toEqual(['focus-flow', 'row-polish', 'row-polish', 'row-review']);
+  });
+});

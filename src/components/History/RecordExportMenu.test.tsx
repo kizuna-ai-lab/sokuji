@@ -21,7 +21,7 @@ const record = {
 } as unknown as HistoryRecord;
 const rows: RecordRow[] = [{
   segmentId: 'file-participant:1', leg: 'participant', side: 'other', speaker: '1', speakerLabel: 'Speaker 1', sideKnown: false, startMs: 5000, endMs: 9000,
-  timeKind: 'given', sentences: [{ n: 1, text: 'Welcome.' }, { n: 2, text: 'Let us start.' }], translation: null,
+  timeKind: 'given', sentences: [{ n: 1, text: 'Welcome.' }, { n: 2, text: 'Let us start.' }], translation: null, originalTranslation: null,
 }];
 
 describe("a record's export", () => {
@@ -150,9 +150,9 @@ describe("a record's export", () => {
     } as unknown as HistoryRecord;
     const cut: RecordRow[] = [
       { segmentId: 'run-1:speaker:1', leg: 'speaker', side: 'mine', speaker: 'me', speakerLabel: 'Me', sideKnown: true, startMs: 1000, endMs: 2000,
-        timeKind: 'given', sentences: [{ n: 1, text: 'こんにちは。' }], translation: null },
+        timeKind: 'given', sentences: [{ n: 1, text: 'こんにちは。' }], translation: null, originalTranslation: null },
       { segmentId: 'run-1:participant:1', leg: 'participant', side: 'other', speaker: 'p', speakerLabel: 'Other', sideKnown: true, startMs: 3000, endMs: 4000,
-        timeKind: 'given', sentences: [{ n: 2, text: 'Bonjour.' }], translation: null },
+        timeKind: 'given', sentences: [{ n: 2, text: 'Bonjour.' }], translation: null, originalTranslation: null },
     ];
     render(<RecordExportMenu record={mixed} legs={[]} rows={cut} transcript={live} />);
     const copied = async (...unchecked: RegExp[]) => {

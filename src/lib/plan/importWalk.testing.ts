@@ -89,7 +89,7 @@ export function importCycles(graph?: ReadonlyMap<string, readonly string[]>): st
       onStack.delete(member);
       group.push(member);
     } while (member !== file);
-    if (group.length > 1) groups.push(group.map((f) => relative(SRC, f)).sort());
+    if (group.length > 1) groups.push(group.map((f) => relative(SRC, f).replace(/\\/g, '/')).sort());
   };
   for (const file of files) if (!index.has(file)) visit(file);
   return groups.sort((a, b) => a[0].localeCompare(b[0]));

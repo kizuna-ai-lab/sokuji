@@ -181,6 +181,56 @@ describe('the history writer', () => {
     expect(lastArg('putSegments').segments[0]).not.toHaveProperty('heard');
   });
 
+  // optimizeSpeech: that a translation is being polished is the screen's, never History's; what polish replaced is kept.
+  describe('a polished translation', () => {
+    const polish = (t: string, o: { polishing?: boolean; polishedFrom?: string }) =>
+      legs.get('speaker')!.apply({ kind: 'segmentText', payload: { ref: 1, text: t, ...o } });
+    const written = () => port.calls.filter((c) => c[0] === 'putSegments').flatMap((c) => c[1].segments);
+
+    it('saves the polished words with what they replaced, and never that they were being polished', async () => {
+      start();
+      open('speaker', 1, 'translation');
+      text('speaker', 1, 'hello there');
+      await writer.settled();
+      expect(count('putSegments')).toBe(1);
+      // Polishing alone changes nothing History keeps: nothing is written for it.
+      polish('hello there', { polishing: true });
+      clock.advance(1000);
+      await writer.settled();
+      expect(count('putSegments')).toBe(1);
+      polish('Hello there.', { polishing: false, polishedFrom: 'hello there' });
+      close('speaker', 1);
+      await writer.settled();
+      expect(lastArg('putSegments').segments[0]).toEqual(expect.objectContaining({ text: 'Hello there.', final: true, polishedFrom: 'hello there' }));
+      expect(written().every((g: object) => !('polishing' in g))).toBe(true);
+    });
+
+    it('writes an open segment while it is being polished without the mark', async () => {
+      start();
+      open('speaker', 1, 'translation');
+      text('speaker', 1, 'hello');
+      await writer.settled();
+      polish('hello there', { polishing: true });
+      expect(legs.get('speaker')!.snapshot().segments[0].polishing).toBe(true);
+      clock.advance(1000);
+      await writer.settled();
+      expect(count('putSegments')).toBe(2);
+      expect(lastArg('putSegments').segments[0]).toEqual(expect.objectContaining({ text: 'hello there', final: false }));
+      expect(lastArg('putSegments').segments[0]).not.toHaveProperty('polishing');
+    });
+
+    it('saves no polishedFrom for a translation polish kept as it was', async () => {
+      start();
+      open('speaker', 1, 'translation');
+      text('speaker', 1, 'Hello there.');
+      polish('Hello there.', { polishing: true });
+      close('speaker', 1);
+      await writer.settled();
+      expect(lastArg('putSegments').segments[0]).toEqual(expect.objectContaining({ text: 'Hello there.', final: true }));
+      expect(written().every((g: object) => !('polishing' in g) && !('polishedFrom' in g))).toBe(true);
+    });
+  });
+
   it('appends sentences with side, track, speaker, language and times on the record clock', async () => {
     start('run-0001-aaaa');
     clock.advance(500);
