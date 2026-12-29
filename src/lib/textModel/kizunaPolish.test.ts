@@ -40,18 +40,24 @@ describe('kizunaPolish', () => {
   });
 
   it('names a failed or late request, not one the user dropped', async () => {
-    const ask = async (reason?: unknown) => {
+    const ask = async (reason?: unknown, inBody = false) => {
       const refused = vi.fn();
       const c = new AbortController();
       const polish = kizunaPolish({
         baseUrl: 'https://b.example', token: async () => 'tok', sessionRef: 'r', payer: undefined, refused,
-        fetch: (async () => { if (reason) c.abort(reason); throw reason ?? new TypeError('Failed to fetch'); }) as never,
+        fetch: (async () => {
+          const fail = async () => { if (reason) c.abort(reason); throw reason ?? new TypeError('Failed to fetch'); };
+          return inBody ? { ok: true, status: 200, text: fail } : fail();
+        }) as never,
       });
       expect(await polish(request, c.signal)).toBe('');
       return refused.mock.calls.flat();
     };
-    expect(await ask()).toEqual(['network']);
-    expect(await ask(new DOMException('late', 'TimeoutError'))).toEqual(['timeout']);
-    expect(await ask(new DOMException('stop', 'AbortError'))).toEqual([]);
+    // The same while the answer's body is still coming.
+    for (const inBody of [false, true]) {
+      expect(await ask(undefined, inBody)).toEqual(['network']);
+      expect(await ask(new DOMException('late', 'TimeoutError'), inBody)).toEqual(['timeout']);
+      expect(await ask(new DOMException('stop', 'AbortError'), inBody)).toEqual([]);
+    }
   });
 });

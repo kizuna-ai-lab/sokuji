@@ -219,9 +219,12 @@ export function mineTranscribesOnlyFromStores(): boolean {
   return legsFor(useAudioStore.getState().mode).includes('speaker') && !translateSidesForStores().speaker;
 }
 
-/** Kizuna AI as a run's optimizer, paid as the run is; none while signed out: the translation is used as it is. */
+/**
+ * Kizuna AI as a run's optimizer, paid as the run is. None while signed out, or in a build that does not offer it
+ * (a saved choice its settings card does not show): the translation is used as it is.
+ */
 function hostedPolish(auth: AuthContext, payer: Payer | undefined): HostedOptimizeTarget | undefined {
-  if (!auth.signedIn) return undefined;
+  if (!auth.signedIn || !presentProviders().some((p) => p.kind === 'managed')) return undefined;
   return {
     polish: kizunaPolish({
       baseUrl: getBackendUrl(),

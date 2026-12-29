@@ -39,6 +39,7 @@ export function kizunaPolish(o: KizunaPolishOptions): (r: OptimizeRequest, signa
     }
     if (signal.aborted) return '';
     let response: Response;
+    let raw: string;
     try {
       response = await send(url, {
         method: 'POST',
@@ -56,13 +57,18 @@ export function kizunaPolish(o: KizunaPolishOptions): (r: OptimizeRequest, signa
         }),
         signal,
       });
+      raw = await response.text();
     } catch {
       // A sentence dropped by Stop or Clear is no failure; one that was late is.
       if (!signal.aborted) o.refused?.('network');
       else if ((signal.reason as { name?: unknown } | null)?.name === 'TimeoutError') o.refused?.('timeout');
       return '';
     }
-    const body = await response.json().catch(() => null) as { text?: unknown; error?: { code?: unknown } } | null;
+    type Answer = { text?: unknown; error?: { code?: unknown } } | null;
+    let body = null as Answer;
+    try {
+      body = JSON.parse(raw) as Answer;
+    } catch { /* Not our server's answer: named by its status below. */ }
     if (response.ok && typeof body?.text === 'string') return body.text;
     o.refused?.(typeof body?.error?.code === 'string' ? body.error.code : `http_${response.status}`);
     return '';
