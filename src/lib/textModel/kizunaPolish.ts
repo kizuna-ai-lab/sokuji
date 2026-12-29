@@ -38,21 +38,30 @@ export function kizunaPolish(o: KizunaPolishOptions): (r: OptimizeRequest, signa
       return '';
     }
     if (signal.aborted) return '';
-    const response = await send(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-        'X-Sokuji-Session': o.sessionRef,
-        ...(o.payer ? { 'X-Sokuji-Payer': o.payer } : {}),
-      },
-      body: JSON.stringify({
-        version: VERSION, ...r,
-        terms: r.terms.filter(fits),
-        translations: r.translations.filter((pair) => pair.every(fits)),
-      }),
-      signal,
-    });
+    let response: Response;
+    try {
+      response = await send(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+          'X-Sokuji-Session': o.sessionRef,
+          ...(o.payer ? { 'X-Sokuji-Payer': o.payer } : {}),
+        },
+        body: JSON.stringify({
+          ...r,
+          version: VERSION,
+          terms: r.terms.filter(fits),
+          translations: r.translations.filter((pair) => pair.every(fits)),
+        }),
+        signal,
+      });
+    } catch {
+      // A sentence dropped by Stop or Clear is no failure; one that was late is.
+      if (!signal.aborted) o.refused?.('network');
+      else if ((signal.reason as { name?: unknown } | null)?.name === 'TimeoutError') o.refused?.('timeout');
+      return '';
+    }
     const body = await response.json().catch(() => null) as { text?: unknown; error?: { code?: unknown } } | null;
     if (response.ok && typeof body?.text === 'string') return body.text;
     o.refused?.(typeof body?.error?.code === 'string' ? body.error.code : `http_${response.status}`);
