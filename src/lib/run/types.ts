@@ -15,7 +15,7 @@ import type { LocalModels } from '../local-inference/selection/types';
 import type { NativeModels } from '../local-inference/native/nativeModels';
 import type { WordEntry } from '../words/list';
 import type { TurnDetectionSettings } from '../turn/turnDetectionSettings';
-import type { TextModelOptimizeTarget } from '../textModel/optimizeTypes';
+import type { OptimizeTarget } from '../textModel/optimizeTypes';
 
 export interface LanguagePair { source: string; target: string }
 
@@ -272,7 +272,7 @@ export interface RunShapeOf<P> {
    */
   optimizeSpeech?: boolean;
   /** The text model `optimizeSpeech` asks; absent (unconfigured): optimization is bypassed cleanly. */
-  optimizeModel?: TextModelOptimizeTarget;
+  optimizeModel?: OptimizeTarget;
   /** The user's custom polish instruction; absent or blank: the default instruction. */
   optimizePrompt?: string;
   /** Translation I hear: the other's translation is spoken to me (the switch, the provider's flags and the recapture rule applied — `speakFor`). */

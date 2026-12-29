@@ -13,6 +13,7 @@ import { usePlan } from '../../lib/plan/fromStores';
 import { usePresetStore } from '../../lib/presets/store';
 import { onThisComputer, sendsInClear } from '../../lib/textModel/address';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../../lib/textModel/optimize';
+import { KIZUNA_INSTRUCTION_CHARS, KIZUNA_POLISH } from '../../lib/textModel/kizunaPolish';
 import { optimizeBlockedBy } from '../../lib/textModel/optimizeScope';
 import { listedModelsVersion, subscribeListedModels } from '../../lib/textModel/listedModels';
 import { optimizeTargetFromStore, TEXT_MODEL_IDS } from '../../lib/textModel/optimizeTarget';
@@ -22,8 +23,10 @@ import { presentProviders } from '../../providers/registry';
 import { useProviderStore } from '../../stores/providerStore';
 import useSettingsStore, { useNavigateToSettings, useOptimizeSpeechPrompt, useOptimizeSpeechProvider, useSetOptimizeSpeechPrompt, useSetOptimizeSpeechProvider } from '../../stores/settingsStore';
 import { supportsBaseSelect } from '../../utils/supportsBaseSelect';
+import { KizunaOpenAIIcon } from '../Icons/ProviderIcons';
 import { ProviderOption } from '../providers/ProviderOption';
 import { TextModelSettingsView } from '../providers/TextModelSettings';
+import { useAuthContext } from '../providers/useAuthContext';
 import Tooltip from '../Tooltip/Tooltip';
 import '../Settings/sections/LocalSettingsControls.scss';
 import { providerTarget } from './accountRows';
@@ -38,6 +41,7 @@ export const OPTIMIZE_PROMPT_DEBOUNCE_MS = 600;
 export function OptimizeSpeech({ locked }: { locked: boolean }) {
   const { t } = useTranslation();
   const navigateToSettings = useNavigateToSettings();
+  const auth = useAuthContext();
   const { switches } = useSessionSwitches(locked);
   const providerId = useOptimizeSpeechProvider();
   const setProviderId = useSetOptimizeSpeechProvider();
@@ -97,6 +101,9 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   const planState = usePlan();
   const blocked = planState.state === 'ready' ? optimizeBlockedBy(planState.plan) : null;
   const offered = presentProviders().filter((p) => TEXT_MODEL_IDS[p.id] !== undefined);
+  // Kizuna AI is no provider with an entry of its own: a sign-in is all it needs, and it chooses the model.
+  const kizunaOffered = presentProviders().some((p) => p.kind === 'managed');
+  const kizuna = providerId === KIZUNA_POLISH && kizunaOffered;
   const provider = offered.find((p) => p.id === providerId);
   const entry = providerEntries[providerId];
   // Its entry loads lazily: read its key and models before a run starts.
@@ -120,19 +127,21 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
     () => optimizeTargetFromStore(SIGNED_OUT_AUTH, providerEntries, providerId),
     [providerEntries, providerId, modelIdsVersion],
   );
-  const nameOf = (id: string) => t(providerNameKey(id), id);
+  const nameOf = (id: string) => (id === KIZUNA_POLISH ? 'Kizuna AI' : t(providerNameKey(id), id));
   const recipient = optimizeTarget?.baseUrl ? `${nameOf(providerId)} (${optimizeTarget.baseUrl})` : nameOf(providerId);
   const reason = blocked === 'one_service'
     ? t('simpleConfig.optimizeSpeechOneService', 'This service translates and speaks in one step, so its translation cannot be optimized. Choose separate services for translation and speech. Your setting is kept.')
     : blocked === 'text_model'
     ? t('simpleConfig.optimizeSpeechTextModel', 'This translation service is a text model itself, so its translation does not need a second pass. Your setting is kept.')
     : notTranslated;
-  // What adding it chooses: the first service set up in Accounts and keys, or the first there is, which says what it needs.
-  const firstChoice = offered.find((p) => providerEntries[p.id] && !credentialsMissing(p, false)) ?? offered[0];
+  // What adding it chooses: the first service set up in Accounts and keys, else Kizuna AI, or the first there is, which
+  // says what it needs.
+  const firstChoice = offered.find((p) => providerEntries[p.id] && !credentialsMissing(p, false))?.id
+    ?? (kizunaOffered ? KIZUNA_POLISH : offered[0]?.id);
   // This device translates, and polishing would send the words off it: said before it is added.
-  const goesTo = provider ?? firstChoice;
+  const goesTo = kizuna ? providerId : provider?.id ?? firstChoice;
   const leavesDevice = planState.state === 'ready' && planState.plan.byStage.translation?.provider.kind === 'local'
-    && !(goesTo && TEXT_MODEL_IDS[goesTo.id] === 'compatible' && onThisComputer(String(providerEntries[goesTo.id]?.credentials.baseUrl ?? '')));
+    && !(goesTo && TEXT_MODEL_IDS[goesTo] === 'compatible' && onThisComputer(String(providerEntries[goesTo]?.credentials.baseUrl ?? '')));
   const leavesDeviceNote = leavesDevice && (
     <p className="lineup-optimize__note">
       <Info size={14} aria-hidden="true" />
@@ -160,12 +169,12 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   const title = t('settingsPage.lineup.stages.optimize', 'Polish');
   const lockedByRun = locked ? t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.') : undefined;
 
-  if (!provider) {
+  if (!provider && !kizuna) {
     // Where it could not run there is nothing to add.
     if (blocked || notTranslated || !firstChoice) return null;
     return (
       <div className="lineup-optimize-add" id="lineup-optimize-section">
-        <button type="button" ref={addRef} disabled={locked} title={lockedByRun} onClick={() => { moveFocus.current = true; choose(firstChoice.id); }}>
+        <button type="button" ref={addRef} disabled={locked} title={lockedByRun} onClick={() => { moveFocus.current = true; choose(firstChoice); }}>
           <Plus size={14} aria-hidden="true" />
           <span>{t('simpleConfig.optimizeSpeechAdd', 'Polish translation (optional)')}</span>
         </button>
@@ -173,7 +182,8 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       </div>
     );
   }
-  const service = TEXT_MODEL_IDS[provider.id]!;
+  const chosenId = provider?.id ?? KIZUNA_POLISH;
+  const needsSignIn = kizunaOffered && !auth.signedIn ? { needs: t('settingsPage.lineup.needsSignIn', 'needs a sign-in') } : {};
   return (
     <div className={`lineup-stage lineup-optimize${blocked || notTranslated ? ' is-dim' : ''}`} id="lineup-optimize-section">
       <div className="lineup-stage__row">
@@ -185,9 +195,10 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
           <em className="lineup-stage__state is-unused">{t('simpleConfig.optimizeSpeechOptional', 'Optional')}</em>
         </div>
         <div className="lineup-optimize__choice">
-          <select ref={selectRef} className="select-dropdown provider-select" value={provider.id} disabled={locked || Boolean(blocked || notTranslated)} title={lockedByRun}
+          <select ref={selectRef} className="select-dropdown provider-select" value={chosenId} disabled={locked || Boolean(blocked || notTranslated)} title={lockedByRun}
             aria-label={title} aria-describedby={reason ? reasonId : undefined} onChange={(e) => choose(e.target.value)}>
             {rich && <button type="button"><selectedcontent /></button>}
+            {kizunaOffered && <ProviderOption model={{ id: KIZUNA_POLISH, name: nameOf(KIZUNA_POLISH), icon: KizunaOpenAIIcon, ...needsSignIn }} rich={rich} />}
             {offered.map((p) => <ProviderOption key={p.id} model={{ id: p.id, name: nameOf(p.id), icon: p.icon }} rich={rich} />)}
           </select>
           <button type="button" className="lineup-optimize__remove" disabled={locked} title={lockedByRun ?? t('settingsPage.wordList.remove', 'Remove')}
@@ -205,10 +216,17 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       {!blocked && !notTranslated && (
         <>
           {leavesDeviceNote}
-          {optimizeTarget ? (
+          {kizuna && !auth.signedIn ? (
+            <p className="lineup-optimize__note">
+              <Info size={14} aria-hidden="true" />
+              <span>{t('simpleConfig.optimizeSpeechKizunaSignIn', 'Sign in to have Kizuna AI polish translations. Until then they are used as they are.')}</span>
+            </p>
+          ) : kizuna || optimizeTarget ? (
             <>
               <p className="lineup-optimize__note">
-                {t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence.', { provider: recipient, model: optimizeTarget.model })}
+                {kizuna || !optimizeTarget
+                  ? t('simpleConfig.optimizeSpeechKizunaRecipient', 'What was heard and its translation (plus your terms and background, if set) go through Kizuna AI’s server to OpenAI to polish each sentence. Kizuna AI keeps none of it. It is paid from your balance, usually a few cents an hour. In regions OpenAI does not support, Cloudflare may process the text.')
+                  : t('simpleConfig.optimizeSpeechRecipient', 'What was heard and its translation (plus your terms and background, if set) are sent to {{provider}} ({{model}}) to polish each sentence.', { provider: recipient, model: optimizeTarget.model })}
               </p>
               {otherHears.on && (
                 <p className="lineup-optimize__note">
@@ -222,7 +240,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
               <Info size={14} aria-hidden="true" />
               <span>
                 {t('simpleConfig.optimizeSpeechNeedsTextModel', 'Not ready yet, so translations are used as they are. It needs a key or address, and a model chosen in the options below.')}
-                {' '}<button type="button" className="lineup-optimize__link" onClick={() => navigateToSettings(providerTarget(provider.id))}>{t('settingsPage.categories.accounts', 'Accounts and keys')}</button>
+                {' '}<button type="button" className="lineup-optimize__link" onClick={() => navigateToSettings(providerTarget(chosenId))}>{t('settingsPage.categories.accounts', 'Accounts and keys')}</button>
               </span>
             </p>
           )}
@@ -230,7 +248,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
             <div className="validation-message caution">{t('simpleConfig.optimizeSpeechInClear', 'This address uses http://, which is not encrypted: your conversation is sent as plain text. Use it only on a network you trust.')}</div>
           )}
           <p className="lineup-optimize__note">{t('simpleConfig.optimizeSpeechScope', 'Captions, records and speech all use the polished translation. In the conversation and in records, the original translation stays below it in small text.')}</p>
-          {entry && (
+          {provider && entry && (
             <div className="lineup-stage__options" id="lineup-options-optimize">
               <button type="button" className="lineup-options__fold" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
                 {optionsOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
@@ -238,7 +256,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
               </button>
               {optionsOpen && (
                 <div className="lineup-stage__options-body">
-                  <TextModelSettingsView key={provider.id} service={service} stage="optimize" settings={entry.settings as TextModelSettings}
+                  <TextModelSettingsView key={provider.id} service={TEXT_MODEL_IDS[provider.id]!} stage="optimize" settings={entry.settings as TextModelSettings}
                     update={(patch) => useProviderStore.getState().updateSettings(provider, patch)} disabled={locked}
                     account={{ credentials: entry.credentials, auth: SIGNED_OUT_AUTH }} />
                 </div>
@@ -253,6 +271,9 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
             {promptOpen && (
               <div className="lineup-optimize__prompt">
                 <p className="lineup-optimize__note">{t('simpleConfig.optimizeSpeechPromptAid', 'How the text model should polish each translation. Leave blank to use the default instruction.')}</p>
+                {kizuna && promptDraft.trim().length > KIZUNA_INSTRUCTION_CHARS && (
+                  <div className="validation-message caution">{t('simpleConfig.optimizeSpeechKizunaTooLong', 'Kizuna AI takes instructions of up to {{limit}} characters. With longer ones, translations are used as they are.', { limit: KIZUNA_INSTRUCTION_CHARS })}</div>
+                )}
                 <textarea
                   className="system-instructions"
                   aria-label={t('simpleConfig.optimizeSpeechPrompt', 'Optimization instructions')}

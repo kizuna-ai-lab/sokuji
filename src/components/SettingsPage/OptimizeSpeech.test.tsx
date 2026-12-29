@@ -27,6 +27,9 @@ vi.mock('../../app/loadStores', async (importOriginal) => ({
   prepareSpeechOptimize: (...args: unknown[]) => optimizePrepMock.prepare(...args),
 }));
 
+const signIn = vi.hoisted(() => ({ signedIn: false }));
+vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: signIn.signedIn, getToken: async () => null }) }));
+
 import useAudioStore from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -425,5 +428,26 @@ describe('optimize recipient preparation cancellation', () => {
 
     view.unmount();
     for (const sig of signals()) expect(sig.aborted).toBe(true);
+  });
+
+  it('offers Kizuna AI, first: it needs only a sign-in, says where the text goes and what pays, and has no options of its own', () => {
+    useSettingsStore.setState({ optimizeSpeechProvider: 'kizunaai_openai' });
+    signIn.signedIn = false;
+    const { rerender } = mount();
+    expect(screen.getByRole('combobox', { name: 'Polish' })).toHaveValue('kizunaai_openai');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('Kizuna AI');
+    expect(screen.getByText(/Sign in to have Kizuna AI polish translations/)).toBeInTheDocument();
+    signIn.signedIn = true;
+    rerender(<OptimizeSpeech locked={false} />);
+    expect(screen.getByText(/through Kizuna AI’s server to OpenAI.*paid from your balance.*Cloudflare/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /options/ })).toBeNull();
+    signIn.signedIn = false;
+  });
+
+  it('says when the instructions are longer than Kizuna AI takes', () => {
+    useSettingsStore.setState({ optimizeSpeechProvider: 'kizunaai_openai', optimizeSpeechPrompt: 'a'.repeat(2001) });
+    mount();
+    unfold('Optimization instructions');
+    expect(screen.getByText(/up to 2000 characters/)).toBeInTheDocument();
   });
 });
