@@ -125,6 +125,12 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   tts_degraded: 'Speech playback is degraded; the translated text still arrives.',
   // A voice the speech model refused (the engine's sentence rides in `params.reason`).
   tts_degraded_voice: "This voice can't be used with this speech model ({{reason}}), so its speech is off. Choose another voice in Settings.",
+  // A service that only speaks, with the user's own key (MOSS): why a translation is not read aloud.
+  tts_key_refused: '{{provider}} did not accept the API key, so translations are not read aloud. Check the key in “Accounts and keys”.',
+  tts_no_credit: 'The {{provider}} account has no credit left, so translations are not read aloud.',
+  tts_rate_limited: '{{provider}} is limiting requests, so some sentences are not read aloud.',
+  tts_unreachable: '{{provider}} could not be reached, so some sentences are not read aloud.',
+  site_access: 'Sokuji needs your permission to reach {{provider}}. Press Verify in “Accounts and keys” and choose Allow.',
   resume_attempt_failed: 'Reconnecting failed; trying again.',
   speaker_labels_off: 'Some speakers are not numbered in this session; recognition and translation go on.',
   voice_fallback: 'The chosen voice was unavailable, so another voice is used.',
