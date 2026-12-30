@@ -298,10 +298,14 @@ function decodeSpeech(speechSamples) {
 
   // Create a stream, feed the speech segment, decode
   var stream = recognizer.createStream();
-  stream.acceptWaveform(EXPECTED_SAMPLE_RATE, speechSamples);
-  recognizer.decode(stream);
-  var result = recognizer.getResult(stream);
-  stream.free();
+  var result;
+  try {
+    stream.acceptWaveform(EXPECTED_SAMPLE_RATE, speechSamples);
+    recognizer.decode(stream);
+    result = recognizer.getResult(stream);
+  } finally {
+    stream.free();
+  }
 
   var recognitionTimeMs = Math.round(performance.now() - recognitionStart);
   var durationMs = Math.round((speechSamples.length / EXPECTED_SAMPLE_RATE) * 1000);
