@@ -68,6 +68,10 @@ Neither records a trace or a screenshot, and both delete the page's storage and 
 user-data directory when they end (`forgetSecrets`), passed or failed. Credentials are read from the environment
 only; never put them in a file of the repository.
 
+`real-moss.spec.ts` types a MOSS key (`E2E_MOSS_KEY`) into Settings, a wrong one first, has MOSS read the fake service's
+translations aloud in a session, then lists its voices, searches them and plays one's sample. All of it goes through the app's own
+scheme from the built `file://` page, which only this spec exercises. It costs a few sentences of speech a run.
+
 `real-local-turns.spec.ts` is an opt-in before/after measurement of the local recognizers (Whisper base and Voxtral 4B on
 WebGPU, SenseVoice Nano on WASM) on the eight Japanese sentences, run with the same models, settings and clips on two builds.
 Each run writes how many sentences were heard and translated, each segment's start and end, and the delay from the end of the

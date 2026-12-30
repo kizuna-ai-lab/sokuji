@@ -63,7 +63,7 @@ describe('the MOSS scheme', () => {
   });
 
   it("answers only the app's own page", async () => {
-    for (const origin of ['https://example.com', 'http://localhost:5173', null]) {
+    for (const origin of ['https://example.com', 'http://localhost:5173']) {
       const { response, fetch } = await ask('sokuji-moss://api/v1/audio/speech', speech, { origin });
       expect(response.status, String(origin)).toBe(403);
       expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
@@ -120,11 +120,10 @@ describe('the MOSS scheme', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('answers a request that names no origin only where the page asks so (a development window)', async () => {
-    const request = () => new Request('sokuji-moss://api/v1/audio/voices/private?limit=1');
-    const fetch = vi.fn(async () => new Response('{}'));
-    expect((await mossResponse(request(), { fetch, pageOrigins: ['null', 'file://'] })).status).toBe(403);
-    expect(fetch).not.toHaveBeenCalled();
-    expect((await mossResponse(request(), { fetch, pageOrigins: ['http://localhost:5173', null] })).status).toBe(200);
+  it("answers the app's own page, which names no origin", async () => {
+    const { response, fetch } = await ask('sokuji-moss://api/v1/audio/voices/private?limit=1', {}, { origin: null });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

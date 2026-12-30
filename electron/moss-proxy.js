@@ -11,7 +11,7 @@
 'use strict';
 
 const MOSS_SCHEME = 'sokuji-moss';
-/** `corsEnabled`: the packaged page is on file://, another origin than the scheme's; only it is answered (`pageOrigins`). */
+/** `corsEnabled`: the packaged page is on file://, another origin than the scheme's. */
 const MOSS_PRIVILEGES = Object.freeze({ standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true });
 
 const API = 'https://api.moss.cn';
@@ -47,10 +47,14 @@ function mossTarget(requestUrl, method) {
   return null;
 }
 
-/** The answer to one request from the page. `pageOrigins`: the origins the app's own page asks from; null, asking without one. */
+/**
+ * The answer to one request from the page. The app's own page names no origin (a file:// page has access to every scheme,
+ * and a development window has web security off), or one of `pageOrigins`. Another site's page names its own on every
+ * request that could carry a key or whose answer it could read, and is refused.
+ */
 async function mossResponse(request, { fetch, pageOrigins }) {
   const origin = request.headers.get('Origin');
-  if (!pageOrigins.includes(origin)) return new Response(null, { status: 403 });
+  if (origin !== null && !pageOrigins.includes(origin)) return new Response(null, { status: 403 });
   const cors = {
     ...(origin === null ? {} : { 'Access-Control-Allow-Origin': origin }),
     'Access-Control-Expose-Headers': [...ANSWER_HEADERS, UNREACHABLE_HEADER].join(', '),
