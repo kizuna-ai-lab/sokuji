@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const nodeRequire = createRequire(import.meta.url);
 const { openHistory } = nodeRequire('./history-store.js');
-const { HISTORY_SCHEME, registerHistoryScheme, trackResponse, saveTrackAs } = nodeRequire('./history-audio.js');
+const { HISTORY_SCHEME, HISTORY_PRIVILEGES, trackResponse, saveTrackAs } = nodeRequire('./history-audio.js');
 
 const ID = 'run-0001-aaaa';
 let dir;
@@ -31,11 +31,9 @@ afterEach(() => {
 });
 
 describe('the recordings scheme', () => {
-  it('is registered as a privileged, streaming scheme', () => {
-    const calls = [];
-    registerHistoryScheme({ registerSchemesAsPrivileged: (list) => calls.push(list) });
+  it('is a streaming scheme no other origin may read', () => {
     expect(HISTORY_SCHEME).toBe('sokuji-history');
-    expect(calls).toEqual([[{ scheme: 'sokuji-history', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]]);
+    expect(HISTORY_PRIVILEGES).toEqual({ standard: true, secure: true, supportFetchAPI: true, stream: true });
   });
 
   it('answers the whole file with its length', async () => {

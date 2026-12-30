@@ -14,14 +14,10 @@ const { HistoryError } = require('./history-store.js');
 const HISTORY_SCHEME = 'sokuji-history';
 
 /**
- * Before the app is ready: the scheme may stream media to the player. It is not open to cross-origin reads, so the
- * page (loaded from file:// when packaged) can play a recording but cannot read its bytes.
+ * The scheme may stream media to the player (`app-schemes.js` registers it before the app is ready). It is not open to
+ * cross-origin reads, so the page (loaded from file:// when packaged) can play a recording but cannot read its bytes.
  */
-function registerHistoryScheme(protocol) {
-  protocol.registerSchemesAsPrivileged([
-    { scheme: HISTORY_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
-  ]);
-}
+const HISTORY_PRIVILEGES = Object.freeze({ standard: true, secure: true, supportFetchAPI: true, stream: true });
 
 const notFound = () => new Response(null, { status: 404 });
 
@@ -89,4 +85,4 @@ async function saveTrackAs({ store, showSaveDialog, defaultDir, recordId, source
   return { saved: true };
 }
 
-module.exports = { HISTORY_SCHEME, registerHistoryScheme, trackResponse, saveTrackAs };
+module.exports = { HISTORY_SCHEME, HISTORY_PRIVILEGES, trackResponse, saveTrackAs };
