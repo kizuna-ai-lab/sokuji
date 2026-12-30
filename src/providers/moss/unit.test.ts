@@ -13,9 +13,9 @@ describe("MOSS's speech unit", () => {
   });
 
   it('builds the model and the voices, and nothing for a leg that does not speak', () => {
-    const s = { ...MOSS_DEFAULTS, voices: { en: 'v' } };
+    const s = { ...MOSS_DEFAULTS, voices: { en: { id: 'v', name: 'V' } } };
     const config = mossSpeechUnit.build(context(true), s, shared);
-    expect(config).toEqual({ model: 'moss-tts-2.0-flash-preview', voices: { en: 'v' } });
+    expect(config).toEqual({ model: 'moss-tts-2.0-flash-preview', voices: { en: { id: 'v', name: 'V' } } });
     expect(mossSpeechUnit.describe(config as never)).toEqual({ ttsModel: 'moss-tts-2.0-flash-preview' });
     expect(mossSpeechUnit.build(context(false), s, shared)).toEqual({ off: true });
     expect(mossSpeechUnit.describe({ off: true })).toEqual({});
@@ -31,15 +31,17 @@ describe("MOSS's speech unit", () => {
 
 describe("MOSS's settings", () => {
   it("reads a language in its chosen voice, else its first one, else an English one", () => {
-    expect(mossVoiceFor({ ja: 'mine' }, 'ja')).toBe('mine');
-    expect(mossVoiceFor({}, 'zh-TW')).toBe(DEFAULT_VOICES.zh.id);
-    expect(mossVoiceFor({}, 'ko')).toBe(DEFAULT_VOICES.en.id);
-    expect(mossVoiceFor({ en: 'mine' }, 'ko')).toBe(DEFAULT_VOICES.en.id);
-    expect(mossVoiceFor({ ko: 'k' }, 'ko')).toBe('k');
+    const mine = { id: 'mine', name: 'Mine' };
+    expect(mossVoiceFor({ ja: mine }, 'ja')).toBe(mine);
+    expect(mossVoiceFor({}, 'zh-TW')).toBe(DEFAULT_VOICES.zh);
+    expect(mossVoiceFor({}, 'ko')).toBe(DEFAULT_VOICES.en);
+    expect(mossVoiceFor({ en: mine }, 'ko')).toBe(DEFAULT_VOICES.en);
+    expect(mossVoiceFor({ ko: mine }, 'ko')).toBe(mine);
   });
 
   it('keeps only what it knows of what was stored', () => {
-    expect(migrateMossSettings({ model: 'moss-tts-1.0-pro', voices: { ja: 'a', en: '', ko: 3 } })).toEqual({ model: 'moss-tts-2.0-flash-preview', voices: { ja: 'a' } });
+    expect(migrateMossSettings({ model: 'moss-tts-1.0-pro', voices: { ja: { id: 'a', name: 'A' }, es: { id: 'b' }, en: { id: '' }, ko: 3 } }))
+      .toEqual({ model: 'moss-tts-2.0-flash-preview', voices: { ja: { id: 'a', name: 'A' }, es: { id: 'b', name: 'b' } } });
     expect(migrateMossSettings({ model: 'moss-tts-2.0-pro-preview', voices: null })).toEqual({ model: 'moss-tts-2.0-pro-preview', voices: {} });
   });
 });

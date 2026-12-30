@@ -44,6 +44,7 @@ function start(config: MossSpeechConfig = { model: FLASH, voices: {} }) {
   return recorded.session;
 }
 const of = <K extends SpeechLog[number]['kind']>(kind: K) => log.filter((e): e is Extract<SpeechLog[number], { kind: K }> => e.kind === kind);
+const last = <T,>(all: readonly T[]): T => all[all.length - 1];
 const told = () => of('degraded').map((e) => e.payload.code);
 const inputs = () => asks.map((a) => a.body.input);
 
@@ -56,7 +57,7 @@ afterEach(() => {
 
 describe("MOSS's voice", () => {
   it('asks for a sentence as soon as it is whole, with the voice of its language', async () => {
-    const s = start({ model: FLASH, voices: { en: 'my-voice' } });
+    const s = start({ model: FLASH, voices: { en: { id: 'my-voice', name: 'Mine' } } });
     await s.open();
     s.speak(1, 'Hello', [0, 5], 'en');
     expect(asks).toHaveLength(0);
@@ -83,7 +84,7 @@ describe("MOSS's voice", () => {
     await flush();
     const [filled] = of('speechRanges');
     expect(filled.payload.ranges[0].range[0]).toBe(4);
-    expect(filled.payload.ranges.at(-1)!.range[1]).toBe(16);
+    expect(last(filled.payload.ranges).range[1]).toBe(16);
     expect(of('audio').reduce((n, e) => n + e.payload.pcm.length, 0)).toBe(4800);
     expect(told()).toEqual([]);
     expect(clock.pending()).toBe(0);
@@ -109,7 +110,7 @@ describe("MOSS's voice", () => {
     await flush();
     const starts = of('audio').map((e) => e.payload.range![0]);
     expect([...starts].sort((a, b) => a - b)).toEqual(starts);
-    expect(starts.at(-1)).toBeGreaterThanOrEqual(4);
+    expect(last(starts)).toBeGreaterThanOrEqual(4);
     expect(inputs()).toEqual(['One.', 'Two.', 'Three.']);
     s.close();
   });
@@ -183,7 +184,7 @@ describe('stopping it', () => {
     await flush();
     s.setOn(false);
     expect(asks[0].signal.aborted).toBe(true);
-    expect(of('speechRanges')[0].payload.ranges.at(-1)!.range[1]).toBe(14);
+    expect(last(of('speechRanges')[0].payload.ranges).range[1]).toBe(14);
     s.speak(1, 'ur', [17, 19], 'en');
     s.setOn(true);
     s.speak(1, ' five. Six.', [19, 30], 'en');
@@ -236,7 +237,7 @@ describe('when MOSS does not read', () => {
     expect(told()).toEqual([code]);
     expect(of('degraded')[0].payload.params).toEqual({ provider: 'MOSS' });
     s.speak(1, 'Two.', [4, 8], 'en');
-    expect(inputs().at(-1)).toBe('Two.');
+    expect(last(inputs())).toBe('Two.');
     s.close();
   });
 
@@ -244,17 +245,17 @@ describe('when MOSS does not read', () => {
     const s = start();
     const lose = async (ref: number) => {
       s.speak(ref, 'One.', [0, 4], 'en');
-      asks.at(-1)!.answer(402, { code: 'insufficient_credits' });
+      last(asks).answer(402, { code: 'insufficient_credits' });
       await flush();
     };
     await lose(1);
     await lose(2);
     expect(told()).toEqual(['tts_no_credit']);
     s.speak(3, 'Hi.', [0, 3], 'en');
-    asks.at(-1)!.begin();
+    last(asks).begin();
     await flush();
-    asks.at(-1)!.audio(100);
-    asks.at(-1)!.end();
+    last(asks).audio(100);
+    last(asks).end();
     await flush();
     await lose(4);
     expect(told()).toEqual(['tts_no_credit', 'tts_no_credit']);
@@ -298,7 +299,7 @@ describe('when MOSS does not read', () => {
     expect(asks[0].signal.aborted).toBe(true);
     // The first never came; what did come of the second is read, its row closed.
     expect(of('audio')).toHaveLength(1);
-    expect(of('speechRanges')[0].payload.ranges.at(-1)!.range[1]).toBe(9);
+    expect(last(of('speechRanges')[0].payload.ranges).range[1]).toBe(9);
     expect(told()[0]).toBe('tts_unreachable');
     expect(asks).toHaveLength(2);
     s.close();
@@ -314,7 +315,7 @@ describe('when MOSS does not read', () => {
     asks[0].cut();
     await flush();
     expect(told()).toEqual(['tts_unreachable']);
-    expect(of('speechRanges')[0].payload.ranges.at(-1)!.range[1]).toBe(8);
+    expect(last(of('speechRanges')[0].payload.ranges).range[1]).toBe(8);
     expect(inputs()).toEqual(['One two.', 'Three.']);
     asks[1].begin();
     await flush();

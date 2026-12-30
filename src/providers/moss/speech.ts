@@ -15,11 +15,11 @@ import type { ClientDiagnosticCode } from '../../lib/diagnostics/clientDiagnosti
 import { mossLanguage } from './languages';
 import { PcmTo24k } from './pcm';
 import { hasWords, SentenceGatherer, type Sentence } from './sentences';
-import { mossVoiceFor, type MossCredentials, type MossModel } from './settings';
+import { mossVoiceFor, type MossCredentials, type MossModel, type MossVoices } from './settings';
 import { isPassing, MossError, mossFetch, type MossFailure } from './wire';
 
 /** What the unit builds. `off`: for a leg that does not speak. */
-export type MossSpeechConfig = { model: MossModel; voices: Readonly<Record<string, string>>; off?: undefined } | { off: true };
+export type MossSpeechConfig = { model: MossModel; voices: MossVoices; off?: undefined } | { off: true };
 
 export interface MossSpeechDeps { fetch?: typeof fetch }
 
@@ -180,7 +180,7 @@ export class MossSpeech implements SpeechSession {
   private async attempt(r: Reading): Promise<void> {
     const { model, voices } = this.request.config;
     const { text, language } = r.sentence;
-    const voice = mossVoiceFor(voices, language);
+    const voice = mossVoiceFor(voices, language).id;
     const wire = mossLanguage(language)!;
     const stop = new AbortController();
     const onStop = () => stop.abort();
