@@ -92,4 +92,11 @@ describe('asking MOSS', () => {
     const e = await mossFetch('/v1/audio/speech', { key: 'k', signal: stop.signal, fetch: answers(() => { throw new DOMException('gone', 'AbortError'); }) as never }).catch((x: unknown) => x);
     expect(e).not.toBeInstanceOf(MossError);
   });
+
+  it.each([403, 502])('lets an abort through while the body of a refusal (HTTP %i) comes in', async (status) => {
+    const stop = new AbortController();
+    const cut = { ok: false, status, headers: new Headers(), json: async () => { stop.abort(); throw new DOMException('gone', 'AbortError'); } };
+    const e = await mossFetch('/v1/audio/speech', { key: 'k', signal: stop.signal, fetch: (async () => cut) as never }).catch((x: unknown) => x);
+    expect(e).toMatchObject({ name: 'AbortError' });
+  });
 });

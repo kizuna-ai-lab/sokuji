@@ -802,6 +802,16 @@ describe('VoicePicker — search by name', () => {
     expect(names()).toHaveLength(4);
   });
 
+  it.each(['playingId', 'loadingId'] as const)('keeps the voice being heard, whose row holds Stop (%s)', (state) => {
+    for (const heard of [MINE, GRACE]) {
+      const { unmount } = render(<VoicePicker {...base} selectedId={ALEX.id} voices={[MINE, GRACE, ALEX, NUAN]} capability={faceted} {...{ [state]: heard.id }} />);
+      open();
+      seek('暖暖');
+      expect(names()).toEqual([heard.label, ALEX.label, NUAN.label]);
+      unmount();
+    }
+  });
+
   it('goes together with the filters', () => {
     render(<VoicePicker {...base} selectedId="" voices={[{ ...GRACE, meta: { facets: { gender: 'male' } } }, NUAN]} capability={faceted} />);
     open();

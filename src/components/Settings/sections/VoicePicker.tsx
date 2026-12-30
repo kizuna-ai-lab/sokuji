@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Square, Pencil, Trash2, Plus, RefreshCw, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import {
@@ -188,9 +188,11 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
   const sought = facetsOn ? searchable(query) : '';
   const presets = useMemo(() => voices.filter((v) => v.group === 'builtin'), [voices]);
   const allClones = useMemo(() => voices.filter((v) => v.group === 'custom'), [voices]);
+  // Listed whatever is looked for: the chosen voice, and the one being heard, whose row holds the only Stop.
+  const stays = useCallback((id: string) => id === selectedId || id === playingId || id === loadingId, [selectedId, playingId, loadingId]);
   const clones = useMemo(
-    () => (sought === '' ? allClones : allClones.filter((v) => v.id === selectedId || searchable(v.label).includes(sought))),
-    [allClones, sought, selectedId],
+    () => (sought === '' ? allClones : allClones.filter((v) => stays(v.id) || searchable(v.label).includes(sought))),
+    [allClones, sought, stays],
   );
   const [activeRow, setActiveRow] = useState(0);
   const [activeCell, setActiveCell] = useState(0);
@@ -274,8 +276,8 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
   const shownPresets = useMemo(() => {
     if (!facetsOn) return presets;
     const keep = new Set(matched.map((v) => v.id));
-    return presets.filter((v) => keep.has(v.id) || v.id === selectedId);
-  }, [presets, matched, facetsOn, selectedId]);
+    return presets.filter((v) => keep.has(v.id) || stays(v.id));
+  }, [presets, matched, facetsOn, stays]);
 
   // Presets a provider puts in a kind of their own (`section`: OpenAI Live's
   // Realtime voices beside the ones it added, AST2's cloning beside its

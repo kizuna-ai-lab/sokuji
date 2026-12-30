@@ -14,7 +14,7 @@ import { getCachedPreview, previewCacheKey, setCachedPreview } from '../../lib/t
 import type { VoiceLibraryCapability } from '../../types/VoiceLibrary';
 import { useProviderStore } from '../../stores/providerStore';
 import { mossBase } from './languages';
-import { MOSS_MODELS, mossVoiceFor, type MossModel, type MossSettings, type MossVoiceChoice } from './settings';
+import { DEFAULT_VOICES, MOSS_MODELS, STAND_IN_LANGUAGE, mossVoiceFor, type MossModel, type MossSettings, type MossVoiceChoice } from './settings';
 import { useMossVoices } from './useMossVoices';
 import { mossSampleUrl } from './wire';
 
@@ -50,10 +50,10 @@ function VoiceRow({ label, language, apiKey, choice, choose, disabled }: VoiceRo
     return clip;
   }, [voices]);
 
-  // A voice of the account's own is no stand-in, whatever language it was made from.
-  const ownChosen = voices.some((v) => v.own && v.id === choice.id);
+  // Only a voice known to be an English one: the account's own is not, and one the list lacks may be the account's.
+  const englishChosen = choice.id === DEFAULT_VOICES[STAND_IN_LANGUAGE].id || voices.some((v) => !v.own && v.id === choice.id);
   const notes = [
-    standIn && !ownChosen && t('settingsPage.lineup.moss.standIn', 'MOSS has no voices made for this language, so an English voice reads it and the accent may be off.'),
+    standIn && englishChosen && t('settingsPage.lineup.moss.standIn', 'MOSS has no voices made for this language, so an English voice reads it and the accent may be off.'),
     failed && t('settingsPage.lineup.moss.voicesFailed', 'Some voices could not be loaded. Press the refresh button in the voice list to try again.'),
   ].filter(Boolean).join(' ');
 

@@ -60,7 +60,7 @@ function failureOf(status: number, code: string, message: string): MossFailure {
 }
 
 /** What a refusal says: MOSS's `{ error: { code, message } }`, or its status alone. */
-async function refusal(response: Response): Promise<MossError> {
+async function refusal(response: Response, signal?: AbortSignal): Promise<MossError> {
   if (response.headers.get(UNREACHABLE_HEADER) !== null) return new MossError('unreachable', 'MOSS could not be reached.');
   let code = '';
   let message = '';
@@ -69,6 +69,8 @@ async function refusal(response: Response): Promise<MossError> {
     code = typeof error?.code === 'string' ? error.code : '';
     message = typeof error?.message === 'string' ? error.message.slice(0, 300) : '';
   } catch {
+    // Given up while the body came in: that is no refusal.
+    signal?.throwIfAborted();
     // No JSON body (a gateway's page): the status says what is known.
   }
   return new MossError(failureOf(response.status, code, message), `MOSS answered HTTP ${response.status}${message ? `: ${message}` : ''}`);
@@ -101,6 +103,6 @@ export async function mossFetch(path: string, { key, signal, body, fetch: given 
     if (signal?.aborted) throw error;
     throw new MossError('unreachable', 'MOSS could not be reached.');
   }
-  if (!response.ok) throw await refusal(response);
+  if (!response.ok) throw await refusal(response, signal);
   return response;
 }

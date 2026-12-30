@@ -117,6 +117,14 @@ describe("MOSS's options", () => {
     await waitFor(() => expect(screen.queryByText(/MOSS has no voices made for this language/)).toBeNull());
   });
 
+  it('does not call a voice the list lacks an English one', async () => {
+    show({ pair: { source: 'ja', target: 'it' }, settings: { voices: { it: { id: 'gone', name: 'Old clone' } } } });
+    await waitFor(() => expect(asked).toHaveBeenCalledWith('en-US'));
+    openFirst();
+    await screen.findByRole('button', { name: 'Emma' });
+    expect(screen.queryByText(/MOSS has no voices made for this language/)).toBeNull();
+  });
+
   it('says when voices did not come, and the refresh button asks again', async () => {
     refuse = 'en-US';
     show();
@@ -126,6 +134,19 @@ describe("MOSS's options", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh voice list' }));
     expect(await screen.findByRole('button', { name: 'Emma' })).toBeInTheDocument();
     expect(screen.queryByText(/Some voices could not be loaded/)).toBeNull();
+  });
+
+  it("keeps the account's own voices that came before a page of them failed", async () => {
+    vi.stubGlobal('fetch', async (input: string) => {
+      const url = new URL(input);
+      if (!url.pathname.endsWith('/private')) return new Response(JSON.stringify({ data: LISTS['en-US'], has_more: false }));
+      if (url.searchParams.has('after')) return new Response('{}', { status: 400 });
+      return new Response(JSON.stringify({ data: LISTS.own, has_more: true, next_cursor: 'c1' }));
+    });
+    show();
+    await screen.findByText(/Some voices could not be loaded/);
+    openFirst();
+    expect(screen.getByRole('button', { name: 'My clone' })).toBeInTheDocument();
   });
 
   it("plays MOSS's own sample, fetched once", async () => {

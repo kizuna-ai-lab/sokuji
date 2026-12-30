@@ -83,7 +83,7 @@ export function createMossVoices({ fetch, sleep = (ms) => new Promise((done) => 
       try {
         const body = await boundedFetch({ clock: realClock, ms: PAGE_MS, signal, late: 'MOSS did not answer with its voices in time.' }, async (bound) =>
           (await (await mossFetch(path, { key, signal: bound, fetch })).json()) as { data?: unknown; has_more?: unknown; next_cursor?: unknown });
-        return { voices: Array.isArray(body.data) ? body.data : [], next: body.has_more === true ? text(body.next_cursor) || null : null };
+        return { voices: Array.isArray(body.data) ? body.data : [], next: body.has_more === true ? text(body.next_cursor) : null };
       } catch (error) {
         signal.throwIfAborted();
         if (!isPassing(error) || tried >= RETRY_WAITS_MS.length) throw error;
@@ -99,14 +99,17 @@ export function createMossVoices({ fetch, sleep = (ms) => new Promise((done) => 
     if (found && now() - found.at < KEPT_MS) return found.voices;
     const byId = new Map<string, MossVoice>();
     let after: string | null = null;
-    for (let n = 0; n < MAX_PAGES; n++) {
+    for (let n = 0; ; n++) {
+      // More is said to follow, and it cannot be had: what came was handed on, and half a list is not kept as a whole one.
+      if (n === MAX_PAGES) throw new Error(`MOSS's voices did not end within ${MAX_PAGES} pages.`);
       const { voices, next } = await page(`${path}limit=${PAGE}${after === null ? '' : `&after=${encodeURIComponent(after)}`}`, key, signal);
       for (const raw of voices) {
         const voice = readVoice(raw, own);
         if (voice && !byId.has(voice.id)) byId.set(voice.id, voice);
       }
       onPage?.([...byId.values()]);
-      if (next === null || next === after) break;
+      if (next === null) break;
+      if (next === '' || next === after) throw new Error('MOSS said there were more voices, but not where.');
       after = next;
     }
     const voices = [...byId.values()];

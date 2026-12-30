@@ -43,7 +43,11 @@ test('MOSS reads the translations of another service, and its voices are listed,
     await row.getByRole('button', { name: 'Validate' }).click();
     // MOSS's own words: a 403 without them would be the app's scheme refusing its own page.
     await expect(row).toContainText('HTTP 403: iam api key auth failed', { timeout: 20_000 });
-    await row.locator('input').first().fill(KEY);
+    // Not `fill`: Playwright names that step, key and all, in its report.
+    await row.locator('input').first().evaluate((el: HTMLInputElement, key) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, key);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, KEY);
     await row.getByRole('button', { name: 'Validate' }).click();
     await expect(row).toContainText('Key saved', { timeout: 20_000 });
     await page.keyboard.press('Escape');

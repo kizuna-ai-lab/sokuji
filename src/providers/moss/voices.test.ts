@@ -60,6 +60,22 @@ describe("MOSS's voices", () => {
     expect(ids(await once.publicVoices('k', 'ja', live()))).toEqual(['a']);
   });
 
+  it.each([
+    ['repeats its cursor', () => 'same'],
+    ['gives no cursor', () => ' '],
+    ['never ends', (n: number) => `c${n}`],
+  ])('does not keep a list that %s', async (_what, cursor) => {
+    let calls = 0;
+    const fetch = vi.fn(async () => page([`v${++calls}`], cursor(calls)));
+    const { publicVoices } = createMossVoices({ ...quick, fetch: fetch as typeof globalThis.fetch });
+    let seen: string[] = [];
+    await expect(publicVoices('k', 'ja', { ...live(), onPage: (v) => { seen = ids(v); } })).rejects.toThrow(/voices/);
+    expect(seen).toHaveLength(calls);
+    const before = calls;
+    await expect(publicVoices('k', 'ja', live())).rejects.toThrow(/voices/);
+    expect(calls).toBeGreaterThan(before);
+  });
+
   it('does not try a refused key again, nor ask for a language without a list', async () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 403 }));
     const { publicVoices } = createMossVoices({ ...quick, fetch: fetch as typeof globalThis.fetch });

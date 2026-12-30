@@ -43,7 +43,7 @@ export function useMossVoices(key: string, language: string): MossVoiceList & { 
     };
     const page: LoadOptions = { signal, onPage: (voices) => { open = voices; show(true); } };
     void Promise.all([
-      load("the account's own voices", async () => { own = await source.ownVoices(key, { signal }); show(true); }),
+      load("the account's own voices", async () => { own = await source.ownVoices(key, { signal, onPage: (voices) => { own = voices; show(true); } }); show(true); }),
       load(`the voices for ${language}`, async () => {
         open = await source.publicVoices(key, language, page);
         if (open.length > 0) return;
