@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Play, Square, Pencil, Trash2, Plus, RefreshCw, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import {
@@ -302,6 +302,19 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
     () => [...clones, ...sections.flatMap((s) => s.rows)].map((v) => v.id),
     [clones, sections],
   );
+  // Rows come and go under the keyboard (a preview that ends leaves a search, a
+  // list still loading grows): the active row stays with its VOICE, or Enter
+  // would choose whichever one moved into its place.
+  const shownOrder = useRef(rowOrder);
+  useLayoutEffect(() => {
+    const before = shownOrder.current;
+    shownOrder.current = rowOrder;
+    if (before === rowOrder || !enteredRef.current) return;
+    setActiveRow((row) => {
+      const now = rowOrder.indexOf(before[row]);
+      return now >= 0 ? now : Math.max(0, Math.min(row, rowOrder.length - 1));
+    });
+  }, [rowOrder]);
 
   const selected = voices.find((v) => v.id === selectedId);
 

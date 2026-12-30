@@ -76,6 +76,22 @@ describe("MOSS's voices", () => {
     expect(calls).toBeGreaterThan(before);
   });
 
+  it('tries again when the connection is lost while a page comes in', async () => {
+    let calls = 0;
+    const lost = () => new Response(new ReadableStream({ start: (c) => c.error(new TypeError('network error')) }));
+    const { publicVoices } = createMossVoices({ ...quick, fetch: (async () => (++calls === 1 ? lost() : page(['a']))) as typeof fetch });
+    expect(ids(await publicVoices('k', 'ja', live()))).toEqual(['a']);
+    expect(calls).toBe(2);
+  });
+
+  it.each(['{}', '{"data":{}}', 'null', '{"data":[],"has_more":"yes"}', '<html>'])('takes %s for no list at all, and keeps nothing', async (body) => {
+    let broken = true;
+    const { publicVoices } = createMossVoices({ ...quick, fetch: (async () => (broken ? new Response(body) : page(['a']))) as typeof fetch });
+    await expect(publicVoices('k', 'ja', live())).rejects.toMatchObject({ failure: 'server' });
+    broken = false;
+    expect(ids(await publicVoices('k', 'ja', live()))).toEqual(['a']);
+  });
+
   it('does not try a refused key again, nor ask for a language without a list', async () => {
     const fetch = vi.fn(async () => new Response('{}', { status: 403 }));
     const { publicVoices } = createMossVoices({ ...quick, fetch: fetch as typeof globalThis.fetch });

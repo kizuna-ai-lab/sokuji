@@ -829,6 +829,24 @@ describe('VoicePicker — search by name', () => {
     expect(screen.getByRole('gridcell', { name: 'Alex' })).toHaveFocus();
   });
 
+  it.each([['a preset', GRACE], ['a clone', MINE]])('keeps the keyboard on its voice when %s that was heard leaves the list', async (_what, heard) => {
+    const onSelect = vi.fn();
+    const all = { ...base, onSelect, selectedId: ALEX.id, voices: [MINE, GRACE, ALEX, NUAN], capability: faceted };
+    const { rerender } = render(<VoicePicker {...all} playingId={heard.id} />);
+    open();
+    await waitFor(() => expect(screen.getByRole('grid')).toHaveFocus());
+    seek('暖暖');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    const cell = (name: string) => screen.getByRole('gridcell', { name });
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'ArrowDown' });
+    await waitFor(() => expect(cell('Alex')).toHaveFocus());
+    rerender(<VoicePicker {...all} playingId={null} />);
+    expect(names()).toEqual([ALEX.label, NUAN.label]);
+    expect(cell('Alex')).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(cell('Alex'), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith(ALEX.id);
+  });
+
   it('starts empty each time it opens', () => {
     render(<VoicePicker {...base} selectedId="" voices={[GRACE, ALEX]} capability={faceted} />);
     open();

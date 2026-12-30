@@ -7,7 +7,7 @@ import { realClock } from '../../lib/contract/clock';
 import { boundedFetch } from '../../lib/provider/boundedFetch';
 import type { VoiceFacets } from '../../types/VoiceLibrary';
 import { mossVoiceKey } from './languages';
-import { isPassing, mossFetch } from './wire';
+import { MossError, isPassing, mossFetch } from './wire';
 
 export interface MossVoice {
   id: string;
@@ -63,6 +63,23 @@ export function readVoice(raw: unknown, own: boolean): MossVoice | null {
   return { id, name: text(v.name) || id, own, sample: text(v.preview_audio_url) || null, facets };
 }
 
+/** An answer's JSON; a connection lost while it came in is MOSS out of reach, as one lost before it. */
+async function bodyOf(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) throw new MossError('server', "MOSS's list of voices could not be read.");
+    throw new MossError('unreachable', 'The connection to MOSS was lost.');
+  }
+}
+
+/** One page of a list. Anything else is MOSS's trouble, not an empty list: that would be kept as one. */
+function readPage(body: unknown): { voices: unknown[]; next: string | null } {
+  const { data, has_more: more = false, next_cursor: cursor } = (body ?? {}) as { data?: unknown; has_more?: unknown; next_cursor?: unknown };
+  if (!Array.isArray(data) || typeof more !== 'boolean') throw new MossError('server', "MOSS's list of voices could not be read.");
+  return { voices: data, next: more ? text(cursor) : null };
+}
+
 export interface LoadOptions {
   signal: AbortSignal;
   /** Everything so far, after each page. */
@@ -81,9 +98,8 @@ export function createMossVoices({ fetch, sleep = (ms) => new Promise((done) => 
   async function page(path: string, key: string, signal: AbortSignal): Promise<{ voices: unknown[]; next: string | null }> {
     for (let tried = 0; ; tried++) {
       try {
-        const body = await boundedFetch({ clock: realClock, ms: PAGE_MS, signal, late: 'MOSS did not answer with its voices in time.' }, async (bound) =>
-          (await (await mossFetch(path, { key, signal: bound, fetch })).json()) as { data?: unknown; has_more?: unknown; next_cursor?: unknown });
-        return { voices: Array.isArray(body.data) ? body.data : [], next: body.has_more === true ? text(body.next_cursor) : null };
+        return await boundedFetch({ clock: realClock, ms: PAGE_MS, signal, late: 'MOSS did not answer with its voices in time.' }, async (bound) =>
+          readPage(await bodyOf(await mossFetch(path, { key, signal: bound, fetch }))));
       } catch (error) {
         signal.throwIfAborted();
         if (!isPassing(error) || tried >= RETRY_WAITS_MS.length) throw error;
