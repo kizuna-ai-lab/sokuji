@@ -47,12 +47,12 @@ function mossTarget(requestUrl, method) {
   return null;
 }
 
-/** The answer to one request from the page. `pageOrigins`: the origins the app's own page asks from. */
+/** The answer to one request from the page. `pageOrigins`: the origins the app's own page asks from; null, asking without one. */
 async function mossResponse(request, { fetch, pageOrigins }) {
   const origin = request.headers.get('Origin');
-  if (origin === null || !pageOrigins.includes(origin)) return new Response(null, { status: 403 });
+  if (!pageOrigins.includes(origin)) return new Response(null, { status: 403 });
   const cors = {
-    'Access-Control-Allow-Origin': origin,
+    ...(origin === null ? {} : { 'Access-Control-Allow-Origin': origin }),
     'Access-Control-Expose-Headers': [...ANSWER_HEADERS, UNREACHABLE_HEADER].join(', '),
   };
   if (request.method === 'OPTIONS') {

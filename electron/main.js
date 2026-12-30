@@ -745,8 +745,9 @@ app.whenReady().then(async () => {
     getDownloadsDir: () => app.getPath('downloads'),
   });
   protocol.handle(HISTORY_SCHEME, (request) => (historyStore ? trackResponse(historyStore, request) : new Response(null, { status: 404 })));
-  // MOSS answers no CORS preflight: the page asks it through this scheme. A packaged page's origin is 'null' (file://).
-  const mossPageOrigins = isDevBuild() ? [new URL(mainPageUrl()).origin] : ['null', 'file://'];
+  // MOSS answers no CORS preflight: the page asks it through this scheme. A packaged page's origin is 'null' (file://);
+  // a development window has web security off, so its requests name no origin at all.
+  const mossPageOrigins = isDevBuild() ? [new URL(mainPageUrl()).origin, null] : ['null', 'file://'];
   protocol.handle(MOSS_SCHEME, (request) => mossResponse(request, { fetch: (url, init) => net.fetch(url, init), pageOrigins: mossPageOrigins }));
   // A compatible text-model service is asked from here: the packaged page's file:// origin meets its CORS.
   setupTextModelHandlers({ ipcMain, isTrustedSender: isMainPageSender });

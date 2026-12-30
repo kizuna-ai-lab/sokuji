@@ -119,4 +119,12 @@ describe('the MOSS scheme', () => {
     expect(response.status).toBe(413);
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it('answers a request that names no origin only where the page asks so (a development window)', async () => {
+    const request = () => new Request('sokuji-moss://api/v1/audio/voices/private?limit=1');
+    const fetch = vi.fn(async () => new Response('{}'));
+    expect((await mossResponse(request(), { fetch, pageOrigins: ['null', 'file://'] })).status).toBe(403);
+    expect(fetch).not.toHaveBeenCalled();
+    expect((await mossResponse(request(), { fetch, pageOrigins: ['http://localhost:5173', null] })).status).toBe(200);
+  });
 });
