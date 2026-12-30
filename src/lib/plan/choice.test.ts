@@ -26,7 +26,7 @@ const TEXT_OPEN = ['volcengine_ast2', 'openai', 'qwen_livetranslate'];
 describe("a whole-unit service whose text takes another voice (owner, 2026-11-23)", () => {
   it('runs its whole unit for the text alone beside any voice offered alone, on two units, and the voice is not its own', () => {
     const alone = allCaps().filter((c) => c.voiceAlone).map((c) => c.id);
-    expect(alone.sort()).toEqual(['edge', 'kizunaai_soniox', 'local_inference', 'local_native', 'soniox']);
+    expect(alone.sort()).toEqual(['edge', 'kizunaai_soniox', 'local_inference', 'local_native', 'moss', 'soniox']);
     for (const id of [...TEXT_OPEN, 'kizunaai_qwen']) for (const voice of alone) {
       const plan = compose(lineUp(id, id, voice), input);
       // Kizuna AI's two services never run together.

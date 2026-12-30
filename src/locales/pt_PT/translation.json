@@ -687,7 +687,11 @@
       "name": "Serviço compatível com a OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama e outros, no endereço que introduzir"
     },
-    "oneStop": "Tudo num só · sem chave"
+    "oneStop": "Tudo num só · sem chave",
+    "moss": {
+      "name": "MOSS",
+      "description": "Lê as traduções em voz alta com a sua chave do MOSS"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Deslocamento automático ligado",
@@ -1394,7 +1398,8 @@
         "teen": "Adolescente",
         "young": "Jovem",
         "middle_aged": "Meia-idade",
-        "old": "Madura"
+        "old": "Madura",
+        "adult": "Adulto"
       },
       "accent": {
         "african": "Africano",
@@ -1421,7 +1426,27 @@
         "educational": "Ensino",
         "entertainment": "Entretenimento",
         "narration": "Narração",
-        "social_media": "Redes sociais"
+        "social_media": "Redes sociais",
+        "advertising": "Publicidade",
+        "anime": "Anime",
+        "audio_drama": "Radionovela",
+        "audiobook": "Audiolivro",
+        "character_dubbing": "Dobragem de personagens",
+        "customer_service": "Apoio ao cliente",
+        "dialogue_broadcast": "Diálogo e locução",
+        "digital_human": "Humano digital",
+        "documentary": "Documentário",
+        "film_tv": "Cinema e TV",
+        "film_tv_commentary": "Comentário de filmes",
+        "game": "Jogos",
+        "live_stream": "Transmissão em direto",
+        "narration_knowledge": "Narração e explicação",
+        "news_broadcast": "Notícias",
+        "people": "Pessoas",
+        "podcast": "Podcast",
+        "short_content_marketing": "Conteúdo curto e marketing",
+        "sports": "Desporto",
+        "trending_play": "Tendências"
       },
       "style": {
         "breathy": "Soprosa",
@@ -1455,10 +1480,33 @@
         "soft": "Macia",
         "upbeat": "Alegre",
         "warm": "Calorosa",
-        "youthful": "Jovial"
+        "youthful": "Jovial",
+        "aloof": "Distante",
+        "ancient_style": "Chinês clássico",
+        "brisk": "Ágil",
+        "cute": "Fofo",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Chefe dominador",
+        "funny": "Engraçado",
+        "intimate": "Íntimo",
+        "lazy": "Preguiçoso",
+        "magnetic": "Magnético",
+        "mature_sister": "Mulher madura",
+        "melancholic": "Melancólico",
+        "mysterious": "Misterioso",
+        "natural": "Natural",
+        "passionate": "Apaixonado",
+        "professional": "Profissional",
+        "scheming": "Ardiloso",
+        "sexy": "Sensual",
+        "sweet": "Doce",
+        "tsundere": "Tsundere",
+        "villain": "Vilão"
       },
       "anyUseCase": "Qualquer utilização",
-      "anyStyle": "Qualquer estilo"
+      "anyStyle": "Qualquer estilo",
+      "search": "Procurar vozes por nome",
+      "clearSearch": "Limpar pesquisa"
     },
     "noneChosen": "Nenhuma voz escolhida",
     "defaultVoice": "Voz predefinida"
@@ -1800,7 +1848,12 @@
     "address_missing": "Introduza o endereço do serviço compatível em «Contas e chaves» antes de iniciar.",
     "address_invalid": "Não é possível usar o endereço do serviço compatível: {{detail}}",
     "saved_to_history": "Guardado no Histórico: pode ver a transcrição e escrever notas.",
-    "saved_to_history_audio": "Guardado no Histórico: pode reproduzi-lo, ver a transcrição e escrever notas."
+    "saved_to_history_audio": "Guardado no Histórico: pode reproduzi-lo, ver a transcrição e escrever notas.",
+    "tts_key_refused": "{{provider}} não aceitou a chave de API, por isso as traduções não são lidas em voz alta. Verifique a chave em «Contas e chaves».",
+    "tts_no_credit": "A conta {{provider}} está sem saldo, por isso as traduções não são lidas em voz alta.",
+    "tts_rate_limited": "{{provider}} está a limitar os pedidos, por isso algumas frases não são lidas em voz alta.",
+    "tts_unreachable": "Não foi possível ligar a {{provider}}, por isso algumas frases não são lidas em voz alta.",
+    "site_access": "O Sokuji precisa da sua autorização para se ligar a {{provider}}. Prima «Validar» em «Contas e chaves» e escolha «Permitir»."
   },
   "viewer": {
     "title": "Legendas do Sokuji",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "Desta vez usado apenas para o que o outro lado diz.",
       "speechHowToHear": "Para a ouvir, escolha “ouvir” na frase acima.",
       "onlyTranscribes": "Esta sessão só transcreve. Volte a ativar «Traduzir» acima para traduzir.",
-      "moreAfterSetup": "Os outros serviços aparecem aqui depois de configurados em «Contas e chaves»."
+      "moreAfterSetup": "Os outros serviços aparecem aqui depois de configurados em «Contas e chaves».",
+      "moss": {
+        "faster": "{{model}} (mais rápido)",
+        "standIn": "O MOSS não tem vozes próprias para este idioma: uma voz inglesa faz a leitura e o sotaque pode soar pouco natural.",
+        "voicesFailed": "Não foi possível carregar algumas vozes. Prima o botão de atualizar na lista de vozes para tentar novamente.",
+        "distance": "Os servidores do MOSS estão na China. Quanto mais longe estiver, mais a voz demora; na Europa e nas Américas o atraso pode ser bem percetível."
+      }
     },
     "display": {
       "surface": "Qual apresentação",

@@ -687,7 +687,11 @@
       "name": "OpenAI-compatibele dienst",
       "description": "OpenRouter, DeepSeek, Ollama en andere, op het adres dat je invoert"
     },
-    "oneStop": "Alles in één · geen sleutel"
+    "oneStop": "Alles in één · geen sleutel",
+    "moss": {
+      "name": "MOSS",
+      "description": "Leest vertalingen voor met je MOSS-sleutel"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll aan",
@@ -1394,7 +1398,8 @@
         "teen": "Tiener",
         "young": "Jong",
         "middle_aged": "Middelbare leeftijd",
-        "old": "Volwassen"
+        "old": "Volwassen",
+        "adult": "Volwassen"
       },
       "accent": {
         "african": "Afrikaans",
@@ -1421,7 +1426,27 @@
         "educational": "Onderwijs",
         "entertainment": "Entertainment",
         "narration": "Verteller",
-        "social_media": "Sociale media"
+        "social_media": "Sociale media",
+        "advertising": "Reclame",
+        "anime": "Anime",
+        "audio_drama": "Hoorspel",
+        "audiobook": "Luisterboek",
+        "character_dubbing": "Personages nasynchroniseren",
+        "customer_service": "Klantenservice",
+        "dialogue_broadcast": "Dialoog en omroep",
+        "digital_human": "Digitale mens",
+        "documentary": "Documentaire",
+        "film_tv": "Film en tv",
+        "film_tv_commentary": "Filmcommentaar",
+        "game": "Games",
+        "live_stream": "Livestream",
+        "narration_knowledge": "Vertelling en uitleg",
+        "news_broadcast": "Nieuws",
+        "people": "Personen",
+        "podcast": "Podcast",
+        "short_content_marketing": "Korte content en marketing",
+        "sports": "Sport",
+        "trending_play": "Trending"
       },
       "style": {
         "breathy": "Hijgerig",
@@ -1455,10 +1480,33 @@
         "soft": "Zachtaardig",
         "upbeat": "Vrolijk",
         "warm": "Warm",
-        "youthful": "Jeugdig"
+        "youthful": "Jeugdig",
+        "aloof": "Afstandelijk",
+        "ancient_style": "Klassiek Chinees",
+        "brisk": "Kwiek",
+        "cute": "Schattig",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Dominante baas",
+        "funny": "Grappig",
+        "intimate": "Intiem",
+        "lazy": "Loom",
+        "magnetic": "Magnetisch",
+        "mature_sister": "Rijpe vrouw",
+        "melancholic": "Weemoedig",
+        "mysterious": "Mysterieus",
+        "natural": "Natuurlijk",
+        "passionate": "Gepassioneerd",
+        "professional": "Professioneel",
+        "scheming": "Berekenend",
+        "sexy": "Sexy",
+        "sweet": "Lief",
+        "tsundere": "Tsundere",
+        "villain": "Schurk"
       },
       "anyUseCase": "Elke toepassing",
-      "anyStyle": "Elke stijl"
+      "anyStyle": "Elke stijl",
+      "search": "Stemmen zoeken op naam",
+      "clearSearch": "Zoekopdracht wissen"
     },
     "noneChosen": "Geen stem gekozen",
     "defaultVoice": "Standaardstem"
@@ -1800,7 +1848,12 @@
     "address_missing": "Voer het adres van de compatibele dienst in bij ‘Accounts en sleutels’ voordat je begint.",
     "address_invalid": "Het adres van de compatibele dienst is niet bruikbaar: {{detail}}",
     "saved_to_history": "Opgeslagen in Geschiedenis: je kunt de transcriptie bekijken en notities schrijven.",
-    "saved_to_history_audio": "Opgeslagen in Geschiedenis: je kunt het terugluisteren, de transcriptie bekijken en notities schrijven."
+    "saved_to_history_audio": "Opgeslagen in Geschiedenis: je kunt het terugluisteren, de transcriptie bekijken en notities schrijven.",
+    "tts_key_refused": "{{provider}} accepteerde de API-sleutel niet, dus vertalingen worden niet voorgelezen. Controleer de sleutel in ‘Accounts en sleutels’.",
+    "tts_no_credit": "Het tegoed van het {{provider}}-account is op, dus vertalingen worden niet voorgelezen.",
+    "tts_rate_limited": "{{provider}} beperkt het aantal verzoeken, dus sommige zinnen worden niet voorgelezen.",
+    "tts_unreachable": "{{provider}} is niet bereikbaar, dus sommige zinnen worden niet voorgelezen.",
+    "site_access": "Sokuji heeft je toestemming nodig om {{provider}} te bereiken. Druk op ‘Valideren’ in ‘Accounts en sleutels’ en kies ‘Toestaan’."
   },
   "viewer": {
     "title": "Sokuji-ondertiteling",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "Deze keer alleen gebruikt voor wat de andere kant zegt.",
       "speechHowToHear": "Wil je dat ze wordt voorgelezen, kies dan ‘horen’ in de zin hierboven.",
       "onlyTranscribes": "Deze sessie transcribeert alleen. Zet hierboven „Vertalen” weer aan om te vertalen.",
-      "moreAfterSetup": "Andere diensten verschijnen hier zodra ze zijn ingesteld in ‘Accounts en sleutels’."
+      "moreAfterSetup": "Andere diensten verschijnen hier zodra ze zijn ingesteld in ‘Accounts en sleutels’.",
+      "moss": {
+        "faster": "{{model}} (sneller)",
+        "standIn": "MOSS heeft geen eigen stemmen voor deze taal. Een Engelse stem leest voor, en het accent kan onnatuurlijk klinken.",
+        "voicesFailed": "Sommige stemmen konden niet worden geladen. Druk op de vernieuwknop in de stemmenlijst om het opnieuw te proberen.",
+        "distance": "De servers van MOSS staan in China. Hoe verder weg je bent, hoe later de stem begint; in Europa en Amerika kan de vertraging duidelijk merkbaar zijn."
+      }
     },
     "display": {
       "surface": "Welke weergave",

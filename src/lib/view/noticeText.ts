@@ -130,7 +130,7 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   tts_no_credit: 'The {{provider}} account has no credit left, so translations are not read aloud.',
   tts_rate_limited: '{{provider}} is limiting requests, so some sentences are not read aloud.',
   tts_unreachable: '{{provider}} could not be reached, so some sentences are not read aloud.',
-  site_access: 'Sokuji needs your permission to reach {{provider}}. Press Verify in “Accounts and keys” and choose Allow.',
+  site_access: 'Sokuji needs your permission to reach {{provider}}. Press Validate in “Accounts and keys” and choose Allow.',
   resume_attempt_failed: 'Reconnecting failed; trying again.',
   speaker_labels_off: 'Some speakers are not numbered in this session; recognition and translation go on.',
   voice_fallback: 'The chosen voice was unavailable, so another voice is used.',

@@ -209,6 +209,8 @@ export default defineConfig(({ command, mode }) => {
             'history-store': 'electron/history-store.js',
             'history-ipc': 'electron/history-ipc.js',
             'history-audio': 'electron/history-audio.js',
+            'moss-proxy': 'electron/moss-proxy.js',
+            'app-schemes': 'electron/app-schemes.js',
             'file-recognition': 'electron/file-recognition.js',
             'text-model-request': 'electron/text-model-request.js',
             'close-handshake': 'electron/close-handshake.js',

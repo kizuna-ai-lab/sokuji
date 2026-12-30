@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Play, Square, Pencil, Trash2, Plus, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
+import { Play, Square, Pencil, Trash2, Plus, RefreshCw, ChevronDown, ChevronUp, Search, X } from 'lucide-react';
 import {
   useFloating, useClick, useDismiss, useRole, useInteractions,
   FloatingPortal, FloatingFocusManager,
@@ -25,6 +25,9 @@ import './VoicePicker.scss';
  * that from recurring.
  */
 const ARRAY_DIMS = new Set<keyof VoiceFacetCriteria>(['useCase', 'style']);
+
+/** A name or a query as they are compared: whatever its case or its width. */
+const searchable = (text: string): string => text.normalize('NFKC').toLowerCase().trim();
 
 /**
  * The voice picker: a trigger that reads like a <select>, and a popover that
@@ -176,8 +179,16 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
     useRole(context, { role: 'dialog' }),
   ]);
 
+  const facetsOn = !!capability.facetFilter;
+  /** What the search box says: names holding it stay listed. */
+  const [query, setQuery] = useState('');
+  const sought = facetsOn ? searchable(query) : '';
   const presets = useMemo(() => voices.filter((v) => v.group === 'builtin'), [voices]);
-  const clones = useMemo(() => voices.filter((v) => v.group === 'custom'), [voices]);
+  const allClones = useMemo(() => voices.filter((v) => v.group === 'custom'), [voices]);
+  const clones = useMemo(
+    () => (sought === '' ? allClones : allClones.filter((v) => v.id === selectedId || searchable(v.label).includes(sought))),
+    [allClones, sought, selectedId],
+  );
   const [activeRow, setActiveRow] = useState(0);
   const [activeCell, setActiveCell] = useState(0);
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -225,6 +236,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
   // cell of the first row, rather than wherever a previous session left it.
   useEffect(() => {
     if (open) {
+      setQuery('');
       setActiveRow(0);
       setActiveCell(0);
       enteredRef.current = false;
@@ -243,11 +255,16 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
       pendingFocusFramesRef.current = null;
     };
   }, [open]);
-  const facetsOn = !!capability.facetFilter;
+  // Another list: its first row is the one the arrow keys enter at.
+  useEffect(() => {
+    setActiveRow(0);
+    setActiveCell(0);
+    enteredRef.current = false;
+  }, [sought, criteria]);
   const vocabulary = useMemo(() => facetVocabulary(presets), [presets]);
   const matched = useMemo(
-    () => (facetsOn ? presets.filter((v) => matchesVoiceFacets(v, criteria)) : presets),
-    [presets, facetsOn, criteria],
+    () => (facetsOn ? presets.filter((v) => matchesVoiceFacets(v, criteria) && (sought === '' || searchable(v.label).includes(sought))) : presets),
+    [presets, facetsOn, criteria, sought],
   );
   // The selected preset is never filtered out: a picker whose value names no
   // visible row reads as "my voice is gone" rather than "it does not match".
@@ -785,6 +802,40 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
       [dim]: ARRAY_DIMS.has(dim) ? (val ? [val] : undefined) : (val || null),
     }));
 
+  /** From the search box into the list, at its first row. */
+  const enterGrid = () => {
+    if (rowOrder.length === 0) return;
+    setActiveRow(0);
+    setActiveCell(0);
+    enteredRef.current = true;
+    // Focus is in the popover already, so nothing of the opening is still to land.
+    pastInitialFocusRaceRef.current = true;
+    focusActive(0, 0);
+  };
+
+  const searchRow = () => facetsOn && (
+    <div className="voice-pop__search">
+      <Search size={13} aria-hidden="true" />
+      <input
+        type="text"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowDown' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          enterGrid();
+        }}
+        placeholder={t('voiceLibrary.filter.search', 'Search voices by name')}
+        aria-label={t('voiceLibrary.filter.search', 'Search voices by name')}
+      />
+      {query !== '' && (
+        <button type="button" onClick={() => setQuery('')} aria-label={t('voiceLibrary.filter.clearSearch', 'Clear search')} title={t('voiceLibrary.filter.clearSearch', 'Clear search')}>
+          <X size={13} />
+        </button>
+      )}
+    </div>
+  );
+
   const facetRow = () => {
     if (!facetsOn) return null;
     const dims: Array<[keyof VoiceFacetCriteria, string, string]> = [
@@ -890,6 +941,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
           className="voice-pop"
           {...getFloatingProps()}
         >
+          {searchRow()}
           {facetRow()}
           {/* ARIA's `grid` role only allows `row` (or `rowgroup`) direct
               children — no bare headers, no stray messages. Each group label
@@ -915,7 +967,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
                 header left Local Native's supertonic-3 (which cannot clone,
                 so no store, so no `importModes`, so no `onAddVoice`) showing
                 a "Custom voices" heading over nothing at all. */}
-            {(!!onAddVoice || clones.length > 0) && (
+            {(!!onAddVoice || allClones.length > 0) && (
               <div role="row" className="voice-pop__group">
                 <div role="columnheader">
                   {t('voiceLibrary.myVoices', 'Custom voices')}
@@ -995,7 +1047,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
                           replacement, not the DIFFERENT "no imported voices
                           yet" case below, which is about the My Voices group
                           having no clones at all. */}
-                      {hasActiveFacets(criteria) && matchedHere === 0
+                      {(hasActiveFacets(criteria) || sought !== '') && matchedHere === 0
                         ? t('voiceLibrary.filter.empty', 'No voices match these filters.')
                         : t('voiceLibrary.filterCount', '{shown} of {total}')
                             .replace('{shown}', String(matchedHere))
@@ -1026,7 +1078,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
               carried the inverted form too; the spec is the authority.
               Rendered as a sibling BELOW the grid, not a row inside it:
               ARIA's `grid` role admits only row/rowgroup children. */}
-          {clones.length === 0 && !!onAddVoice && (
+          {allClones.length === 0 && !!onAddVoice && (
             <div className="voice-pop__empty">{t('voiceLibrary.emptyHint', 'No imported voices yet.')}</div>
           )}
         </div>

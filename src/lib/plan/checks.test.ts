@@ -20,8 +20,8 @@ registerReleasedCatalog();
 const options = (transcription: string, speech: string, translation = transcription) => ({ transcription: caps(transcription)!, translation: caps(translation)!, speech: caps(speech)! });
 
 describe('the catalog says which voices stand alone and which text sides take another voice', () => {
-  it("a voice alone: Kizuna AI's Soniox, Soniox with an own key, Edge, this device and Local Native", () => {
-    expect(allCaps().filter((c) => c.voiceAlone).map((c) => c.id).sort()).toEqual(['edge', 'kizunaai_soniox', 'local_inference', 'local_native', 'soniox']);
+  it("a voice alone: Kizuna AI's Soniox, Soniox with an own key, Edge, MOSS, this device and Local Native", () => {
+    expect(allCaps().filter((c) => c.voiceAlone).map((c) => c.id).sort()).toEqual(['edge', 'kizunaai_soniox', 'local_inference', 'local_native', 'moss', 'soniox']);
   });
   it("another voice is taken by Kizuna AI's Soniox, Soniox, this device, and the whole-unit services whose text-only session makes no audio: Kizuna AI's Qwen, Qwen, OpenAI Realtime and Doubao AST 2.0, and the Gemini Transcribe that only transcribes (Bing only translates, so it is never asked)", () => {
     expect(allCaps().filter((c) => c.takesVoice && c.stages.includes('transcription')).map((c) => c.id).sort())

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KeyInput, KeyResult } from '../../app/apiKeys';
 import type { AnyProvider, CredentialValues } from '../../lib/provider/types';
+import { requestSiteAccess } from '../../lib/provider/siteAccess';
 import type { Readiness } from '../../stores/providerStore';
 import { maskKey } from '../../lib/keys/mask';
 import { noticeText } from '../../lib/view/noticeText';
@@ -68,6 +69,18 @@ export function CredentialForm({ provider, settings, saved, readiness, fresh = f
 
   const submit = async () => {
     if (blocked || !onCheck) return;
+    // Asked before anything is awaited: the browser only asks on the press itself. Whatever the answer, the key is kept
+    // and checked; without leave the check says so.
+    if (provider.sites) {
+      setSaving(true);
+      try {
+        await requestSiteAccess(provider.sites);
+      } catch {
+        // The browser would not ask (the press was spent): the check finds the leave missing and says it.
+      } finally {
+        setSaving(false);
+      }
+    }
     if (changed || failed) {
       setSaving(true);
       try {

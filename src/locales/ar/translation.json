@@ -687,7 +687,11 @@
       "name": "خدمة متوافقة مع OpenAI",
       "description": "OpenRouter وDeepSeek وOllama وغيرها، على العنوان الذي تدخله"
     },
-    "oneStop": "خدمة شاملة · بلا مفتاح"
+    "oneStop": "خدمة شاملة · بلا مفتاح",
+    "moss": {
+      "name": "MOSS",
+      "description": "يقرأ الترجمات بصوت عالٍ بمفتاح MOSS الخاص بك"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "التمرير التلقائي مفعل",
@@ -1394,7 +1398,8 @@
         "teen": "مراهق",
         "young": "شاب",
         "middle_aged": "متوسط العمر",
-        "old": "ناضج"
+        "old": "ناضج",
+        "adult": "بالغ"
       },
       "accent": {
         "african": "أفريقية",
@@ -1421,7 +1426,27 @@
         "educational": "تعليم",
         "entertainment": "ترفيه",
         "narration": "سرد",
-        "social_media": "وسائل التواصل الاجتماعي"
+        "social_media": "وسائل التواصل الاجتماعي",
+        "advertising": "إعلانات",
+        "anime": "أنمي",
+        "audio_drama": "دراما صوتية",
+        "audiobook": "كتاب صوتي",
+        "character_dubbing": "دبلجة الشخصيات",
+        "customer_service": "خدمة العملاء",
+        "dialogue_broadcast": "حوار وإعلان",
+        "digital_human": "إنسان رقمي",
+        "documentary": "وثائقي",
+        "film_tv": "أفلام وتلفزيون",
+        "film_tv_commentary": "تعليق على الأفلام",
+        "game": "ألعاب",
+        "live_stream": "بث مباشر",
+        "narration_knowledge": "سرد وشرح",
+        "news_broadcast": "أخبار",
+        "people": "شخصيات",
+        "podcast": "بودكاست",
+        "short_content_marketing": "محتوى قصير وتسويق",
+        "sports": "رياضة",
+        "trending_play": "رائج"
       },
       "style": {
         "breathy": "هامس",
@@ -1455,10 +1480,33 @@
         "soft": "ناعم",
         "upbeat": "متفائل",
         "warm": "دافئ",
-        "youthful": "شبابي"
+        "youthful": "شبابي",
+        "aloof": "متحفّظ",
+        "ancient_style": "صيني كلاسيكي",
+        "brisk": "رشيق",
+        "cute": "لطيف",
+        "cyberpunk": "سايبربانك",
+        "domineering_ceo": "مدير متسلّط",
+        "funny": "مضحك",
+        "intimate": "حميمي",
+        "lazy": "كسول",
+        "magnetic": "جذّاب",
+        "mature_sister": "امرأة ناضجة",
+        "melancholic": "حزين",
+        "mysterious": "غامض",
+        "natural": "طبيعي",
+        "passionate": "متحمّس",
+        "professional": "احترافي",
+        "scheming": "ماكر",
+        "sexy": "مثير",
+        "sweet": "عذب",
+        "tsundere": "تسونديري",
+        "villain": "شرير"
       },
       "anyUseCase": "أي حالة استخدام",
-      "anyStyle": "أي أسلوب"
+      "anyStyle": "أي أسلوب",
+      "search": "البحث عن الأصوات بالاسم",
+      "clearSearch": "مسح البحث"
     },
     "noneChosen": "لم يتم اختيار صوت",
     "defaultVoice": "الصوت الافتراضي"
@@ -1800,7 +1848,12 @@
     "address_missing": "أدخل عنوان الخدمة المتوافقة في «الحسابات والمفاتيح» قبل البدء.",
     "address_invalid": "لا يمكن استخدام عنوان الخدمة المتوافقة: {{detail}}",
     "saved_to_history": "حُفظ في السجل: يمكنك عرض النص المفرغ وكتابة الملاحظات.",
-    "saved_to_history_audio": "حُفظ في السجل: يمكنك تشغيله مجددًا وعرض النص المفرغ وكتابة الملاحظات."
+    "saved_to_history_audio": "حُفظ في السجل: يمكنك تشغيله مجددًا وعرض النص المفرغ وكتابة الملاحظات.",
+    "tts_key_refused": "لم يقبل {{provider}} مفتاح API، لذا لا تُقرأ الترجمات بصوت عالٍ. تحقق من المفتاح في «الحسابات والمفاتيح».",
+    "tts_no_credit": "نفد رصيد حساب {{provider}}، لذا لا تُقرأ الترجمات بصوت عالٍ.",
+    "tts_rate_limited": "يحدّ {{provider}} من الطلبات، لذا لا تُقرأ بعض الجمل بصوت عالٍ.",
+    "tts_unreachable": "تعذّر الوصول إلى {{provider}}، لذا لا تُقرأ بعض الجمل بصوت عالٍ.",
+    "site_access": "يحتاج Sokuji إلى إذنك للاتصال بـ {{provider}}. اضغط «تحقق» في «الحسابات والمفاتيح» ثم اختر «السماح»."
   },
   "viewer": {
     "title": "ترجمة Sokuji",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "يُستخدم هذه المرة لما يقوله الطرف الآخر فقط.",
       "speechHowToHear": "لتُقرأ بصوت عالٍ، اختر «السماع» في الجملة أعلاه.",
       "onlyTranscribes": "هذه الجلسة تكتفي بالتفريغ النصي. شغّل «ترجمة» من الأعلى لتعود الترجمة.",
-      "moreAfterSetup": "تظهر الخدمات الأخرى هنا بعد إعدادها في «الحسابات والمفاتيح»."
+      "moreAfterSetup": "تظهر الخدمات الأخرى هنا بعد إعدادها في «الحسابات والمفاتيح».",
+      "moss": {
+        "faster": "{{model}} (أسرع)",
+        "standIn": "لا توجد لدى MOSS أصوات مخصصة لهذه اللغة، لذا يقرؤها صوت إنجليزي وقد لا تبدو اللهجة طبيعية.",
+        "voicesFailed": "تعذّر تحميل بعض الأصوات. اضغط زر التحديث في قائمة الأصوات للمحاولة مجددًا.",
+        "distance": "خوادم MOSS موجودة في الصين. كلما كنت أبعد تأخر بدء الصوت، وقد يكون التأخر واضحًا في أوروبا والأمريكتين."
+      }
     },
     "display": {
       "surface": "أي عرض",

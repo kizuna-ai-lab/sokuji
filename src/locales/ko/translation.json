@@ -687,7 +687,11 @@
       "name": "OpenAI 호환 서비스",
       "description": "OpenRouter, DeepSeek, Ollama 등, 입력한 주소로 연결"
     },
-    "oneStop": "원스톱 · 키 불필요"
+    "oneStop": "원스톱 · 키 불필요",
+    "moss": {
+      "name": "MOSS",
+      "description": "내 MOSS 키로 번역문을 읽어 줍니다"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "자동 스크롤 켜짐",
@@ -1394,7 +1398,8 @@
         "teen": "청소년",
         "young": "젊음",
         "middle_aged": "중년",
-        "old": "노년"
+        "old": "노년",
+        "adult": "성인"
       },
       "accent": {
         "african": "아프리카",
@@ -1421,7 +1426,27 @@
         "educational": "설명",
         "entertainment": "엔터테인먼트",
         "narration": "내레이션",
-        "social_media": "소셜 미디어"
+        "social_media": "소셜 미디어",
+        "advertising": "광고",
+        "anime": "애니메이션",
+        "audio_drama": "라디오 드라마",
+        "audiobook": "오디오북",
+        "character_dubbing": "캐릭터 더빙",
+        "customer_service": "고객 상담",
+        "dialogue_broadcast": "대사와 안내",
+        "digital_human": "디지털 휴먼",
+        "documentary": "다큐멘터리",
+        "film_tv": "영화·TV",
+        "film_tv_commentary": "영화 해설",
+        "game": "게임",
+        "live_stream": "라이브 방송",
+        "narration_knowledge": "내레이션과 해설",
+        "news_broadcast": "뉴스",
+        "people": "인물",
+        "podcast": "팟캐스트",
+        "short_content_marketing": "짧은 콘텐츠와 마케팅",
+        "sports": "스포츠",
+        "trending_play": "인기"
       },
       "style": {
         "breathy": "숨결",
@@ -1455,10 +1480,33 @@
         "soft": "차분한 음색",
         "upbeat": "경쾌함",
         "warm": "따뜻함",
-        "youthful": "젊음"
+        "youthful": "젊음",
+        "aloof": "도도함",
+        "ancient_style": "중국 고풍",
+        "brisk": "경쾌함",
+        "cute": "귀여움",
+        "cyberpunk": "사이버펑크",
+        "domineering_ceo": "카리스마 사장",
+        "funny": "웃김",
+        "intimate": "친밀함",
+        "lazy": "나른함",
+        "magnetic": "매력적인 저음",
+        "mature_sister": "성숙한 여성",
+        "melancholic": "애수",
+        "mysterious": "신비로움",
+        "natural": "자연스러움",
+        "passionate": "열혈",
+        "professional": "전문적",
+        "scheming": "속내를 숨긴",
+        "sexy": "섹시함",
+        "sweet": "달콤함",
+        "tsundere": "츤데레",
+        "villain": "악역"
       },
       "anyUseCase": "용도 무관",
-      "anyStyle": "스타일 무관"
+      "anyStyle": "스타일 무관",
+      "search": "이름으로 음성 검색",
+      "clearSearch": "검색 지우기"
     },
     "noneChosen": "선택한 음성 없음",
     "defaultVoice": "기본 음성"
@@ -1800,7 +1848,12 @@
     "address_missing": "시작하기 전에 ‘계정과 키’에서 호환 서비스의 주소를 입력하세요.",
     "address_invalid": "호환 서비스의 주소를 사용할 수 없습니다: {{detail}}",
     "saved_to_history": "기록에 저장했습니다: 전사를 보고 메모를 작성할 수 있습니다.",
-    "saved_to_history_audio": "기록에 저장했습니다: 다시 재생하고, 전사를 보고, 메모를 작성할 수 있습니다."
+    "saved_to_history_audio": "기록에 저장했습니다: 다시 재생하고, 전사를 보고, 메모를 작성할 수 있습니다.",
+    "tts_key_refused": "{{provider}}에서 API 키를 받아들이지 않아 번역문을 읽지 않습니다. “계정과 키”에서 키를 확인하세요.",
+    "tts_no_credit": "{{provider}} 계정의 잔액이 없어 번역문을 읽지 않습니다.",
+    "tts_rate_limited": "{{provider}}에서 요청을 제한하고 있어 일부 문장을 읽지 않습니다.",
+    "tts_unreachable": "{{provider}}에 연결할 수 없어 일부 문장을 읽지 않습니다.",
+    "site_access": "{{provider}}에 연결하려면 허용이 필요합니다. “계정과 키”에서 “검증”을 누르고 “허용”을 선택하세요."
   },
   "viewer": {
     "title": "Sokuji 자막",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "이번에는 상대가 말하는 것에만 쓰입니다.",
       "speechHowToHear": "읽어 주게 하려면 위 문장에서 ‘듣는’을 고르세요.",
       "onlyTranscribes": "이번 세션은 전사만 합니다. 다시 번역하려면 위에서 ‘번역’을 켜세요.",
-      "moreAfterSetup": "다른 서비스는 '계정과 키'에서 설정하면 여기에 표시됩니다."
+      "moreAfterSetup": "다른 서비스는 '계정과 키'에서 설정하면 여기에 표시됩니다.",
+      "moss": {
+        "faster": "{{model}}(더 빠름)",
+        "standIn": "MOSS에는 이 언어 전용 음성이 없어 영어 음성으로 읽으며, 억양이 어색할 수 있습니다.",
+        "voicesFailed": "일부 음성을 불러오지 못했습니다. 음성 목록의 새로 고침 버튼을 눌러 다시 시도하세요.",
+        "distance": "MOSS 서버는 중국에 있습니다. 멀리 있을수록 음성이 늦게 나오며, 유럽과 아메리카에서는 눈에 띄게 늦을 수 있습니다."
+      }
     },
     "display": {
       "surface": "어느 화면",

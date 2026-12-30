@@ -28,7 +28,7 @@ export interface VoiceFacets {
   /** The provider's own one-line character description, in whatever language
    *  the provider publishes it (Soniox: English only; Doubao: Chinese). Shown
    *  under the picker once the voice is chosen. Nothing searches it: the
-   *  picker has no search box, only type-to-jump on the voice name. */
+   *  picker's search box and type-to-jump go by the voice name. */
   description?: string;
 }
 
@@ -65,7 +65,7 @@ export interface VoiceLibraryCapability {
   maxClipSeconds?: number;
   /** Shortest usable reference clip in seconds. Unset → the store/UI default. */
   minClipSeconds?: number;
-  /** Render the facet filter bar (gender/age/accent/use-case/style; no search box)
+  /** Render the facet filter bar (gender/age/accent/use-case/style) and a search by name
    *  above the voice list. Worth it only for a roster too large to scan —
    *  Soniox ships 200 built-ins — and only useful when the entries carry
    *  `meta.facets`. The bar builds its own vocabulary from those facets, so

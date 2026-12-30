@@ -687,7 +687,11 @@
       "name": "שירות תואם OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama ואחרים, בכתובת שתזינו"
     },
-    "oneStop": "הכול במקום אחד · בלי מפתח"
+    "oneStop": "הכול במקום אחד · בלי מפתח",
+    "moss": {
+      "name": "MOSS",
+      "description": "מקריא תרגומים בעזרת מפתח ה-MOSS שלך"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "גלילה אוטומטית פועלת",
@@ -1394,7 +1398,8 @@
         "teen": "נער",
         "young": "צעיר",
         "middle_aged": "בגיל העמידה",
-        "old": "בוגר"
+        "old": "בוגר",
+        "adult": "מבוגר"
       },
       "accent": {
         "african": "אפריקני",
@@ -1421,7 +1426,27 @@
         "educational": "הוראה",
         "entertainment": "בידור",
         "narration": "קריינות",
-        "social_media": "רשתות חברתיות"
+        "social_media": "רשתות חברתיות",
+        "advertising": "פרסום",
+        "anime": "אנימה",
+        "audio_drama": "תסכית",
+        "audiobook": "ספר שמע",
+        "character_dubbing": "דיבוב דמויות",
+        "customer_service": "שירות לקוחות",
+        "dialogue_broadcast": "דיאלוג וקריינות",
+        "digital_human": "אדם דיגיטלי",
+        "documentary": "תיעודי",
+        "film_tv": "קולנוע וטלוויזיה",
+        "film_tv_commentary": "פרשנות סרטים",
+        "game": "משחקים",
+        "live_stream": "שידור חי",
+        "narration_knowledge": "סיפור והסבר",
+        "news_broadcast": "חדשות",
+        "people": "אנשים",
+        "podcast": "פודקאסט",
+        "short_content_marketing": "תוכן קצר ושיווק",
+        "sports": "ספורט",
+        "trending_play": "פופולרי"
       },
       "style": {
         "breathy": "נשימתי",
@@ -1455,10 +1480,33 @@
         "soft": "רך",
         "upbeat": "עליז",
         "warm": "חם",
-        "youthful": "צעיר ברוחו"
+        "youthful": "צעיר ברוחו",
+        "aloof": "מרוחק",
+        "ancient_style": "סיני קלאסי",
+        "brisk": "נמרץ",
+        "cute": "חמוד",
+        "cyberpunk": "סייברפאנק",
+        "domineering_ceo": "בוס שתלטן",
+        "funny": "מצחיק",
+        "intimate": "אינטימי",
+        "lazy": "עצל",
+        "magnetic": "מגנטי",
+        "mature_sister": "אישה בוגרת",
+        "melancholic": "מלנכולי",
+        "mysterious": "מסתורי",
+        "natural": "טבעי",
+        "passionate": "נלהב",
+        "professional": "מקצועי",
+        "scheming": "ערמומי",
+        "sexy": "סקסי",
+        "sweet": "מתוק",
+        "tsundere": "צונדרה",
+        "villain": "נבל"
       },
       "anyUseCase": "כל שימוש",
-      "anyStyle": "כל סגנון"
+      "anyStyle": "כל סגנון",
+      "search": "חיפוש קולות לפי שם",
+      "clearSearch": "ניקוי החיפוש"
     },
     "noneChosen": "לא נבחר קול",
     "defaultVoice": "קול ברירת מחדל"
@@ -1800,7 +1848,12 @@
     "address_missing": "הזינו את כתובת השירות התואם ב„חשבונות ומפתחות” לפני ההתחלה.",
     "address_invalid": "אי אפשר להשתמש בכתובת השירות התואם: {{detail}}",
     "saved_to_history": "נשמר בהיסטוריה: אפשר לצפות בתמלול ולכתוב הערות.",
-    "saved_to_history_audio": "נשמר בהיסטוריה: אפשר להשמיע אותו שוב, לצפות בתמלול ולכתוב הערות."
+    "saved_to_history_audio": "נשמר בהיסטוריה: אפשר להשמיע אותו שוב, לצפות בתמלול ולכתוב הערות.",
+    "tts_key_refused": "{{provider}} לא קיבל את מפתח ה-API, ולכן התרגומים אינם מוקראים. בדקו את המפתח ב„חשבונות ומפתחות”.",
+    "tts_no_credit": "נגמרה היתרה בחשבון {{provider}}, ולכן התרגומים אינם מוקראים.",
+    "tts_rate_limited": "{{provider}} מגביל את הבקשות, ולכן חלק מהמשפטים אינם מוקראים.",
+    "tts_unreachable": "לא ניתן היה להתחבר אל {{provider}}, ולכן חלק מהמשפטים אינם מוקראים.",
+    "site_access": "Sokuji צריך את אישורכם כדי להתחבר אל {{provider}}. לחצו על „אמת” ב„חשבונות ומפתחות” ובחרו „אישור”."
   },
   "viewer": {
     "title": "כתוביות Sokuji",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "הפעם משמש רק למה שהצד השני אומר.",
       "speechHowToHear": "כדי שיוקרא, בחר „לשמוע” במשפט שלמעלה.",
       "onlyTranscribes": "ההפעלה הזו רק מתמללת. הפעילו שוב את „תרגום” למעלה כדי לתרגם.",
-      "moreAfterSetup": "שירותים אחרים יופיעו כאן לאחר שיוגדרו ב״חשבונות ומפתחות״."
+      "moreAfterSetup": "שירותים אחרים יופיעו כאן לאחר שיוגדרו ב״חשבונות ומפתחות״.",
+      "moss": {
+        "faster": "{{model}} (מהיר יותר)",
+        "standIn": "ל-MOSS אין קולות ייעודיים לשפה הזאת, ולכן קול אנגלי יקריא אותה והמבטא עלול להישמע לא טבעי.",
+        "voicesFailed": "לא ניתן היה לטעון חלק מהקולות. לחצו על כפתור הרענון ברשימת הקולות כדי לנסות שוב.",
+        "distance": "השרתים של MOSS נמצאים בסין. ככל שאתם רחוקים יותר, הקול מתחיל מאוחר יותר; באירופה וביבשות אמריקה העיכוב עשוי להיות ניכר."
+      }
     },
     "display": {
       "surface": "איזו תצוגה",

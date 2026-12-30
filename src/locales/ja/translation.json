@@ -687,7 +687,11 @@
       "name": "OpenAI 互換サービス",
       "description": "OpenRouter、DeepSeek、Ollama など。入力したアドレスで接続"
     },
-    "oneStop": "ワンストップ · キー不要"
+    "oneStop": "ワンストップ · キー不要",
+    "moss": {
+      "name": "MOSS",
+      "description": "MOSS のキーで訳文を読み上げます"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "自動スクロール オン",
@@ -1396,7 +1400,8 @@
         "teen": "10代",
         "young": "若い",
         "middle_aged": "中年",
-        "old": "年配"
+        "old": "年配",
+        "adult": "大人"
       },
       "accent": {
         "african": "アフリカ系",
@@ -1423,7 +1428,27 @@
         "educational": "解説",
         "entertainment": "エンタメ",
         "narration": "ナレーション",
-        "social_media": "SNS"
+        "social_media": "SNS",
+        "advertising": "広告",
+        "anime": "アニメ",
+        "audio_drama": "ラジオドラマ",
+        "audiobook": "オーディオブック",
+        "character_dubbing": "キャラクターの吹き替え",
+        "customer_service": "カスタマーサービス",
+        "dialogue_broadcast": "セリフとアナウンス",
+        "digital_human": "デジタルヒューマン",
+        "documentary": "ドキュメンタリー",
+        "film_tv": "映画・テレビ",
+        "film_tv_commentary": "映画解説",
+        "game": "ゲーム",
+        "live_stream": "ライブ配信",
+        "narration_knowledge": "語りと解説",
+        "news_broadcast": "ニュース",
+        "people": "人物",
+        "podcast": "ポッドキャスト",
+        "short_content_marketing": "短い動画と宣伝",
+        "sports": "スポーツ",
+        "trending_play": "話題"
       },
       "style": {
         "breathy": "息づかい",
@@ -1457,10 +1482,33 @@
         "soft": "やわらかい",
         "upbeat": "陽気",
         "warm": "温かい",
-        "youthful": "若々しい"
+        "youthful": "若々しい",
+        "aloof": "クール",
+        "ancient_style": "中国古風",
+        "brisk": "きびきび",
+        "cute": "かわいい",
+        "cyberpunk": "サイバーパンク",
+        "domineering_ceo": "強引な社長",
+        "funny": "おもしろい",
+        "intimate": "親密",
+        "lazy": "けだるい",
+        "magnetic": "魅惑の低音",
+        "mature_sister": "大人の女性",
+        "melancholic": "物悲しい",
+        "mysterious": "ミステリアス",
+        "natural": "自然",
+        "passionate": "熱い",
+        "professional": "プロフェッショナル",
+        "scheming": "腹黒",
+        "sexy": "セクシー",
+        "sweet": "甘い",
+        "tsundere": "ツンデレ",
+        "villain": "悪役"
       },
       "anyUseCase": "用途を問わない",
-      "anyStyle": "スタイルを問わない"
+      "anyStyle": "スタイルを問わない",
+      "search": "声を名前で検索",
+      "clearSearch": "検索をクリア"
     }
   },
   "echoNotice": {
@@ -1800,7 +1848,12 @@
     "address_missing": "開始する前に「アカウントとキー」で互換サービスのアドレスを入力してください。",
     "address_invalid": "互換サービスのアドレスは使えません: {{detail}}",
     "saved_to_history": "履歴に保存しました：文字起こしを見たり、メモを書いたりできます。",
-    "saved_to_history_audio": "履歴に保存しました：再生したり、文字起こしを見たり、メモを書いたりできます。"
+    "saved_to_history_audio": "履歴に保存しました：再生したり、文字起こしを見たり、メモを書いたりできます。",
+    "tts_key_refused": "{{provider}} が API キーを受け付けなかったため、訳文は読み上げられません。「アカウントとキー」でキーを確認してください。",
+    "tts_no_credit": "{{provider}} アカウントの残高がなくなったため、訳文は読み上げられません。",
+    "tts_rate_limited": "{{provider}} がリクエストを制限しているため、一部の文は読み上げられません。",
+    "tts_unreachable": "{{provider}} に接続できなかったため、一部の文は読み上げられません。",
+    "site_access": "{{provider}} に接続するには許可が必要です。「アカウントとキー」で「検証」を押し、「許可」を選んでください。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "今回は相手の発言にだけ使います。",
       "speechHowToHear": "読み上げるには、上の文で「聞く」を選んでください。",
       "onlyTranscribes": "このセッションは文字起こしのみです。翻訳するには、上の「翻訳」をもう一度オンにしてください。",
-      "moreAfterSetup": "ほかのサービスは「アカウントとキー」で設定すると、ここに表示されます。"
+      "moreAfterSetup": "ほかのサービスは「アカウントとキー」で設定すると、ここに表示されます。",
+      "moss": {
+        "faster": "{{model}}（より速い）",
+        "standIn": "MOSS にはこの言語専用の声がないため、英語の声で読み上げます。発音が不自然になることがあります。",
+        "voicesFailed": "一部の声を読み込めませんでした。声の一覧にある更新ボタンを押して、もう一度お試しください。",
+        "distance": "MOSS のサーバーは中国にあります。遠いほど声が出るのが遅くなり、ヨーロッパやアメリカ大陸でははっきり遅れることがあります。"
+      }
     },
     "display": {
       "surface": "どの表示",

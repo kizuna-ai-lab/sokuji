@@ -212,7 +212,7 @@ describe('choosing a provider for a stage', () => {
 
   // Every line-up of the catalog, every stage, every choice: about two seconds on a fast machine, more on a shared CI
   // runner, where the 5-second default ran out once the text-model providers joined the catalog.
-  const EXHAUSTIVE_TIMEOUT_MS = 30_000;
+  const EXHAUSTIVE_TIMEOUT_MS = 60_000;
 
   // Under the app's catalog, and under one in which Kizuna AI's Soniox voice is not offered alone.
   it.each([

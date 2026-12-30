@@ -22,6 +22,7 @@ const INCLUDED: Record<string, readonly string[]> = {
   soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
   qwen_livetranslate: ['voice', 'participantVoice', 'pauseMs', 'region', 'screenContext', 'speakerLabels'],
   palabraai: ['authMode', 'voiceId', 'participantVoiceId', 'segmentConfirmationSilenceThreshold', 'sentenceSplitterEnabled', 'translatePartialTranscriptions', 'desiredQueueLevelMs', 'maxQueueLevelMs', 'voiceName', 'participantVoiceName'],
+  moss: ['model', 'voices'],
   openai_text: ['translationModel', 'translationReasoning', 'notesModel', 'notesReasoning', 'optimizeModel', 'optimizeReasoning'],
   gemini_transcribe: ['model'],
   gemini_text: ['translationModel', 'translationReasoning', 'notesModel', 'notesReasoning', 'optimizeModel', 'optimizeReasoning'],

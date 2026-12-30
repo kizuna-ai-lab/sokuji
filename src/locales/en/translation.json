@@ -687,7 +687,11 @@
       "name": "OpenAI-Compatible Service",
       "description": "OpenRouter, DeepSeek, Ollama and others, at the address you enter"
     },
-    "oneStop": "One-stop · no key"
+    "oneStop": "One-stop · no key",
+    "moss": {
+      "name": "MOSS",
+      "description": "Reads translations aloud with your MOSS key"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Auto-scroll on",
@@ -1592,7 +1596,8 @@
         "teen": "Teen",
         "young": "Young",
         "middle_aged": "Middle-aged",
-        "old": "Mature"
+        "old": "Mature",
+        "adult": "Adult"
       },
       "accent": {
         "african": "African",
@@ -1619,7 +1624,27 @@
         "educational": "Teaching",
         "entertainment": "Entertainment",
         "narration": "Narration",
-        "social_media": "Social media"
+        "social_media": "Social media",
+        "advertising": "Advertising",
+        "anime": "Anime",
+        "audio_drama": "Audio drama",
+        "audiobook": "Audiobook",
+        "character_dubbing": "Character dubbing",
+        "customer_service": "Customer service",
+        "dialogue_broadcast": "Dialogue and announcing",
+        "digital_human": "Digital human",
+        "documentary": "Documentary",
+        "film_tv": "Film and TV",
+        "film_tv_commentary": "Film commentary",
+        "game": "Games",
+        "live_stream": "Live streaming",
+        "narration_knowledge": "Narration and explanation",
+        "news_broadcast": "News",
+        "people": "People",
+        "podcast": "Podcast",
+        "short_content_marketing": "Short content and marketing",
+        "sports": "Sports",
+        "trending_play": "Trending"
       },
       "style": {
         "breathy": "Breathy",
@@ -1653,8 +1678,31 @@
         "soft": "Soft",
         "upbeat": "Upbeat",
         "warm": "Warm",
-        "youthful": "Youthful"
-      }
+        "youthful": "Youthful",
+        "aloof": "Aloof",
+        "ancient_style": "Classical Chinese",
+        "brisk": "Brisk",
+        "cute": "Cute",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Domineering boss",
+        "funny": "Funny",
+        "intimate": "Intimate",
+        "lazy": "Lazy",
+        "magnetic": "Magnetic",
+        "mature_sister": "Mature woman",
+        "melancholic": "Melancholic",
+        "mysterious": "Mysterious",
+        "natural": "Natural",
+        "passionate": "Passionate",
+        "professional": "Professional",
+        "scheming": "Scheming",
+        "sexy": "Sexy",
+        "sweet": "Sweet",
+        "tsundere": "Tsundere",
+        "villain": "Villain"
+      },
+      "search": "Search voices by name",
+      "clearSearch": "Clear search"
     },
     "addVoice": "Add a voice…",
     "addVoiceTitle": "Add a voice",
@@ -1812,7 +1860,12 @@
     "address_missing": "Enter the compatible service's address in “Accounts and keys” before starting.",
     "address_invalid": "The compatible service's address cannot be used: {{detail}}",
     "saved_to_history": "Saved to History: you can view the transcript and write notes.",
-    "saved_to_history_audio": "Saved to History: you can play it back, view the transcript and write notes."
+    "saved_to_history_audio": "Saved to History: you can play it back, view the transcript and write notes.",
+    "tts_key_refused": "{{provider}} did not accept the API key, so translations are not read aloud. Check the key in “Accounts and keys”.",
+    "tts_no_credit": "The {{provider}} account has no credit left, so translations are not read aloud.",
+    "tts_rate_limited": "{{provider}} is limiting requests, so some sentences are not read aloud.",
+    "tts_unreachable": "{{provider}} could not be reached, so some sentences are not read aloud.",
+    "site_access": "Sokuji needs your permission to reach {{provider}}. Press Validate in “Accounts and keys” and choose Allow."
   },
   "captionShare": {
     "button": "Share captions",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "Used only for what the other side says this time.",
       "speechHowToHear": "To have it read aloud, choose “hear” in the sentence above.",
       "onlyTranscribes": "This session only transcribes. Turn Translate back on above to translate.",
-      "moreAfterSetup": "Other services appear here once set up in Accounts and keys."
+      "moreAfterSetup": "Other services appear here once set up in Accounts and keys.",
+      "moss": {
+        "faster": "{{model}} (faster)",
+        "standIn": "MOSS has no voices made for this language, so an English voice reads it and the accent may be off.",
+        "voicesFailed": "Some voices could not be loaded. Press the refresh button in the voice list to try again.",
+        "distance": "MOSS's servers are in China. The farther away you are, the later the voice starts; in Europe and the Americas it may be clearly late."
+      }
     },
     "display": {
       "surface": "Which display",

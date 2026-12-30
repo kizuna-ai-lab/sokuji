@@ -1,10 +1,13 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import { resolve } from 'node:path';
 import { compile } from 'sass';
 import type { AnyProvider, CredentialField } from '../../lib/provider/types';
 import type { KeyResult } from '../../app/apiKeys';
 import { CredentialForm } from './CredentialForm';
+
+const siteAccess = vi.hoisted(() => ({ request: vi.fn() }));
+vi.mock('../../lib/provider/siteAccess', () => ({ requestSiteAccess: siteAccess.request }));
 
 // Every label resolves to its key, so the inputs are found by the i18n key their field names.
 vi.mock('react-i18next', async (importOriginal) => {
@@ -219,5 +222,41 @@ describe('CredentialForm — a credential choice (F4; Stage 2 Volcengine AST2, r
     const { css } = compile(resolve(__dirname, '../Settings/Settings.scss'));
     expect(css).toMatch(/\.credential-choice-group \{[^}]*flex-direction: column;/);
     expect(css).toMatch(/\.credential-choice-group \.segmented-control \.segmented-option\.active \{[^}]*background:/);
+  });
+});
+
+// A provider the extension can reach only with the user's leave to its site (`Provider.sites`): Chrome asks on the
+// press itself, so the question comes before anything is awaited.
+describe('CredentialForm — a site that needs leave', () => {
+  const sites = ['https://api.example.com/*'];
+  const withSites = { ...takes(apiKey), sites } as AnyProvider;
+  afterEach(() => { siteAccess.request.mockReset(); });
+
+  it('asks in the press itself, then stores and checks, whatever the answer', async () => {
+    for (const answer of [async () => true, async () => false, async () => { throw new Error('no gesture'); }]) {
+      siteAccess.request.mockImplementation(answer);
+      const onSave = save();
+      const onCheck = vi.fn();
+      const { unmount } = render(<CredentialForm provider={withSites} settings={{}} saved={{}} readiness={unknown} onSave={onSave} onCheck={onCheck} />);
+      type('apiKey', 'k');
+      fireEvent.click(button());
+      expect(siteAccess.request).toHaveBeenLastCalledWith(sites);
+      expect(onSave).not.toHaveBeenCalled();
+      await act(async () => {});
+      expect(onSave).toHaveBeenCalledTimes(1);
+      expect(onCheck).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it('asks again when a saved key is checked again, and never for a provider without sites', async () => {
+    siteAccess.request.mockResolvedValue(true);
+    const { unmount } = render(<CredentialForm provider={withSites} settings={{}} saved={{ apiKey: 'k' }} readiness={refused} onSave={save()} onCheck={vi.fn()} />);
+    await press();
+    expect(siteAccess.request).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<CredentialForm provider={takes(apiKey)} settings={{}} saved={{ apiKey: 'k' }} readiness={refused} onSave={save()} onCheck={vi.fn()} />);
+    await press();
+    expect(siteAccess.request).toHaveBeenCalledTimes(1);
   });
 });

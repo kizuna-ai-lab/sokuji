@@ -687,7 +687,11 @@
       "name": "OpenAI-kompatibler Dienst",
       "description": "OpenRouter, DeepSeek, Ollama und andere, unter der Adresse, die Sie eingeben"
     },
-    "oneStop": "Alles aus einer Hand · ohne Schlüssel"
+    "oneStop": "Alles aus einer Hand · ohne Schlüssel",
+    "moss": {
+      "name": "MOSS",
+      "description": "Liest Übersetzungen mit Ihrem MOSS-Schlüssel vor"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Auto-Scroll ein",
@@ -1394,7 +1398,8 @@
         "teen": "Teenager",
         "young": "Jung",
         "middle_aged": "Mittleren Alters",
-        "old": "Reif"
+        "old": "Reif",
+        "adult": "Erwachsen"
       },
       "accent": {
         "african": "Afrikanisch",
@@ -1421,7 +1426,27 @@
         "educational": "Lehre",
         "entertainment": "Entertainment",
         "narration": "Erzählung",
-        "social_media": "Social Media"
+        "social_media": "Social Media",
+        "advertising": "Werbung",
+        "anime": "Anime",
+        "audio_drama": "Hörspiel",
+        "audiobook": "Hörbuch",
+        "character_dubbing": "Figurensynchronisation",
+        "customer_service": "Kundenservice",
+        "dialogue_broadcast": "Dialog und Ansage",
+        "digital_human": "Digitaler Mensch",
+        "documentary": "Dokumentation",
+        "film_tv": "Film und TV",
+        "film_tv_commentary": "Filmkommentar",
+        "game": "Spiele",
+        "live_stream": "Livestream",
+        "narration_knowledge": "Erzählung und Erklärung",
+        "news_broadcast": "Nachrichten",
+        "people": "Personen",
+        "podcast": "Podcast",
+        "short_content_marketing": "Kurzinhalte und Marketing",
+        "sports": "Sport",
+        "trending_play": "Im Trend"
       },
       "style": {
         "breathy": "Hauchig",
@@ -1455,10 +1480,33 @@
         "soft": "Weich",
         "upbeat": "Beschwingt",
         "warm": "Warm",
-        "youthful": "Jugendlich"
+        "youthful": "Jugendlich",
+        "aloof": "Unnahbar",
+        "ancient_style": "Klassisch chinesisch",
+        "brisk": "Flott",
+        "cute": "Niedlich",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Dominanter Chef",
+        "funny": "Lustig",
+        "intimate": "Vertraut",
+        "lazy": "Träge",
+        "magnetic": "Fesselnd",
+        "mature_sister": "Reife Frau",
+        "melancholic": "Wehmütig",
+        "mysterious": "Geheimnisvoll",
+        "natural": "Natürlich",
+        "passionate": "Leidenschaftlich",
+        "professional": "Professionell",
+        "scheming": "Hinterlistig",
+        "sexy": "Sexy",
+        "sweet": "Süß",
+        "tsundere": "Tsundere",
+        "villain": "Bösewicht"
       },
       "anyUseCase": "Beliebiger Anwendungsfall",
-      "anyStyle": "Beliebiger Stil"
+      "anyStyle": "Beliebiger Stil",
+      "search": "Stimmen nach Namen suchen",
+      "clearSearch": "Suche löschen"
     },
     "noneChosen": "Keine Stimme gewählt",
     "defaultVoice": "Standardstimme"
@@ -1800,7 +1848,12 @@
     "address_missing": "Geben Sie vor dem Start unter „Konten und Schlüssel“ die Adresse des kompatiblen Dienstes ein.",
     "address_invalid": "Die Adresse des kompatiblen Dienstes kann nicht verwendet werden: {{detail}}",
     "saved_to_history": "Im Verlauf gespeichert: Du kannst das Transkript ansehen und Notizen schreiben.",
-    "saved_to_history_audio": "Im Verlauf gespeichert: Du kannst es abspielen, das Transkript ansehen und Notizen schreiben."
+    "saved_to_history_audio": "Im Verlauf gespeichert: Du kannst es abspielen, das Transkript ansehen und Notizen schreiben.",
+    "tts_key_refused": "{{provider}} hat den API-Schlüssel nicht akzeptiert, daher werden Übersetzungen nicht vorgelesen. Prüfen Sie den Schlüssel unter „Konten und Schlüssel“.",
+    "tts_no_credit": "Das Guthaben des {{provider}}-Kontos ist aufgebraucht, daher werden Übersetzungen nicht vorgelesen.",
+    "tts_rate_limited": "{{provider}} begrenzt die Anfragen, daher werden einige Sätze nicht vorgelesen.",
+    "tts_unreachable": "{{provider}} war nicht erreichbar, daher werden einige Sätze nicht vorgelesen.",
+    "site_access": "Sokuji braucht Ihre Erlaubnis, um {{provider}} zu erreichen. Drücken Sie unter „Konten und Schlüssel“ auf „Validieren“ und wählen Sie „Zulassen“."
   },
   "viewer": {
     "title": "Sokuji-Untertitel",
@@ -2155,7 +2208,13 @@
       "usedOnlyForThem": "Diesmal nur für das, was die Gegenseite sagt.",
       "speechHowToHear": "Damit sie vorgelesen wird, wähle oben im Satz „hören“.",
       "onlyTranscribes": "Diese Sitzung transkribiert nur. Schalten Sie oben „Übersetzen“ wieder ein, um zu übersetzen.",
-      "moreAfterSetup": "Weitere Dienste erscheinen hier, sobald sie unter „Konten und Schlüssel“ eingerichtet sind."
+      "moreAfterSetup": "Weitere Dienste erscheinen hier, sobald sie unter „Konten und Schlüssel“ eingerichtet sind.",
+      "moss": {
+        "faster": "{{model}} (schneller)",
+        "standIn": "MOSS hat keine eigenen Stimmen für diese Sprache. Eine englische Stimme liest sie vor, der Akzent kann unpassend klingen.",
+        "voicesFailed": "Einige Stimmen konnten nicht geladen werden. Drücken Sie in der Stimmenliste auf Aktualisieren, um es erneut zu versuchen.",
+        "distance": "Die Server von MOSS stehen in China. Je weiter Sie entfernt sind, desto später setzt die Stimme ein; in Europa und Amerika kann die Verzögerung deutlich sein."
+      }
     },
     "display": {
       "surface": "Welche Anzeige",

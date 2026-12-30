@@ -104,6 +104,8 @@ const VOICE_SESSIONS: Readonly<Record<string, readonly string[]>> = {
   'src/providers/soniox': ['speech.ts'],
   // Local Native's voice as a unit of its own (#578): its unit (`speechUnit.ts`) resolves the voice from the native facts the run hands it.
   'src/providers/local_native': ['speechSession.ts'],
+  // MOSS only speaks: its session is all it has.
+  'src/providers/moss': ['speech.ts'],
 };
 
 /**
@@ -140,8 +142,8 @@ const SHARED_SESSIONS: Readonly<Record<string, readonly string[]>> = {
   'src/providers/edge': [`${SHARED_SESSIONS_DIR}/speechSession.ts`],
 };
 
-/** Providers whose session is a shared one outside their folder, so they keep no `adapter.ts`. */
-const NO_ADAPTER: ReadonlySet<string> = new Set(['src/providers/bing', 'src/providers/edge']);
+/** Providers that keep no `adapter.ts`: their session is a shared one outside their folder, or a voice alone (MOSS). */
+const NO_ADAPTER: ReadonlySet<string> = new Set(['src/providers/bing', 'src/providers/edge', 'src/providers/moss']);
 
 /** Every `.ts` file of the shared sessions folder: each is held to the rules whichever provider reaches it. */
 const sharedSessionFiles = (root: string): string[] => readdirSync(join(root, SHARED_SESSIONS_DIR))
@@ -243,7 +245,7 @@ function importGraph(root: string): { files: string[]; importers: Map<string, Se
 describe('a provider session side', () => {
   it('every provider keeps its adapter in adapter.ts, and the walk follows its folder', () => {
     for (const dir of providerDirs()) {
-      expect(existsSync(join(REPO_ROOT, dir, 'adapter.ts')), `${dir}: ${NO_ADAPTER.has(dir) ? 'has an adapter.ts although its session is a shared one' : 'missing adapter.ts'}`).toBe(!NO_ADAPTER.has(dir));
+      expect(existsSync(join(REPO_ROOT, dir, 'adapter.ts')), `${dir}: ${NO_ADAPTER.has(dir) ? 'has an adapter.ts although its session is a shared one or a voice alone' : 'missing adapter.ts'}`).toBe(!NO_ADAPTER.has(dir));
     }
     // Bing runs the shared translation session; its own folder is the definition (the settings side), none of it the session's.
     expect(sessionSide(REPO_ROOT, 'src/providers/bing')).toEqual(expect.arrayContaining([`${SHARED_SESSIONS_DIR}/translationSession.ts`, `${SHARED_SESSIONS_DIR}/errors.ts`]));
