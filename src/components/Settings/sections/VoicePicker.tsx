@@ -26,6 +26,9 @@ import './VoicePicker.scss';
  */
 const ARRAY_DIMS = new Set<keyof VoiceFacetCriteria>(['useCase', 'style']);
 
+/** Past this many voices, the rows out of sight are not laid out and the popover has a width of its own (VoicePicker.scss). */
+const LONG_LIST = 200;
+
 /** A name or a query as they are compared: whatever its case or its width. */
 const searchable = (text: string): string => text.normalize('NFKC').toLowerCase().trim();
 
@@ -938,7 +941,7 @@ const VoicePicker: React.FC<VoicePickerProps> = ({
         <div
           ref={refs.setFloating}
           style={floatingStyles}
-          className="voice-pop"
+          className={`voice-pop${voices.length > LONG_LIST ? ' voice-pop--long' : ''}`}
           {...getFloatingProps()}
         >
           {searchRow()}

@@ -44,7 +44,8 @@ The app talks to MOSS directly; Kizuna's servers never see the key or the text.
 
 - **Desktop**: a privileged scheme, `sokuji-moss:`, answered by the main process. `sokuji-moss://api/…` goes to
   `api.moss.cn` for the three endpoints used, `sokuji-moss://sample/…` to `img.mosi.cn`, and nothing else is reached.
-  The page uses plain `fetch`, so audio streams and an abort reaches MOSS. An IPC relay (as the compatible text models
+  The page uses plain `fetch`, so audio streams. Electron does not tell the scheme's handler of an abort: the page
+  names its request in a header and ends it with `sokuji-moss://cancel/<name>`. An IPC relay (as the compatible text models
   use) would need its own chunk protocol for the same.
 - **Extension**: `optional_host_permissions` for the two hosts, asked for when the user presses Verify. Required host
   permissions would make Chrome turn the extension off on update until each user accepts them; optional ones do not.

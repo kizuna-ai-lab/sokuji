@@ -4,7 +4,7 @@ import { afterEach, describe, it, expect, vi } from 'vitest';
 const env = vi.hoisted(() => ({ electron: true }));
 vi.mock('../../utils/environment', async (original) => ({ ...(await original<typeof import('../../utils/environment')>()), isElectron: () => env.electron }));
 
-import { MossError, UNREACHABLE_HEADER, isPassing, mossFetch, mossSampleUrl, mossUrl } from './wire';
+import { MossError, REQUEST_HEADER, UNREACHABLE_HEADER, isPassing, mossFetch, mossSampleUrl, mossUrl } from './wire';
 
 const proxy = createRequire(import.meta.url)('../../../electron/moss-proxy.js') as { UNREACHABLE_HEADER: string; mossTarget(url: string, method: string): { url: string } | null };
 afterEach(() => { env.electron = true; });
@@ -68,6 +68,22 @@ describe('asking MOSS', () => {
     expect(String(offline)).not.toContain('secret');
     expect(isPassing(offline)).toBe(true);
     expect(isPassing(await refused(403, { code: 'x', message: '' }))).toBe(false);
+  });
+
+  it('names a request to the desktop route and ends it there on an abort; the extension needs neither', async () => {
+    const asked = async () => {
+      const stop = new AbortController();
+      const fetch = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response('{}'));
+      await mossFetch('/v1/audio/speech', { key: 'k', body: {}, signal: stop.signal, fetch: fetch as never });
+      stop.abort();
+      return { urls: fetch.mock.calls.map(([url]) => String(url)), name: new Headers(fetch.mock.calls[0][1]?.headers).get(REQUEST_HEADER) };
+    };
+    env.electron = true;
+    const desktop = await asked();
+    expect(desktop.name).toBeTruthy();
+    expect(desktop.urls).toEqual(['sokuji-moss://api/v1/audio/speech', `sokuji-moss://cancel/${desktop.name}`]);
+    env.electron = false;
+    expect(await asked()).toEqual({ urls: ['https://api.moss.cn/v1/audio/speech'], name: null });
   });
 
   it('lets an abort through as an abort', async () => {

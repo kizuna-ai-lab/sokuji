@@ -50,8 +50,10 @@ function VoiceRow({ label, language, apiKey, choice, choose, disabled }: VoiceRo
     return clip;
   }, [voices]);
 
+  // A voice of the account's own is no stand-in, whatever language it was made from.
+  const ownChosen = voices.some((v) => v.own && v.id === choice.id);
   const notes = [
-    standIn && t('settingsPage.lineup.moss.standIn', 'MOSS has no voices made for this language, so an English voice reads it and the accent may be off.'),
+    standIn && !ownChosen && t('settingsPage.lineup.moss.standIn', 'MOSS has no voices made for this language, so an English voice reads it and the accent may be off.'),
     failed && t('settingsPage.lineup.moss.voicesFailed', 'Some voices could not be loaded. Press the refresh button in the voice list to try again.'),
   ].filter(Boolean).join(' ');
 

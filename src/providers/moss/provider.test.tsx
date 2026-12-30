@@ -111,6 +111,12 @@ describe("MOSS's options", () => {
     expect(update).toHaveBeenCalledWith({ voices: { [target]: { id: 'e2', name: 'Eric' } } });
   });
 
+  it("does not call the account's own voice an English one", async () => {
+    show({ pair: { source: 'ja', target: 'it' }, settings: { voices: { it: { id: 'mine', name: 'My clone' } } } });
+    await waitFor(() => expect(asked).toHaveBeenCalledWith('en-US'));
+    await waitFor(() => expect(screen.queryByText(/MOSS has no voices made for this language/)).toBeNull());
+  });
+
   it('says when voices did not come, and the refresh button asks again', async () => {
     refuse = 'en-US';
     show();

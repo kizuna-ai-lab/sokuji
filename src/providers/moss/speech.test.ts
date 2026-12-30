@@ -283,6 +283,16 @@ describe('when MOSS does not read', () => {
     s.close();
   });
 
+  it('leaves no answer coming in that it cannot play', async () => {
+    const s = start();
+    s.speak(1, 'One.', [0, 4], 'en');
+    asks[0].begin({ 'x-sample-rate': '44100' });
+    await flush();
+    expect(told()).toEqual(['tts_segment_lost']);
+    expect(asks[0].signal.aborted).toBe(true);
+    s.close();
+  });
+
   it('waits no longer than 15 s for audio, nor 10 s for more of it', async () => {
     const s = start();
     s.speak(1, 'One. Two.', [0, 9], 'en');

@@ -5,7 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const nodeRequire = createRequire(import.meta.url);
-const { mossResponse, UNREACHABLE_HEADER } = nodeRequire('./moss-proxy.js');
+const { mossResponse, REQUEST_HEADER, UNREACHABLE_HEADER } = nodeRequire('./moss-proxy.js');
 const { registerAppSchemes } = nodeRequire('./app-schemes.js');
 
 const KEY = 'Bearer moss-test-key';
@@ -96,12 +96,36 @@ describe('the MOSS scheme', () => {
     expect(await refused.response.text()).toBe('{"error":{}}');
   });
 
-  it("hands on the page's cancel", async () => {
-    const stop = new AbortController();
-    const { fetch } = await ask('sokuji-moss://api/v1/audio/speech', { ...speech, signal: stop.signal });
+  it('ends the request at MOSS when the page says so by its name, before and after an answer came', async () => {
+    const cancel = (name) => ask(`sokuji-moss://cancel/${name}`, { method: 'POST' });
+    const named = (name) => ({ ...speech, headers: { ...speech.headers, [REQUEST_HEADER]: name } });
+    let signal;
+    const silent = vi.fn((_url, init) => new Promise((_, reject) => { signal = init.signal; signal.addEventListener('abort', () => reject(new Error('aborted'))); }));
+    const waiting = ask('sokuji-moss://api/v1/audio/speech', named('one'), { fetch: silent });
+    await vi.waitFor(() => expect(silent).toHaveBeenCalled());
+    expect((await cancel('another')).response.status).toBe(204);
+    expect(signal.aborted).toBe(false);
+    await cancel('one');
+    expect(signal.aborted).toBe(true);
+    expect((await waiting).response.status).toBe(502);
+
+    const talking = vi.fn(async () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array([1])) })));
+    await ask('sokuji-moss://api/v1/audio/speech', named('two'), { fetch: talking });
+    expect(talking.mock.calls[0][1].headers).not.toHaveProperty(REQUEST_HEADER);
+    await cancel('two');
+    expect(talking.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it('ends the request at MOSS when the page lets the answer go, and keeps nothing of one that is over', async () => {
+    const talking = vi.fn(async () => new Response(new ReadableStream({ start: (c) => c.enqueue(new Uint8Array([1])) })));
+    const { response } = await ask('sokuji-moss://api/v1/audio/speech', speech, { fetch: talking });
+    await response.body.cancel();
+    expect(talking.mock.calls[0][1].signal.aborted).toBe(true);
+
+    const { response: whole, fetch } = await ask('sokuji-moss://api/v1/audio/speech', { ...speech, headers: { ...speech.headers, [REQUEST_HEADER]: 'three' } });
+    expect(await whole.text()).toBe('ok');
+    await ask('sokuji-moss://cancel/three', { method: 'POST' });
     expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
-    stop.abort();
-    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
   it('says so when MOSS could not be reached, and follows no redirect', async () => {

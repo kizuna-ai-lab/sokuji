@@ -76,6 +76,18 @@
   box-shadow: 0 8px 24px vars.$shadow;
 }
 
+// A roster of over a thousand voices (MOSS's Chinese ones): the rows out of sight are not laid out or painted. Such a
+// row has no width to give the popover, which would grow as it is scrolled: it has one of its own here (between the
+// inline min-width and max-width).
+.voice-pop--long {
+  width: 420px;
+
+  .voice-row {
+    content-visibility: auto;
+    contain-intrinsic-height: auto 44px;
+  }
+}
+
 // ---- search by name ---------------------------------------------------------
 
 .voice-pop__search {
@@ -256,9 +268,6 @@
   align-items: center;
   gap: 6px;
   padding: 2px 9px;
-  // A roster can hold over a thousand voices (MOSS's Chinese ones): the rows out of sight are not laid out or painted.
-  content-visibility: auto;
-  contain-intrinsic-size: auto 44px;
 
   &:hover { background: color-mix(in srgb, vars.$overlay-fg 4%, transparent); }
 }

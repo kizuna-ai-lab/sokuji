@@ -220,6 +220,8 @@ export class MossSpeech implements SpeechSession {
       this.heard(r, pcm.end());
       if (r.said.length === 0 && r.waiting.length === 0) throw new MossError('server', 'MOSS answered with no audio.');
     } catch (error) {
+      // An answer that cannot be played is not left coming in.
+      stop.abort();
       if (late) throw late;
       if (error instanceof MossError || !this.live(r)) throw error;
       if (error instanceof RangeError) throw new MossError('request', describeCause(error));

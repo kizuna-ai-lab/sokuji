@@ -12,6 +12,9 @@ export const MOSS_SITES: readonly string[] = [`${MOSS_API}/*`, `${MOSS_SAMPLES}/
 /** electron/moss-proxy.js sets it on the answer it makes when MOSS could not be reached. */
 export const UNREACHABLE_HEADER = 'x-sokuji-unreachable';
 
+/** Names a request to electron/moss-proxy.js, which is not told of an abort any other way. */
+export const REQUEST_HEADER = 'x-sokuji-request';
+
 /** Where an endpoint is asked. */
 export function mossUrl(path: string): string {
   return `${isElectron() ? 'sokuji-moss://api' : MOSS_API}${path}`;
@@ -82,11 +85,14 @@ export interface MossRequest {
 /** Asks an endpoint: its good answer, or a `MossError`. An abort throws the abort. */
 export async function mossFetch(path: string, { key, signal, body, fetch: given }: MossRequest): Promise<Response> {
   const doFetch = given ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init));
+  const name = isElectron() && signal ? crypto.randomUUID() : null;
+  // For as long as the signal lives: the answer's body may still be coming in. One that is over is not known there.
+  if (name !== null) signal!.addEventListener('abort', () => { doFetch(`sokuji-moss://cancel/${name}`, { method: 'POST' }).catch(() => {}); }, { once: true });
   let response: Response;
   try {
     response = await doFetch(mossUrl(path), {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { Authorization: `Bearer ${key}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { Authorization: `Bearer ${key}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...(name === null ? {} : { [REQUEST_HEADER]: name }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       credentials: 'omit',
       signal,
