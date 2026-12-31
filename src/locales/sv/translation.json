@@ -690,7 +690,11 @@
       "name": "OpenAI-kompatibel tjänst",
       "description": "OpenRouter, DeepSeek, Ollama med flera, på adressen du anger"
     },
-    "oneStop": "Allt på ett ställe · ingen nyckel"
+    "oneStop": "Allt på ett ställe · ingen nyckel",
+    "moss": {
+      "name": "MOSS",
+      "description": "Läser upp översättningar med din MOSS-nyckel"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Autoscroll på",
@@ -1397,7 +1401,8 @@
         "teen": "Tonåring",
         "young": "Ung",
         "middle_aged": "Medelålders",
-        "old": "Mogen"
+        "old": "Mogen",
+        "adult": "Vuxen"
       },
       "accent": {
         "african": "Afrikansk",
@@ -1424,7 +1429,27 @@
         "educational": "Undervisning",
         "entertainment": "Underhållning",
         "narration": "Berättarröst",
-        "social_media": "Sociala medier"
+        "social_media": "Sociala medier",
+        "advertising": "Reklam",
+        "anime": "Anime",
+        "audio_drama": "Ljuddrama",
+        "audiobook": "Ljudbok",
+        "character_dubbing": "Karaktärsdubbning",
+        "customer_service": "Kundtjänst",
+        "dialogue_broadcast": "Dialog och utrop",
+        "digital_human": "Digital människa",
+        "documentary": "Dokumentär",
+        "film_tv": "Film och tv",
+        "film_tv_commentary": "Filmkommentar",
+        "game": "Spel",
+        "live_stream": "Direktsändning",
+        "narration_knowledge": "Berättande och förklaring",
+        "news_broadcast": "Nyheter",
+        "people": "Personer",
+        "podcast": "Podcast",
+        "short_content_marketing": "Kort innehåll och marknadsföring",
+        "sports": "Sport",
+        "trending_play": "Populärt"
       },
       "style": {
         "breathy": "Andfådd",
@@ -1458,10 +1483,33 @@
         "soft": "Mjuk",
         "upbeat": "Käck",
         "warm": "Varm",
-        "youthful": "Ungdomlig"
+        "youthful": "Ungdomlig",
+        "aloof": "Reserverad",
+        "ancient_style": "Klassisk kinesisk",
+        "brisk": "Rapp",
+        "cute": "Söt",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Dominant chef",
+        "funny": "Rolig",
+        "intimate": "Intim",
+        "lazy": "Lättjefull",
+        "magnetic": "Magnetisk",
+        "mature_sister": "Mogen kvinna",
+        "melancholic": "Vemodig",
+        "mysterious": "Mystisk",
+        "natural": "Naturlig",
+        "passionate": "Passionerad",
+        "professional": "Professionell",
+        "scheming": "Beräknande",
+        "sexy": "Sexig",
+        "sweet": "Ljuv",
+        "tsundere": "Tsundere",
+        "villain": "Skurk"
       },
       "anyUseCase": "Alla användningsområden",
-      "anyStyle": "Alla stilar"
+      "anyStyle": "Alla stilar",
+      "search": "Sök röster efter namn",
+      "clearSearch": "Rensa sökningen"
     },
     "noneChosen": "Ingen röst vald",
     "defaultVoice": "Standardröst"
@@ -1803,7 +1851,12 @@
     "address_missing": "Ange den kompatibla tjänstens adress under ”Konton och nycklar” innan du startar.",
     "address_invalid": "Den kompatibla tjänstens adress kan inte användas: {{detail}}",
     "saved_to_history": "Sparad i Historik: du kan visa transkriptionen och skriva anteckningar.",
-    "saved_to_history_audio": "Sparad i Historik: du kan spela upp den, visa transkriptionen och skriva anteckningar."
+    "saved_to_history_audio": "Sparad i Historik: du kan spela upp den, visa transkriptionen och skriva anteckningar.",
+    "tts_key_refused": "{{provider}} godtog inte API-nyckeln, så översättningar läses inte upp. Kontrollera nyckeln i ”Konton och nycklar”.",
+    "tts_no_credit": "{{provider}}-kontot har slut på kredit, så översättningar läses inte upp.",
+    "tts_rate_limited": "{{provider}} begränsar antalet förfrågningar, så vissa meningar läses inte upp.",
+    "tts_unreachable": "{{provider}} gick inte att nå, så vissa meningar läses inte upp.",
+    "site_access": "Sokuji behöver din tillåtelse för att nå {{provider}}. Tryck på ”Validera” i ”Konton och nycklar” och välj ”Tillåt”."
   },
   "viewer": {
     "title": "Sokuji-undertexter",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Används den här gången bara för vad andra sidan säger.",
       "speechHowToHear": "Välj ”höra” i meningen ovan för att få den uppläst.",
       "onlyTranscribes": "Den här sessionen transkriberar bara. Slå på ”Översätt” igen ovan för att översätta.",
-      "moreAfterSetup": "Andra tjänster visas här när de har ställts in i ”Konton och nycklar”."
+      "moreAfterSetup": "Andra tjänster visas här när de har ställts in i ”Konton och nycklar”.",
+      "moss": {
+        "faster": "{{model}} (snabbare)",
+        "standIn": "MOSS har inga egna röster för det här språket, så en engelsk röst läser och uttalet kan låta onaturligt.",
+        "voicesFailed": "Vissa röster kunde inte läsas in. Tryck på uppdateringsknappen i röstlistan för att försöka igen.",
+        "distance": "MOSS servrar finns i Kina. Ju längre bort du är, desto senare börjar rösten; i Europa och Amerika kan fördröjningen vara tydlig."
+      }
     },
     "display": {
       "surface": "Vilken visning",

@@ -690,7 +690,11 @@
       "name": "Dịch vụ tương thích OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama và các dịch vụ khác, tại địa chỉ bạn nhập"
     },
-    "oneStop": "Trọn gói · không cần khóa"
+    "oneStop": "Trọn gói · không cần khóa",
+    "moss": {
+      "name": "MOSS",
+      "description": "Đọc to bản dịch bằng khóa MOSS của bạn"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Tự động cuộn: Bật",
@@ -1397,7 +1401,8 @@
         "teen": "Thiếu niên",
         "young": "Trẻ",
         "middle_aged": "Trung niên",
-        "old": "Lớn tuổi"
+        "old": "Lớn tuổi",
+        "adult": "Người lớn"
       },
       "accent": {
         "african": "Châu Phi",
@@ -1424,7 +1429,27 @@
         "educational": "Giảng dạy",
         "entertainment": "Giải trí",
         "narration": "Thuyết minh",
-        "social_media": "Mạng xã hội"
+        "social_media": "Mạng xã hội",
+        "advertising": "Quảng cáo",
+        "anime": "Anime",
+        "audio_drama": "Kịch truyền thanh",
+        "audiobook": "Sách nói",
+        "character_dubbing": "Lồng tiếng nhân vật",
+        "customer_service": "Chăm sóc khách hàng",
+        "dialogue_broadcast": "Đối thoại và thông báo",
+        "digital_human": "Người ảo",
+        "documentary": "Phim tài liệu",
+        "film_tv": "Phim và truyền hình",
+        "film_tv_commentary": "Bình luận phim",
+        "game": "Trò chơi",
+        "live_stream": "Phát trực tiếp",
+        "narration_knowledge": "Kể chuyện và giải thích",
+        "news_broadcast": "Tin tức",
+        "people": "Nhân vật",
+        "podcast": "Podcast",
+        "short_content_marketing": "Nội dung ngắn và tiếp thị",
+        "sports": "Thể thao",
+        "trending_play": "Thịnh hành"
       },
       "style": {
         "breathy": "Nhiều hơi",
@@ -1458,10 +1483,33 @@
         "soft": "Mềm mại",
         "upbeat": "Vui tươi",
         "warm": "Ấm áp",
-        "youthful": "Trẻ trung"
+        "youthful": "Trẻ trung",
+        "aloof": "Lạnh lùng",
+        "ancient_style": "Cổ phong Trung Hoa",
+        "brisk": "Nhanh nhẹn",
+        "cute": "Dễ thương",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Tổng tài bá đạo",
+        "funny": "Hài hước",
+        "intimate": "Thân mật",
+        "lazy": "Lười biếng",
+        "magnetic": "Cuốn hút",
+        "mature_sister": "Phụ nữ trưởng thành",
+        "melancholic": "U sầu",
+        "mysterious": "Bí ẩn",
+        "natural": "Chân thực",
+        "passionate": "Nhiệt huyết",
+        "professional": "Chuyên nghiệp",
+        "scheming": "Mưu mô",
+        "sexy": "Gợi cảm",
+        "sweet": "Ngọt ngào",
+        "tsundere": "Tsundere",
+        "villain": "Phản diện"
       },
       "anyUseCase": "Mọi mục đích",
-      "anyStyle": "Mọi phong cách"
+      "anyStyle": "Mọi phong cách",
+      "search": "Tìm giọng theo tên",
+      "clearSearch": "Xóa tìm kiếm"
     },
     "noneChosen": "Chưa chọn giọng nói",
     "defaultVoice": "Giọng mặc định"
@@ -1803,7 +1851,12 @@
     "address_missing": "Nhập địa chỉ của dịch vụ tương thích trong “Tài khoản và khóa” trước khi bắt đầu.",
     "address_invalid": "Không thể dùng địa chỉ của dịch vụ tương thích: {{detail}}",
     "saved_to_history": "Đã lưu vào Lịch sử: bạn có thể xem bản ghi lời và viết ghi chú.",
-    "saved_to_history_audio": "Đã lưu vào Lịch sử: bạn có thể phát lại, xem bản ghi lời và viết ghi chú."
+    "saved_to_history_audio": "Đã lưu vào Lịch sử: bạn có thể phát lại, xem bản ghi lời và viết ghi chú.",
+    "tts_key_refused": "{{provider}} không chấp nhận khóa API nên bản dịch không được đọc to. Hãy kiểm tra khóa trong “Tài khoản và khóa”.",
+    "tts_no_credit": "Tài khoản {{provider}} đã hết số dư nên bản dịch không được đọc to.",
+    "tts_rate_limited": "{{provider}} đang giới hạn yêu cầu nên một số câu không được đọc to.",
+    "tts_unreachable": "Không kết nối được với {{provider}} nên một số câu không được đọc to.",
+    "site_access": "Sokuji cần bạn cho phép để kết nối với {{provider}}. Nhấn “Xác thực” trong “Tài khoản và khóa” rồi chọn “Cho phép”."
   },
   "viewer": {
     "title": "Phụ đề Sokuji",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Lần này chỉ dùng cho điều bên kia nói.",
       "speechHowToHear": "Muốn được đọc to, hãy chọn “nghe” trong câu ở trên.",
       "onlyTranscribes": "Phiên này chỉ chép lời. Bật lại “Dịch” ở trên để dịch.",
-      "moreAfterSetup": "Các dịch vụ khác sẽ hiện ở đây sau khi được thiết lập trong “Tài khoản và khóa”."
+      "moreAfterSetup": "Các dịch vụ khác sẽ hiện ở đây sau khi được thiết lập trong “Tài khoản và khóa”.",
+      "moss": {
+        "faster": "{{model}} (nhanh hơn)",
+        "standIn": "MOSS không có giọng riêng cho ngôn ngữ này nên sẽ dùng giọng tiếng Anh để đọc, phát âm có thể không tự nhiên.",
+        "voicesFailed": "Không tải được một số giọng. Nhấn nút làm mới trong danh sách giọng để thử lại.",
+        "distance": "Máy chủ của MOSS đặt tại Trung Quốc. Bạn ở càng xa, giọng đọc bắt đầu càng muộn; ở châu Âu và châu Mỹ độ trễ có thể thấy rõ."
+      }
     },
     "display": {
       "surface": "Hiển thị nào",

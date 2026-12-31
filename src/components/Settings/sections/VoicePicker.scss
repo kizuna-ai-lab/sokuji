@@ -76,6 +76,56 @@
   box-shadow: 0 8px 24px vars.$shadow;
 }
 
+// A roster of over a thousand voices (MOSS's Chinese ones): the rows out of sight are not laid out or painted. Such a
+// row has no width to give the popover, which would grow as it is scrolled: it has one of its own here (between the
+// inline min-width and max-width).
+.voice-pop--long {
+  width: 420px;
+
+  .voice-row {
+    content-visibility: auto;
+    contain-intrinsic-height: auto 44px;
+  }
+}
+
+// ---- search by name ---------------------------------------------------------
+
+.voice-pop__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  color: vars.$text-muted;
+  border-bottom: 1px solid vars.$border-subtle;
+
+  &:focus-within { border-bottom-color: vars.$color-primary; }
+  svg { flex: none; }
+
+  input {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 0;
+    font: inherit;
+    color: vars.$text-primary;
+    background: transparent;
+    border: none;
+    outline: none;
+
+    &::placeholder { color: vars.$text-muted; }
+  }
+
+  button {
+    display: inline-flex;
+    padding: 2px;
+    background: transparent;
+    border: none;
+    color: vars.$text-secondary;
+    cursor: pointer;
+
+    &:hover { color: vars.$text-primary; }
+  }
+}
+
 // ---- facet filter bar -------------------------------------------------------
 // COPIED from VoiceLibrarySection.scss (`.voice-facet-*`), not moved: the
 // section still renders its own facet bar until Task 6 deletes that markup,

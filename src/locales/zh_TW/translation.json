@@ -690,7 +690,11 @@
       "name": "OpenAI 相容服務",
       "description": "OpenRouter、DeepSeek、Ollama 等，使用你填寫的位址"
     },
-    "oneStop": "一站式 · 不用金鑰"
+    "oneStop": "一站式 · 不用金鑰",
+    "moss": {
+      "name": "MOSS",
+      "description": "用你的 MOSS 金鑰朗讀譯文"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "自動捲動 開",
@@ -1397,7 +1401,8 @@
         "teen": "少年",
         "young": "年輕",
         "middle_aged": "中年",
-        "old": "年長"
+        "old": "年長",
+        "adult": "成年"
       },
       "accent": {
         "african": "非洲",
@@ -1424,7 +1429,27 @@
         "educational": "講解",
         "entertainment": "娛樂",
         "narration": "旁白",
-        "social_media": "社群媒體"
+        "social_media": "社群媒體",
+        "advertising": "廣告",
+        "anime": "動漫",
+        "audio_drama": "廣播劇",
+        "audiobook": "有聲書",
+        "character_dubbing": "角色配音",
+        "customer_service": "智慧客服",
+        "dialogue_broadcast": "角色對白與播報",
+        "digital_human": "數位人",
+        "documentary": "紀錄片",
+        "film_tv": "影視",
+        "film_tv_commentary": "影視解說",
+        "game": "遊戲",
+        "live_stream": "直播",
+        "narration_knowledge": "敘述與知識講解",
+        "news_broadcast": "新聞播報",
+        "people": "人物",
+        "podcast": "播客",
+        "short_content_marketing": "短內容與行銷",
+        "sports": "體育",
+        "trending_play": "熱門玩法"
       },
       "style": {
         "breathy": "氣聲",
@@ -1458,10 +1483,33 @@
         "soft": "柔和",
         "upbeat": "歡快",
         "warm": "溫暖",
-        "youthful": "年輕"
+        "youthful": "年輕",
+        "aloof": "高冷",
+        "ancient_style": "古風",
+        "brisk": "俐落",
+        "cute": "可愛",
+        "cyberpunk": "賽博龐克",
+        "domineering_ceo": "霸總",
+        "funny": "搞笑",
+        "intimate": "親密互動",
+        "lazy": "慵懶",
+        "magnetic": "磁性",
+        "mature_sister": "御姐感",
+        "melancholic": "感傷",
+        "mysterious": "神秘",
+        "natural": "自然",
+        "passionate": "熱血",
+        "professional": "專業",
+        "scheming": "腹黑",
+        "sexy": "性感",
+        "sweet": "甜美",
+        "tsundere": "傲嬌",
+        "villain": "反派感"
       },
       "anyUseCase": "不限用途",
-      "anyStyle": "不限風格"
+      "anyStyle": "不限風格",
+      "search": "依名稱搜尋聲音",
+      "clearSearch": "清除搜尋"
     },
     "noneChosen": "尚未選擇語音",
     "defaultVoice": "預設聲音"
@@ -1803,7 +1851,12 @@
     "address_missing": "開始前請在「帳號與金鑰」中填寫相容服務的位址。",
     "address_invalid": "相容服務的位址無法使用：{{detail}}",
     "saved_to_history": "已儲存到歷史：可查看轉寫並寫紀要。",
-    "saved_to_history_audio": "已儲存到歷史：可回放、查看轉寫並寫紀要。"
+    "saved_to_history_audio": "已儲存到歷史：可回放、查看轉寫並寫紀要。",
+    "tts_key_refused": "{{provider}} 沒有接受這個 API 金鑰，所以譯文不會朗讀。請在「帳號與金鑰」裡檢查金鑰。",
+    "tts_no_credit": "{{provider}} 帳號的餘額用完了，所以譯文不會朗讀。",
+    "tts_rate_limited": "{{provider}} 正在限制請求，所以有些句子沒有朗讀。",
+    "tts_unreachable": "無法連線到 {{provider}}，所以有些句子沒有朗讀。",
+    "site_access": "Sokuji 需要你的允許才能連線到 {{provider}}。請在「帳號與金鑰」裡按「驗證」，然後選擇「允許」。"
   },
   "viewer": {
     "title": "Sokuji 字幕",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "這次只用於對方說的。",
       "speechHowToHear": "要讀出來，在上面那句話裡選「聽到」。",
       "onlyTranscribes": "這次只轉寫。在上面打開「翻譯」就會再翻譯。",
-      "moreAfterSetup": "其他服務在「帳號與金鑰」設好後會出現在這裡。"
+      "moreAfterSetup": "其他服務在「帳號與金鑰」設好後會出現在這裡。",
+      "moss": {
+        "faster": "{{model}}（更快）",
+        "standIn": "MOSS 沒有這種語言的專屬聲音，會用英語聲音來讀，口音可能不夠道地。",
+        "voicesFailed": "有些聲音沒能載入。按聲音清單裡的重新整理按鈕再試一次。",
+        "distance": "MOSS 的伺服器在中國。離得越遠，聲音出來得越慢，歐洲和美洲可能明顯變慢。"
+      }
     },
     "display": {
       "surface": "哪個介面",

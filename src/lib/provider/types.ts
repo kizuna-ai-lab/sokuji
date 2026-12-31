@@ -239,6 +239,11 @@ export interface Provider<S, K extends { missing?: never } & object, C extends {
   /** Where a user reads how to set this provider up; the picker links it, dismissibly. */
   guideUrl?: string;
   /**
+   * The sites the extension must ask the user's leave for before it can reach this provider (`optional_host_permissions`
+   * match patterns): the credential form asks when the key is verified (`siteAccess.ts`). Absent: none.
+   */
+  sites?: readonly string[];
+  /**
    * A tester's run-time way in for a flagged provider in a release build:
    * a `localStorage` key that, set to `'1'`, offers it here — Local
    * Native's `debug:local-native` until it ships (F6). Only on a flagged

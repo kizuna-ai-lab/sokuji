@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, Menu, dialog, shell, session, systemPreferences, desktopCapturer, nativeTheme, powerMonitor, protocol, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog, shell, session, systemPreferences, desktopCapturer, nativeTheme, net, powerMonitor, protocol, safeStorage } = require('electron');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { betterAuthAdapter, PACKAGED_ORIGIN } = require('./better-auth-adapter');
@@ -10,10 +10,12 @@ const { isAppPage, guardMainWindowNavigation } = require('./main-window-navigati
 const { setupHistoryHandlers, openHistoryAtLaunch } = require('./history-ipc.js');
 const { setupTextModelHandlers } = require('./text-model-request.js');
 const { setupSecretHandlers } = require('./secret-vault.js');
-const { HISTORY_SCHEME, registerHistoryScheme, trackResponse } = require('./history-audio.js');
+const { HISTORY_SCHEME, trackResponse } = require('./history-audio.js');
+const { MOSS_SCHEME, mossResponse } = require('./moss-proxy.js');
+const { registerAppSchemes } = require('./app-schemes.js');
 
-// The player's way to a recording: privileged before the app is ready, as Electron requires.
-registerHistoryScheme(protocol);
+// The player's way to a recording and the page's way to MOSS: privileged before the app is ready, as Electron requires.
+registerAppSchemes(protocol);
 const { setupCaptionShare } = require('./caption-share.js');
 const { createCloseHandshake } = require('./close-handshake.js');
 const { registerOutputFormFactor } = require('./output-form-factor.js');
@@ -743,6 +745,9 @@ app.whenReady().then(async () => {
     getDownloadsDir: () => app.getPath('downloads'),
   });
   protocol.handle(HISTORY_SCHEME, (request) => (historyStore ? trackResponse(historyStore, request) : new Response(null, { status: 404 })));
+  // MOSS answers no CORS preflight: the page asks it through this scheme.
+  const mossPageOrigins = isDevBuild() ? [new URL(mainPageUrl()).origin] : ['null', 'file://'];
+  protocol.handle(MOSS_SCHEME, (request) => mossResponse(request, { fetch: (url, init) => net.fetch(url, init), pageOrigins: mossPageOrigins }));
   // A compatible text-model service is asked from here: the packaged page's file:// origin meets its CORS.
   setupTextModelHandlers({ ipcMain, isTrustedSender: isMainPageSender });
   // The user's API keys, encrypted by the system.

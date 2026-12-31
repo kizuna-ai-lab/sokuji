@@ -773,3 +773,87 @@ describe('VoicePicker — nothing chosen', () => {
     expect(screen.queryByText('No voice chosen')).toBeNull();
   });
 });
+
+describe('VoicePicker — search by name', () => {
+  const faceted = { importModes: [] as [], facetFilter: true };
+  const NUAN = { ...GRACE, id: 'nuan', label: '暖暖 ＡＢ', meta: { facets: { gender: 'female' } } };
+  const open = () => fireEvent.click(screen.getByRole('button', { expanded: false }));
+  const box = () => screen.getByRole('textbox', { name: 'Search voices by name' });
+  const names = () => Array.from(document.querySelectorAll('.voice-row__name')).map((n) => n.textContent);
+  const seek = (value: string) => fireEvent.change(box(), { target: { value } });
+
+  it('is there only where the filters are', () => {
+    render(<VoicePicker {...base} voices={[GRACE]} />);
+    open();
+    expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('narrows both groups by name, whatever the case or the width, keeping the chosen voice', () => {
+    render(<VoicePicker {...base} selectedId={ALEX.id} voices={[MINE, GRACE, ALEX, NUAN]} capability={faceted} />);
+    open();
+    seek('  gRa');
+    expect(names()).toEqual([GRACE.label, ALEX.label]);
+    expect(screen.getByText('1 of 3')).toBeInTheDocument();
+    seek('暖暖 ab');
+    expect(names()).toEqual([ALEX.label, NUAN.label]);
+    seek('zzz');
+    expect(screen.getByText('No voices match these filters.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(names()).toHaveLength(4);
+  });
+
+  it.each(['playingId', 'loadingId'] as const)('keeps the voice being heard, whose row holds Stop (%s)', (state) => {
+    for (const heard of [MINE, GRACE]) {
+      const { unmount } = render(<VoicePicker {...base} selectedId={ALEX.id} voices={[MINE, GRACE, ALEX, NUAN]} capability={faceted} {...{ [state]: heard.id }} />);
+      open();
+      seek('暖暖');
+      expect(names()).toEqual([heard.label, ALEX.label, NUAN.label]);
+      unmount();
+    }
+  });
+
+  it('goes together with the filters', () => {
+    render(<VoicePicker {...base} selectedId="" voices={[{ ...GRACE, meta: { facets: { gender: 'male' } } }, NUAN]} capability={faceted} />);
+    open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Gender' }), { target: { value: 'female' } });
+    seek('grace');
+    expect(names()).toEqual([]);
+  });
+
+  it('enters the list with the down arrow at its first row', () => {
+    render(<VoicePicker {...base} selectedId="" voices={[GRACE, ALEX]} capability={faceted} />);
+    open();
+    box().focus();
+    seek('alex');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    expect(screen.getByRole('gridcell', { name: 'Alex' })).toHaveFocus();
+  });
+
+  it.each([['a preset', GRACE], ['a clone', MINE]])('keeps the keyboard on its voice when %s that was heard leaves the list', async (_what, heard) => {
+    const onSelect = vi.fn();
+    const all = { ...base, onSelect, selectedId: ALEX.id, voices: [MINE, GRACE, ALEX, NUAN], capability: faceted };
+    const { rerender } = render(<VoicePicker {...all} playingId={heard.id} />);
+    open();
+    await waitFor(() => expect(screen.getByRole('grid')).toHaveFocus());
+    seek('暖暖');
+    fireEvent.keyDown(box(), { key: 'ArrowDown' });
+    const cell = (name: string) => screen.getByRole('gridcell', { name });
+    fireEvent.keyDown(screen.getByRole('grid'), { key: 'ArrowDown' });
+    await waitFor(() => expect(cell('Alex')).toHaveFocus());
+    rerender(<VoicePicker {...all} playingId={null} />);
+    expect(names()).toEqual([ALEX.label, NUAN.label]);
+    expect(cell('Alex')).toHaveAttribute('tabindex', '0');
+    fireEvent.keyDown(cell('Alex'), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledWith(ALEX.id);
+  });
+
+  it('starts empty each time it opens', () => {
+    render(<VoicePicker {...base} selectedId="" voices={[GRACE, ALEX]} capability={faceted} />);
+    open();
+    seek('alex');
+    fireEvent.click(screen.getByRole('button', { expanded: true }));
+    open();
+    expect(box()).toHaveValue('');
+    expect(names()).toHaveLength(2);
+  });
+});

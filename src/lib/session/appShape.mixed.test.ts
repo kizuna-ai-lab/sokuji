@@ -67,7 +67,8 @@ describe('a stored line-up of two providers, through the stores', () => {
     expect(shape.lineUpStored).toBe(true);
     expect(shape.pair).toEqual(entries.fake.pair);
     expect(b.liveGate()).toBeNull();
-  });
+    // It loads the whole registry anew.
+  }, 20_000);
 
   it('the fake voice alone on every stage is refused: it only speaks', async () => {
     const b = await e2eBuild();

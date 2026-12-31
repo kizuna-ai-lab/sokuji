@@ -213,6 +213,36 @@ describe('several keys, or presets', () => {
   });
 });
 
+// MOSS can be reached from the extension only with the user's leave to its sites, which Chrome asks for on a press.
+describe('KeyList — a site that needs leave', () => {
+  const request = vi.fn();
+  afterEach(() => { vi.unstubAllGlobals(); request.mockReset(); });
+
+  it('asks when a saved key is chosen, and again from the key in use while leave is missing', async () => {
+    env.extension = true;
+    vi.stubGlobal('chrome', { permissions: { request, contains: async () => false } });
+    request.mockResolvedValue(false);
+    const moss = (id: string, apiKey: string): KeyEntry => ({ id, place: 'moss', values: { apiKey }, with: {} });
+    setVaultBackend(memoryBackend({ version: 1, migrated: { moss: '' }, keys: [moss('m1', 'sk-FIRST00000000x7Kp'), moss('m2', 'sk-SECOND0000000Q2dF')] }));
+    stored.set('settings.moss.keyId', 'm1');
+    await useProviderStore.getState().load(PROVIDERS.find((p) => p.id === 'moss')!);
+    render(<AccountsCategory locked={false} openedBy="provider:moss" />);
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    fireEvent.click(radios[1]);
+    // In the press itself, before the key is taken.
+    expect(request).toHaveBeenCalledWith({ origins: ['https://api.moss.cn/*', 'https://img.mosi.cn/*'] });
+    expect(useKeyStore.getState().refs.moss).toBe('m1');
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(useKeyStore.getState().refs.moss).toBe('m2');
+
+    act(() => useProviderStore.setState({ readiness: { moss: { state: 'not-ready', code: 'site_access', params: { provider: 'MOSS' }, reason: 'no leave' } } } as never));
+    fireEvent.click(within(screen.getByRole('radiogroup')).getByRole('button', { name: 'Validate' }));
+    expect(request).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  });
+});
+
 it('keeps the setup guide link beside the mask of the key in use', async () => {
   await open(both, 'k2');
   const state = row().querySelector('.accounts-row__state') as HTMLElement;

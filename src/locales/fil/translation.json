@@ -690,7 +690,11 @@
       "name": "Serbisyong compatible sa OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama at iba pa, sa address na ilalagay mo"
     },
-    "oneStop": "Isang lugar para sa lahat · walang key"
+    "oneStop": "Isang lugar para sa lahat · walang key",
+    "moss": {
+      "name": "MOSS",
+      "description": "Binabasa nang malakas ang mga salin gamit ang iyong MOSS key"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Naka-on ang auto-scroll",
@@ -1397,7 +1401,8 @@
         "teen": "Tinedyer",
         "young": "Kabataan",
         "middle_aged": "Katanghaliang gulang",
-        "old": "May edad"
+        "old": "May edad",
+        "adult": "Nasa hustong gulang"
       },
       "accent": {
         "african": "Aprikano",
@@ -1424,7 +1429,27 @@
         "educational": "Pagtuturo",
         "entertainment": "Libangan",
         "narration": "Pagsasalaysay",
-        "social_media": "Social media"
+        "social_media": "Social media",
+        "advertising": "Patalastas",
+        "anime": "Anime",
+        "audio_drama": "Dulang panradyo",
+        "audiobook": "Audiobook",
+        "character_dubbing": "Dubbing ng karakter",
+        "customer_service": "Serbisyo sa customer",
+        "dialogue_broadcast": "Diyalogo at anunsyo",
+        "digital_human": "Digital na tao",
+        "documentary": "Dokumentaryo",
+        "film_tv": "Pelikula at TV",
+        "film_tv_commentary": "Komentaryo sa pelikula",
+        "game": "Laro",
+        "live_stream": "Live streaming",
+        "narration_knowledge": "Pagsasalaysay at paliwanag",
+        "news_broadcast": "Balita",
+        "people": "Mga tao",
+        "podcast": "Podcast",
+        "short_content_marketing": "Maikling content at marketing",
+        "sports": "Sports",
+        "trending_play": "Trending"
       },
       "style": {
         "breathy": "Mahangin",
@@ -1458,10 +1483,33 @@
         "soft": "Malambot",
         "upbeat": "Masaya",
         "warm": "Mainit",
-        "youthful": "Batang-bata"
+        "youthful": "Batang-bata",
+        "aloof": "Malamig",
+        "ancient_style": "Klasikong Tsino",
+        "brisk": "Maliksi",
+        "cute": "Cute",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Dominanteng boss",
+        "funny": "Nakakatawa",
+        "intimate": "Matalik",
+        "lazy": "Tamad",
+        "magnetic": "Kaakit-akit",
+        "mature_sister": "Ganap na babae",
+        "melancholic": "Malungkutin",
+        "mysterious": "Misteryoso",
+        "natural": "Natural",
+        "passionate": "Masigasig",
+        "professional": "Propesyonal",
+        "scheming": "Tuso",
+        "sexy": "Sexy",
+        "sweet": "Matamis",
+        "tsundere": "Tsundere",
+        "villain": "Kontrabida"
       },
       "anyUseCase": "Anumang gamit",
-      "anyStyle": "Anumang istilo"
+      "anyStyle": "Anumang istilo",
+      "search": "Maghanap ng boses ayon sa pangalan",
+      "clearSearch": "I-clear ang paghahanap"
     },
     "noneChosen": "Walang napiling boses",
     "defaultVoice": "Default na boses"
@@ -1803,7 +1851,12 @@
     "address_missing": "Ilagay ang address ng compatible na serbisyo sa “Mga account at key” bago magsimula.",
     "address_invalid": "Hindi magagamit ang address ng compatible na serbisyo: {{detail}}",
     "saved_to_history": "Na-save sa Kasaysayan: puwede mong tingnan ang transcript at magsulat ng mga tala.",
-    "saved_to_history_audio": "Na-save sa Kasaysayan: puwede mo itong i-play muli, tingnan ang transcript at magsulat ng mga tala."
+    "saved_to_history_audio": "Na-save sa Kasaysayan: puwede mo itong i-play muli, tingnan ang transcript at magsulat ng mga tala.",
+    "tts_key_refused": "Hindi tinanggap ng {{provider}} ang API key, kaya hindi binabasa nang malakas ang mga salin. Suriin ang key sa “Mga account at key”.",
+    "tts_no_credit": "Wala nang credit ang {{provider}} account, kaya hindi binabasa nang malakas ang mga salin.",
+    "tts_rate_limited": "Nililimitahan ng {{provider}} ang mga request, kaya hindi binabasa nang malakas ang ilang pangungusap.",
+    "tts_unreachable": "Hindi maabot ang {{provider}}, kaya hindi binabasa nang malakas ang ilang pangungusap.",
+    "site_access": "Kailangan ng Sokuji ang pahintulot mo para makakonekta sa {{provider}}. Pindutin ang “I-validate” sa “Mga account at key” at piliin ang “Payagan”."
   },
   "viewer": {
     "title": "Mga subtitle ng Sokuji",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Ngayon, ginagamit lang para sa sinasabi ng kabilang panig.",
       "speechHowToHear": "Para mabasa nang malakas, piliin ang “naririnig” sa pangungusap sa itaas.",
       "onlyTranscribes": "Nagta-transcribe lang ang session na ito. I-on muli ang “Isalin” sa itaas para magsalin.",
-      "moreAfterSetup": "Lalabas dito ang iba pang serbisyo kapag na-set up na sa “Mga account at key”."
+      "moreAfterSetup": "Lalabas dito ang iba pang serbisyo kapag na-set up na sa “Mga account at key”.",
+      "moss": {
+        "faster": "{{model}} (mas mabilis)",
+        "standIn": "Walang sariling boses ang MOSS para sa wikang ito, kaya boses na Ingles ang babasa at maaaring hindi natural ang punto.",
+        "voicesFailed": "Hindi na-load ang ilang boses. Pindutin ang refresh button sa listahan ng boses para subukan ulit.",
+        "distance": "Nasa China ang mga server ng MOSS. Habang mas malayo ka, mas matagal bago magsimula ang boses; sa Europe at Americas, maaaring halata ang pagkaantala."
+      }
     },
     "display": {
       "surface": "Aling display",

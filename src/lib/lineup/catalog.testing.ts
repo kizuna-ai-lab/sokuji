@@ -32,6 +32,7 @@ export const RELEASED_CAPS: readonly ProviderCaps[] = [
   { id: 'soniox', stages: ALL, host: 'soniox', translatesOwn: true, account: 'key', voiceAlone: true, takesVoice: true },
   textOpen('qwen_livetranslate', 'key'),
   endToEnd('palabraai', 'key'),
+  { id: 'moss', stages: ['speech'], host: 'moss', account: 'key', voiceAlone: true, takesVoice: false },
   { id: 'openai_text', stages: ['translation'], host: 'openai_text', account: 'key', voiceAlone: false, takesVoice: true },
   { id: 'gemini_text', stages: ['translation'], host: 'gemini_text', account: 'key', voiceAlone: false, takesVoice: true },
   { id: 'openai_compatible', stages: ['translation'], host: 'openai_compatible', account: 'key', voiceAlone: false, takesVoice: true },

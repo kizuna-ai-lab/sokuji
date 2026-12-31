@@ -44,6 +44,14 @@ export const CLIENT_DIAGNOSTICS = {
   tts_segment_lost: { severity: 'warning' },
   /** Spoken translation has stopped; transcription and text translation go on. */
   tts_stopped: { severity: 'warning' },
+  /** The speech service refused the user's key: nothing more is read aloud this session. */
+  tts_key_refused: { severity: 'warning' },
+  /** The user's account at the speech service has no credit left; sentences go unread until it has. */
+  tts_no_credit: { severity: 'warning' },
+  /** The speech service is limiting requests: some sentences go unread. */
+  tts_rate_limited: { severity: 'warning' },
+  /** The speech service did not answer, or broke off: some sentences go unread. */
+  tts_unreachable: { severity: 'warning' },
   /** Local inference: Translation the other side hears is text only, no speech model speaking its language (#619). */
   speaker_tts_missing: { severity: 'warning' },
   /** Local inference: Translation I hear is text only, no speech model speaking my language (#619). */

@@ -690,7 +690,11 @@
       "name": "OpenAI-yhteensopiva palvelu",
       "description": "OpenRouter, DeepSeek, Ollama ja muut, antamassasi osoitteessa"
     },
-    "oneStop": "Kaikki yhdestä paikasta · ei avainta"
+    "oneStop": "Kaikki yhdestä paikasta · ei avainta",
+    "moss": {
+      "name": "MOSS",
+      "description": "Lukee käännökset ääneen MOSS-avaimellasi"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Automaattivieritys päällä",
@@ -1397,7 +1401,8 @@
         "teen": "Teini-ikäinen",
         "young": "Nuori",
         "middle_aged": "Keski-ikäinen",
-        "old": "Kypsä"
+        "old": "Kypsä",
+        "adult": "Aikuinen"
       },
       "accent": {
         "african": "Afrikkalainen",
@@ -1424,7 +1429,27 @@
         "educational": "Opetus",
         "entertainment": "Viihde",
         "narration": "Kerronta",
-        "social_media": "Sosiaalinen media"
+        "social_media": "Sosiaalinen media",
+        "advertising": "Mainonta",
+        "anime": "Anime",
+        "audio_drama": "Kuunnelma",
+        "audiobook": "Äänikirja",
+        "character_dubbing": "Hahmojen dubbaus",
+        "customer_service": "Asiakaspalvelu",
+        "dialogue_broadcast": "Dialogi ja kuulutus",
+        "digital_human": "Digitaalinen ihminen",
+        "documentary": "Dokumentti",
+        "film_tv": "Elokuva ja TV",
+        "film_tv_commentary": "Elokuvakommentointi",
+        "game": "Pelit",
+        "live_stream": "Suoratoisto",
+        "narration_knowledge": "Kerronta ja selitys",
+        "news_broadcast": "Uutiset",
+        "people": "Henkilöt",
+        "podcast": "Podcast",
+        "short_content_marketing": "Lyhyt sisältö ja markkinointi",
+        "sports": "Urheilu",
+        "trending_play": "Suosittua"
       },
       "style": {
         "breathy": "Hengittävä",
@@ -1458,10 +1483,33 @@
         "soft": "Sujuva",
         "upbeat": "Iloinen",
         "warm": "Lämmin",
-        "youthful": "Nuorekas"
+        "youthful": "Nuorekas",
+        "aloof": "Etäinen",
+        "ancient_style": "Klassinen kiinalainen",
+        "brisk": "Ripeä",
+        "cute": "Söpö",
+        "cyberpunk": "Kyberpunk",
+        "domineering_ceo": "Määräilevä pomo",
+        "funny": "Hauska",
+        "intimate": "Läheinen",
+        "lazy": "Raukea",
+        "magnetic": "Lumoava",
+        "mature_sister": "Kypsä nainen",
+        "melancholic": "Haikea",
+        "mysterious": "Salaperäinen",
+        "natural": "Luonnollinen",
+        "passionate": "Intohimoinen",
+        "professional": "Ammattimainen",
+        "scheming": "Juonitteleva",
+        "sexy": "Seksikäs",
+        "sweet": "Suloinen",
+        "tsundere": "Tsundere",
+        "villain": "Roisto"
       },
       "anyUseCase": "Kaikki käyttötarkoitukset",
-      "anyStyle": "Kaikki tyylit"
+      "anyStyle": "Kaikki tyylit",
+      "search": "Hae ääniä nimellä",
+      "clearSearch": "Tyhjennä haku"
     },
     "noneChosen": "Ääntä ei valittu",
     "defaultVoice": "Oletusääni"
@@ -1803,7 +1851,12 @@
     "address_missing": "Syötä yhteensopivan palvelun osoite kohdassa ”Tilit ja avaimet” ennen aloittamista.",
     "address_invalid": "Yhteensopivan palvelun osoitetta ei voi käyttää: {{detail}}",
     "saved_to_history": "Tallennettu historiaan: voit katsoa litteroinnin ja kirjoittaa muistiinpanoja.",
-    "saved_to_history_audio": "Tallennettu historiaan: voit toistaa sen, katsoa litteroinnin ja kirjoittaa muistiinpanoja."
+    "saved_to_history_audio": "Tallennettu historiaan: voit toistaa sen, katsoa litteroinnin ja kirjoittaa muistiinpanoja.",
+    "tts_key_refused": "{{provider}} ei hyväksynyt API-avainta, joten käännöksiä ei lueta ääneen. Tarkista avain kohdassa ”Tilit ja avaimet”.",
+    "tts_no_credit": "{{provider}}-tilin saldo on loppu, joten käännöksiä ei lueta ääneen.",
+    "tts_rate_limited": "{{provider}} rajoittaa pyyntöjä, joten joitakin lauseita ei lueta ääneen.",
+    "tts_unreachable": "Palveluun {{provider}} ei saatu yhteyttä, joten joitakin lauseita ei lueta ääneen.",
+    "site_access": "Sokuji tarvitsee luvan ottaa yhteyttä palveluun {{provider}}. Paina ”Vahvista” kohdassa ”Tilit ja avaimet” ja valitse ”Salli”."
   },
   "viewer": {
     "title": "Sokuji-tekstitys",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Käytetään tällä kertaa vain siihen, mitä toinen osapuoli sanoo.",
       "speechHowToHear": "Jos haluat sen luettavan, valitse yllä olevasta lauseesta ”kuulla”.",
       "onlyTranscribes": "Tämä istunto vain litteroi. Kytke ylhäältä ”Käännös” takaisin päälle, niin käännös palaa.",
-      "moreAfterSetup": "Muut palvelut näkyvät tässä, kun ne on otettu käyttöön kohdassa ”Tilit ja avaimet”."
+      "moreAfterSetup": "Muut palvelut näkyvät tässä, kun ne on otettu käyttöön kohdassa ”Tilit ja avaimet”.",
+      "moss": {
+        "faster": "{{model}} (nopeampi)",
+        "standIn": "MOSSilla ei ole omia ääniä tälle kielelle, joten sen lukee englantilainen ääni ja korostus voi kuulostaa vieraalta.",
+        "voicesFailed": "Joitakin ääniä ei voitu ladata. Yritä uudelleen painamalla ääniluettelon päivityspainiketta.",
+        "distance": "MOSSin palvelimet ovat Kiinassa. Mitä kauempana olet, sitä myöhemmin ääni alkaa; Euroopassa ja Amerikassa viive voi olla selvä."
+      }
     },
     "display": {
       "surface": "Mikä näkymä",

@@ -690,7 +690,11 @@
       "name": "Perkhidmatan serasi OpenAI",
       "description": "OpenRouter, DeepSeek, Ollama dan lain-lain, di alamat yang anda masukkan"
     },
-    "oneStop": "Semua dalam satu · tanpa kunci"
+    "oneStop": "Semua dalam satu · tanpa kunci",
+    "moss": {
+      "name": "MOSS",
+      "description": "Membacakan terjemahan dengan kunci MOSS anda"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Auto-skrol hidup",
@@ -1397,7 +1401,8 @@
         "teen": "Remaja",
         "young": "Muda",
         "middle_aged": "Pertengahan umur",
-        "old": "Matang"
+        "old": "Matang",
+        "adult": "Dewasa"
       },
       "accent": {
         "african": "Afrika",
@@ -1424,7 +1429,27 @@
         "educational": "Pengajaran",
         "entertainment": "Hiburan",
         "narration": "Naratif",
-        "social_media": "Media sosial"
+        "social_media": "Media sosial",
+        "advertising": "Iklan",
+        "anime": "Anime",
+        "audio_drama": "Drama audio",
+        "audiobook": "Buku audio",
+        "character_dubbing": "Alih suara watak",
+        "customer_service": "Khidmat pelanggan",
+        "dialogue_broadcast": "Dialog dan pengumuman",
+        "digital_human": "Manusia digital",
+        "documentary": "Dokumentari",
+        "film_tv": "Filem dan TV",
+        "film_tv_commentary": "Ulasan filem",
+        "game": "Permainan",
+        "live_stream": "Siaran langsung",
+        "narration_knowledge": "Penceritaan dan penerangan",
+        "news_broadcast": "Berita",
+        "people": "Tokoh",
+        "podcast": "Podcast",
+        "short_content_marketing": "Kandungan pendek dan pemasaran",
+        "sports": "Sukan",
+        "trending_play": "Popular"
       },
       "style": {
         "breathy": "Berhembus",
@@ -1458,10 +1483,33 @@
         "soft": "Halus",
         "upbeat": "Bersemangat",
         "warm": "Hangat",
-        "youthful": "Muda belia"
+        "youthful": "Muda belia",
+        "aloof": "Dingin",
+        "ancient_style": "China klasik",
+        "brisk": "Tangkas",
+        "cute": "Comel",
+        "cyberpunk": "Cyberpunk",
+        "domineering_ceo": "Bos dominan",
+        "funny": "Lucu",
+        "intimate": "Intim",
+        "lazy": "Malas",
+        "magnetic": "Memikat",
+        "mature_sister": "Wanita matang",
+        "melancholic": "Melankolik",
+        "mysterious": "Misteri",
+        "natural": "Semula jadi",
+        "passionate": "Berapi-api",
+        "professional": "Profesional",
+        "scheming": "Licik",
+        "sexy": "Seksi",
+        "sweet": "Manis",
+        "tsundere": "Tsundere",
+        "villain": "Penjahat"
       },
       "anyUseCase": "Semua kegunaan",
-      "anyStyle": "Semua gaya"
+      "anyStyle": "Semua gaya",
+      "search": "Cari suara mengikut nama",
+      "clearSearch": "Kosongkan carian"
     },
     "noneChosen": "Tiada suara dipilih",
     "defaultVoice": "Suara lalai"
@@ -1803,7 +1851,12 @@
     "address_missing": "Masukkan alamat perkhidmatan serasi dalam “Akaun dan kunci” sebelum bermula.",
     "address_invalid": "Alamat perkhidmatan serasi tidak boleh digunakan: {{detail}}",
     "saved_to_history": "Disimpan dalam Sejarah: anda boleh melihat transkrip dan menulis nota.",
-    "saved_to_history_audio": "Disimpan dalam Sejarah: anda boleh memainkannya semula, melihat transkrip dan menulis nota."
+    "saved_to_history_audio": "Disimpan dalam Sejarah: anda boleh memainkannya semula, melihat transkrip dan menulis nota.",
+    "tts_key_refused": "{{provider}} tidak menerima kunci API, jadi terjemahan tidak dibacakan. Semak kunci di “Akaun dan kunci”.",
+    "tts_no_credit": "Akaun {{provider}} kehabisan baki, jadi terjemahan tidak dibacakan.",
+    "tts_rate_limited": "{{provider}} mengehadkan permintaan, jadi sesetengah ayat tidak dibacakan.",
+    "tts_unreachable": "{{provider}} tidak dapat dihubungi, jadi sesetengah ayat tidak dibacakan.",
+    "site_access": "Sokuji memerlukan kebenaran anda untuk menyambung ke {{provider}}. Tekan “Sahkan” di “Akaun dan kunci” dan pilih “Benarkan”."
   },
   "viewer": {
     "title": "Sari kata Sokuji",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Kali ini digunakan hanya untuk apa yang dikatakan pihak lain.",
       "speechHowToHear": "Untuk dibacakan, pilih “dengar” dalam ayat di atas.",
       "onlyTranscribes": "Sesi ini hanya menyalin pertuturan. Hidupkan semula “Terjemah” di atas untuk menterjemah.",
-      "moreAfterSetup": "Perkhidmatan lain akan muncul di sini selepas disediakan dalam “Akaun dan kunci”."
+      "moreAfterSetup": "Perkhidmatan lain akan muncul di sini selepas disediakan dalam “Akaun dan kunci”.",
+      "moss": {
+        "faster": "{{model}} (lebih pantas)",
+        "standIn": "MOSS tiada suara khusus untuk bahasa ini, jadi suara Inggeris yang membacanya dan loghatnya mungkin kurang semula jadi.",
+        "voicesFailed": "Sesetengah suara tidak dapat dimuatkan. Tekan butang muat semula dalam senarai suara untuk mencuba lagi.",
+        "distance": "Pelayan MOSS berada di China. Semakin jauh anda, semakin lewat suara bermula; di Eropah dan Amerika kelewatannya mungkin ketara."
+      }
     },
     "display": {
       "surface": "Paparan mana",

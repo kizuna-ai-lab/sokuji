@@ -690,7 +690,11 @@
       "name": "OpenAI uyumlu hizmet",
       "description": "OpenRouter, DeepSeek, Ollama ve diğerleri, girdiğiniz adreste"
     },
-    "oneStop": "Tek durak · anahtarsız"
+    "oneStop": "Tek durak · anahtarsız",
+    "moss": {
+      "name": "MOSS",
+      "description": "MOSS anahtarınızla çevirileri sesli okur"
+    }
   },
   "logsPanel": {
     "autoScrollOn": "Otomatik kaydırma açık",
@@ -1397,7 +1401,8 @@
         "teen": "Ergen",
         "young": "Genç",
         "middle_aged": "Orta yaşlı",
-        "old": "Olgun"
+        "old": "Olgun",
+        "adult": "Yetişkin"
       },
       "accent": {
         "african": "Afrika",
@@ -1424,7 +1429,27 @@
         "educational": "Eğitim",
         "entertainment": "Eğlence",
         "narration": "Anlatım",
-        "social_media": "Sosyal medya"
+        "social_media": "Sosyal medya",
+        "advertising": "Reklam",
+        "anime": "Anime",
+        "audio_drama": "Sesli drama",
+        "audiobook": "Sesli kitap",
+        "character_dubbing": "Karakter dublajı",
+        "customer_service": "Müşteri hizmetleri",
+        "dialogue_broadcast": "Diyalog ve anons",
+        "digital_human": "Dijital insan",
+        "documentary": "Belgesel",
+        "film_tv": "Film ve TV",
+        "film_tv_commentary": "Film yorumu",
+        "game": "Oyun",
+        "live_stream": "Canlı yayın",
+        "narration_knowledge": "Anlatım ve açıklama",
+        "news_broadcast": "Haber",
+        "people": "Kişiler",
+        "podcast": "Podcast",
+        "short_content_marketing": "Kısa içerik ve pazarlama",
+        "sports": "Spor",
+        "trending_play": "Popüler"
       },
       "style": {
         "breathy": "Nefesli",
@@ -1458,10 +1483,33 @@
         "soft": "Yumuşak",
         "upbeat": "Neşeli",
         "warm": "Sıcak",
-        "youthful": "Genç ve dinç"
+        "youthful": "Genç ve dinç",
+        "aloof": "Mesafeli",
+        "ancient_style": "Klasik Çin",
+        "brisk": "Çevik",
+        "cute": "Sevimli",
+        "cyberpunk": "Siberpunk",
+        "domineering_ceo": "Otoriter patron",
+        "funny": "Komik",
+        "intimate": "İçten",
+        "lazy": "Tembel",
+        "magnetic": "Çekici",
+        "mature_sister": "Olgun kadın",
+        "melancholic": "Hüzünlü",
+        "mysterious": "Gizemli",
+        "natural": "Doğal",
+        "passionate": "Tutkulu",
+        "professional": "Profesyonel",
+        "scheming": "Sinsi",
+        "sexy": "Seksi",
+        "sweet": "Tatlı",
+        "tsundere": "Tsundere",
+        "villain": "Kötü karakter"
       },
       "anyUseCase": "Tüm kullanım amaçları",
-      "anyStyle": "Tüm stiller"
+      "anyStyle": "Tüm stiller",
+      "search": "Sesleri ada göre ara",
+      "clearSearch": "Aramayı temizle"
     },
     "noneChosen": "Ses seçilmedi",
     "defaultVoice": "Varsayılan ses"
@@ -1803,7 +1851,12 @@
     "address_missing": "Başlamadan önce “Hesaplar ve anahtarlar” bölümünde uyumlu hizmetin adresini girin.",
     "address_invalid": "Uyumlu hizmetin adresi kullanılamıyor: {{detail}}",
     "saved_to_history": "Geçmiş’e kaydedildi: dökümü görüntüleyebilir ve not yazabilirsiniz.",
-    "saved_to_history_audio": "Geçmiş’e kaydedildi: yeniden oynatabilir, dökümü görüntüleyebilir ve not yazabilirsiniz."
+    "saved_to_history_audio": "Geçmiş’e kaydedildi: yeniden oynatabilir, dökümü görüntüleyebilir ve not yazabilirsiniz.",
+    "tts_key_refused": "{{provider}} API anahtarını kabul etmedi, bu yüzden çeviriler sesli okunmuyor. Anahtarı “Hesaplar ve anahtarlar” bölümünde kontrol edin.",
+    "tts_no_credit": "{{provider}} hesabında bakiye kalmadı, bu yüzden çeviriler sesli okunmuyor.",
+    "tts_rate_limited": "{{provider}} istekleri sınırlıyor, bu yüzden bazı cümleler sesli okunmuyor.",
+    "tts_unreachable": "{{provider}} hizmetine ulaşılamadı, bu yüzden bazı cümleler sesli okunmuyor.",
+    "site_access": "Sokuji'nin {{provider}} hizmetine bağlanması için izniniz gerekiyor. “Hesaplar ve anahtarlar” bölümünde “Doğrula” düğmesine basın ve “İzin ver”i seçin."
   },
   "viewer": {
     "title": "Sokuji altyazıları",
@@ -2158,7 +2211,13 @@
       "usedOnlyForThem": "Bu sefer yalnızca karşı tarafın söyledikleri için kullanılır.",
       "speechHowToHear": "Sesli okunması için yukarıdaki cümlede “duymak”ı seç.",
       "onlyTranscribes": "Bu oturum yalnızca transkripsiyon yapar. Çevirmek için yukarıdan “Çeviri” seçeneğini yeniden açın.",
-      "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür."
+      "moreAfterSetup": "Diğer hizmetler “Hesaplar ve anahtarlar” bölümünde kurulduktan sonra burada görünür.",
+      "moss": {
+        "faster": "{{model}} (daha hızlı)",
+        "standIn": "MOSS'ta bu dile özel ses yok; İngilizce bir ses okur ve aksan doğal gelmeyebilir.",
+        "voicesFailed": "Bazı sesler yüklenemedi. Yeniden denemek için ses listesindeki yenile düğmesine basın.",
+        "distance": "MOSS'un sunucuları Çin'de. Ne kadar uzaktaysanız ses o kadar geç başlar; Avrupa ve Amerika'da gecikme belirgin olabilir."
+      }
     },
     "display": {
       "surface": "Hangi görünüm",

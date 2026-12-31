@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { GEMINI_TEXT_BASE_URL, OPENAI_TEXT_BASE_URL } from '../src/lib/textModel/client';
+import { MOSS_API, MOSS_SAMPLES, MOSS_SITES } from '../src/providers/moss/wire';
 import manifest from './manifest.json';
 import { deriveContentScripts, deriveSubtitleWebAccessibleMatches } from './platforms';
 
@@ -36,6 +37,13 @@ describe('manifest stays consistent with the platform registry', () => {
     const origins = manifest.content_security_policy.extension_pages.split(/[ ;]+/);
     expect(origins).toContain('https://palabra-prod-web-cdn.s3.amazonaws.com');
     expect(origins).toContain('https://*.palabra.ai');
+  });
+
+  it('asks for MOSS only when the user sets it up: required hosts would turn the extension off on update', () => {
+    expect(manifest.optional_host_permissions).toEqual([...MOSS_SITES]);
+    for (const site of MOSS_SITES) expect(manifest.host_permissions).not.toContain(site);
+    const origins = manifest.content_security_policy.extension_pages.split(/[ ;]+/);
+    expect(origins).toEqual(expect.arrayContaining([MOSS_API, MOSS_SAMPLES]));
   });
 
   it("CSP connect-src allows OpenAI's voice-sample CDN (the Realtime and Live voice preview)", () => {

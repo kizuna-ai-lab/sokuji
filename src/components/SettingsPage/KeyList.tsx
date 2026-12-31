@@ -8,6 +8,7 @@ import { addKey, chooseKey, fitsSettings, isOnlyKey, presetsUsing, removeKey, re
 import { entryLabel } from '../../lib/keys/mask';
 import { placeOf, type KeyEntry } from '../../lib/keys/types';
 import { usePresetStore } from '../../lib/presets/store';
+import { requestSiteAccess } from '../../lib/provider/siteAccess';
 import type { AnyProvider } from '../../lib/provider/types';
 import { noticeText } from '../../lib/view/noticeText';
 import { entriesOf, useKeyStore } from '../../stores/keyStore';
@@ -80,7 +81,16 @@ export function KeyList({ provider, name, disabled, detail, switchTo, renderForm
     );
   }
 
-  const choose = async (id: string) => { if (await chooseKey(provider, id) === 'done') await onCheck(); };
+  /** The browser asks for the provider's sites on the press itself, so this comes before anything is awaited. Refused, the check says so. */
+  const askSites = (sites: readonly string[]) => requestSiteAccess(sites).catch(() => false);
+  const choose = async (id: string) => {
+    if (provider.sites) await askSites(provider.sites);
+    if (await chooseKey(provider, id) === 'done') await onCheck();
+  };
+  const askAgain = async () => {
+    if (provider.sites) await askSites(provider.sites);
+    await onCheck();
+  };
   const replaceForm = (entry: KeyEntry) => {
     const names = namesOf(entry.id);
     return (
@@ -130,6 +140,9 @@ export function KeyList({ provider, name, disabled, detail, switchTo, renderForm
               )}
               {used && readiness?.state === 'not-ready' && (
                 <div className="validation-message error">{noticeText(t, { code: readiness.code, params: readiness.params, message: readiness.reason })}</div>
+              )}
+              {used && readiness?.state === 'not-ready' && readiness.code === 'site_access' && (
+                <button type="button" className="key-list__button" disabled={off} onClick={() => void askAgain()}>{t('simpleSettings.validate')}</button>
               )}
               {asked('replace', entry) && replaceForm(entry)}
               {asked('remove', entry) && confirmRemoval(entry)}
