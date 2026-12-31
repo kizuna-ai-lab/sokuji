@@ -183,7 +183,9 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
     );
   }
   const chosenId = provider?.id ?? KIZUNA_POLISH;
-  const needsSignIn = kizunaOffered && !auth.signedIn ? { needs: t('settingsPage.lineup.needsSignIn', 'needs a sign-in') } : {};
+  // Still loading (or its check failed offline) is no signed-out answer (`useAuthContext`).
+  const signInLoading = auth.loaded === false;
+  const needsSignIn = kizunaOffered && !signInLoading && !auth.signedIn ? { needs: t('settingsPage.lineup.needsSignIn', 'needs a sign-in') } : {};
   return (
     <div className={`lineup-stage lineup-optimize${blocked || notTranslated ? ' is-dim' : ''}`} id="lineup-optimize-section">
       <div className="lineup-stage__row">
@@ -216,7 +218,12 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
       {!blocked && !notTranslated && (
         <>
           {leavesDeviceNote}
-          {kizuna && !auth.signedIn ? (
+          {kizuna && signInLoading ? (
+            <p className="lineup-optimize__note">
+              <Info size={14} aria-hidden="true" />
+              <span>{t('update.checking', 'Checking...')}</span>
+            </p>
+          ) : kizuna && !auth.signedIn ? (
             <p className="lineup-optimize__note">
               <Info size={14} aria-hidden="true" />
               <span>{t('simpleConfig.optimizeSpeechKizunaSignIn', 'Sign in to have Kizuna AI polish translations. Until then they are used as they are.')}</span>

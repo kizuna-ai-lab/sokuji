@@ -27,8 +27,8 @@ vi.mock('../../app/loadStores', async (importOriginal) => ({
   prepareSpeechOptimize: (...args: unknown[]) => optimizePrepMock.prepare(...args),
 }));
 
-const signIn = vi.hoisted(() => ({ signedIn: false }));
-vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: signIn.signedIn, getToken: async () => null }) }));
+const signIn = vi.hoisted(() => ({ signedIn: false, loaded: true }));
+vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: signIn.signedIn, loaded: signIn.loaded, getToken: async () => null }) }));
 
 import useAudioStore from '../../stores/audioStore';
 import { useProviderStore } from '../../stores/providerStore';
@@ -442,6 +442,19 @@ describe('optimize recipient preparation cancellation', () => {
     expect(screen.getByText(/through Kizuna AI’s server to OpenAI.*paid from your balance.*Cloudflare/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /options/ })).toBeNull();
     signIn.signedIn = false;
+  });
+
+  it('asks for no sign-in while the sign-in is still loading', () => {
+    useSettingsStore.setState({ optimizeSpeechProvider: 'kizunaai_openai' });
+    signIn.loaded = false;
+    try {
+      mount();
+      expect(screen.getByText('Checking...')).toBeInTheDocument();
+      expect(screen.queryByText(/Sign in to have Kizuna AI/)).toBeNull();
+      expect(screen.getAllByRole('option')[0]).not.toHaveTextContent('needs a sign-in');
+    } finally {
+      signIn.loaded = true;
+    }
   });
 
   it('says when the instructions are longer than Kizuna AI takes', () => {
