@@ -41,7 +41,14 @@ export interface SonioxSettings {
   endpointLatencyAdjustmentLevel: number;
   /** max_endpoint_delay_ms, 500..3000; 2000 = the server default. */
   endpointMaxDelayMs: number;
+  /** Under a held key (push-to-talk, push-to-translate) Soniox still ends sentences at pauses; off, the key alone does. A shared socket always detects, whatever is stored. */
+  endpointsWhileHeld: boolean;
+  /** How long translated text that ended no sentence waits for more words before it is read aloud, 200..2000. */
+  speechWaitMs: number;
 }
+
+/** The wait's default and range, ms: above the gaps inside one burst of text, below the 3 s idle cut (`ttsStream.ts`). */
+export const SPEECH_WAIT_MS = { min: 200, max: 2000, initial: 400 } as const;
 
 export const SONIOX_DEFAULTS: SonioxSettings = {
   region: DEFAULT_SONIOX_REGION,
@@ -56,10 +63,12 @@ export const SONIOX_DEFAULTS: SonioxSettings = {
   endpointSensitivity: 0,
   endpointLatencyAdjustmentLevel: 0,
   endpointMaxDelayMs: 2000,
+  endpointsWhileHeld: false,
+  speechWaitMs: SPEECH_WAIT_MS.initial,
 };
 
 type StringField = 'voice' | 'voiceEu' | 'voiceJp' | 'voiceIn';
-type NumberField = 'endpointSensitivity' | 'endpointLatencyAdjustmentLevel' | 'endpointMaxDelayMs';
+type NumberField = 'endpointSensitivity' | 'endpointLatencyAdjustmentLevel' | 'endpointMaxDelayMs' | 'speechWaitMs';
 
 /** What was stored, made valid field by field; clamping stays in `build`, as the old descriptor did. Nothing is written back. */
 export function migrateSonioxSettings(stored: Readonly<Record<string, unknown>>): SonioxSettings {
@@ -84,6 +93,8 @@ export function migrateSonioxSettings(stored: Readonly<Record<string, unknown>>)
     endpointSensitivity: num('endpointSensitivity'),
     endpointLatencyAdjustmentLevel: num('endpointLatencyAdjustmentLevel'),
     endpointMaxDelayMs: num('endpointMaxDelayMs'),
+    endpointsWhileHeld: typeof stored.endpointsWhileHeld === 'boolean' ? stored.endpointsWhileHeld : SONIOX_DEFAULTS.endpointsWhileHeld,
+    speechWaitMs: num('speechWaitMs'),
   };
 }
 

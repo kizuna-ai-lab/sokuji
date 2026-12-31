@@ -298,6 +298,13 @@ describe('SonioxSttStream', () => {
     expect('max_endpoint_delay_ms' in first).toBe(false);
   });
 
+  it('endpoint detection off sends no tuning, which only shapes detection', async () => {
+    const { ws } = await openStream({ ...CONFIG, endpointDetection: false, endpointSensitivity: 0.4, endpointLatencyAdjustmentLevel: 2, endpointMaxDelayMs: 500 });
+    const first = JSON.parse(ws.sent[0] as string);
+    expect(first.enable_endpoint_detection).toBe(false);
+    expect(Object.keys(first).filter((k) => k !== 'enable_endpoint_detection' && k.includes('endpoint'))).toEqual([]);
+  });
+
   it('includes enable_speaker_diarization when configured', async () => {
     const { ws } = await openStream({ ...CONFIG, enableSpeakerDiarization: true });
     const first = JSON.parse(ws.sent[0] as string);

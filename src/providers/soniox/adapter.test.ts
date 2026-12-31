@@ -346,6 +346,64 @@ describe('the Soniox adapter: one leg', () => {
     expect(refs('segmentClosed')).toEqual([1, 2]);
   });
 
+  describe('the key alone ends an utterance', () => {
+    const MANUAL: SessionContext = { ...AUTO_CTX, turns: 'manual' };
+    const voice = () => new Int16Array(2_400).fill(3_000);
+    const quiet = () => new Int16Array(2_400);
+    const send = (session: { appendAudio(pcm: Int16Array): void }, chunk: () => Int16Array, n: number) => { for (let i = 0; i < n; i++) session.appendAudio(chunk()); };
+
+    it('turns endpoint detection off, on a reconnected socket too; Auto keeps it', async () => {
+      const h = await live({ context: MANUAL, settings: { endpointSensitivity: 0.4 } });
+      await reconnectOnce(h);
+      const configs = h.sttSockets().map((s) => s.sentJson<Json>()[0]);
+      expect(configs.map((c) => c.enable_endpoint_detection)).toEqual([false, false]);
+      expect(configs[0]).not.toHaveProperty('endpoint_sensitivity');
+      expect((await live()).stt().sentJson<Json>()[0].enable_endpoint_detection).toBe(true);
+    });
+
+    it('with the setting on, a held key changes nothing: endpoint detection stays, with its tuning, and quiet finalizes nothing', async () => {
+      const h = await live({ context: MANUAL, settings: { endpointsWhileHeld: true, endpointSensitivity: 0.4 } });
+      expect(h.stt().sentJson<Json>()[0]).toMatchObject({ enable_endpoint_detection: true, endpoint_sensitivity: 0.4 });
+      send(h.session, voice, 5);
+      send(h.session, quiet, 30);
+      h.session.cancelTurn();
+      expect(h.frames('stt.finalize')).toEqual([]);
+    });
+
+    it('a cancelled press finalizes: a word too short to count as a turn still closes. Auto sends nothing', async () => {
+      const manual = await live({ context: MANUAL });
+      manual.session.cancelTurn();
+      expect(manual.frames('stt.finalize')).toHaveLength(1);
+      const auto = await live();
+      auto.session.cancelTurn();
+      expect(auto.frames('stt.finalize')).toEqual([]);
+    });
+
+    it('a key held 1.2 s past the last voice finalizes once, and again only after more voice', async () => {
+      const { session, frames } = await live({ context: MANUAL });
+      send(session, quiet, 20);
+      expect(frames('stt.finalize')).toEqual([]);
+      send(session, voice, 5);
+      send(session, quiet, 11);
+      expect(frames('stt.finalize')).toEqual([]);
+      send(session, quiet, 20);
+      expect(frames('stt.finalize')).toHaveLength(1);
+      send(session, voice, 5);
+      send(session, quiet, 12);
+      expect(frames('stt.finalize')).toHaveLength(2);
+    });
+
+    it('a shorter pause inside a sentence starts the count over; Auto never finalizes on quiet', async () => {
+      const { session, frames } = await live({ context: MANUAL });
+      for (let i = 0; i < 3; i++) { send(session, voice, 5); send(session, quiet, 10); }
+      expect(frames('stt.finalize')).toEqual([]);
+      const auto = await live();
+      send(auto.session, voice, 5);
+      send(auto.session, quiet, 30);
+      expect(auto.frames('stt.finalize')).toEqual([]);
+    });
+  });
+
   it('the keepalive covers the silence between presses', async () => {
     const { stt, clock } = await live({ context: { ...AUTO_CTX, turns: 'manual' } });
     expect(stt().sentJson()).not.toContainEqual({ type: 'keepalive' });

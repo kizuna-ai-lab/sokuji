@@ -11,7 +11,7 @@ import { reportWarning } from '../../lib/diagnostics/report';
 import { wordsFor } from '../../lib/words/forService';
 import type { SessionWords, SharedSettings } from '../../lib/run/types';
 import { SONIOX_TTS_MODEL } from '../../lib/soniox/ttsCatalog';
-import { participantVoiceFor, sonioxSharedBoth, sonioxSpeakerVoice, type SonioxSettings } from './settings';
+import { SPEECH_WAIT_MS, participantVoiceFor, sonioxSharedBoth, sonioxSpeakerVoice, type SonioxSettings } from './settings';
 import { SONIOX_STT_MODEL } from './sttStream';
 
 /** The STT config frame's `context`, wire-shaped. */
@@ -29,6 +29,8 @@ export interface SonioxConfig {
     endpointSensitivity: number;
     endpointLatencyAdjustmentLevel: number;
     endpointMaxDelayMs: number;
+    /** Endpoint detection stays on under a held key (the setting). Absent: the key alone ends an utterance. */
+    endpointsWhileHeld?: true;
     /** Ask for agent text on this leg's socket: the speaker's leg, whose socket hears the microphone, in a run that speaks with the agent text setting on at Start (§4.3); split Both strips it (`startSplit`). Absent: off. */
     agentText?: true;
   };
@@ -71,15 +73,15 @@ export function sonioxContext(words: SessionWords | undefined, o: { translations
   return Object.keys(wire).length > 0 ? wire : undefined;
 }
 
-/** What one leg's speech is asked with: its voice and its speaking speed. */
-export interface SonioxTtsConfig { voice: string; speed: number }
+/** What one leg's speech is asked with: its voice, its speaking speed, and how long unfinished text waits for more words (absent: the stream's own default). */
+export interface SonioxTtsConfig { voice: string; speed: number; waitMs?: number }
 
 /** A leg's own voice and speed: the participant's voice on the participant's leg. */
 export function sonioxTts(context: SessionContext, s: SonioxSettings, shared: SharedSettings): SonioxTtsConfig {
   const speakerVoice = sonioxSpeakerVoice(s);
   // Chosen here, by leg: a lone leg's adapter session cannot tell which leg it serves.
   const voice = shared.reversed(context.direction) ? participantVoiceFor(s, speakerVoice) : speakerVoice;
-  return { voice, speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.7, max: 1.3 }) };
+  return { voice, speed: engineSpeedFor(shared.speed ?? SPEED_DEFAULTS, { min: 0.7, max: 1.3 }), waitMs: Math.round(clampNumber(s.speechWaitMs, SPEECH_WAIT_MS.min, SPEECH_WAIT_MS.max, SPEECH_WAIT_MS.initial)) };
 }
 
 /** The model a leg's speech names. */
@@ -96,6 +98,7 @@ function configWith(wire: SonioxWireContext | undefined, context: SessionContext
       endpointSensitivity: clampNumber(s.endpointSensitivity, -1, 1, 0),
       endpointLatencyAdjustmentLevel: Math.round(clampNumber(s.endpointLatencyAdjustmentLevel, 0, 3, 0)),
       endpointMaxDelayMs: Math.round(clampNumber(s.endpointMaxDelayMs, 500, 3000, 2000)),
+      ...(s.endpointsWhileHeld ? { endpointsWhileHeld: true as const } : {}),
       // The narrow rule (spec 2026-11-05 §4.3): the flag alone made Soniox drop talk-over turns when speech echoed into the microphone, so only with the setting on.
       ...(!shared.reversed(context.direction) && shared.speaks === true && s.agentText === true && shared.sidesDiffer !== true ? { agentText: true as const } : {}),
     },

@@ -99,6 +99,7 @@ function startSonioxSpeech(openSocket: OpenSocket, request: SpeechStartRequest<S
     clientReferenceId: credentials.clientReferenceId,
     voice: config.voice,
     speed: config.speed,
+    waitMs: config.waitMs,
     ...(request.pacing ? { pacing: request.pacing } : {}),
     events: own,
     clock: request.clock,

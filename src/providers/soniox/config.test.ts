@@ -45,6 +45,11 @@ describe('buildSoniox — stt', () => {
     expect(buildSoniox(AUTO_CTX, old, SHARED).stt.context).toBeUndefined();
   });
 
+  it('says that endpoints stay on under a held key only when the setting asks for it', () => {
+    expect(build().stt).not.toHaveProperty('endpointsWhileHeld');
+    expect(build({ endpointsWhileHeld: true }).stt.endpointsWhileHeld).toBe(true);
+  });
+
   it('clamps the knobs, rounds the integer ones, and falls back on non-finite input', () => {
     const hi = build({ endpointSensitivity: 5, endpointLatencyAdjustmentLevel: 2.6, endpointMaxDelayMs: 99_999 });
     expect(hi.stt.endpointSensitivity).toBe(1);
@@ -71,12 +76,16 @@ describe('buildSoniox — stt', () => {
 describe('sonioxTts: the voice and speed of a leg\'s speech', () => {
   it("is the leg's voice: the region's for the speaker, the participant's own for the participant", () => {
     const speaker: SessionContext = { ...AUTO_CTX, direction: { source: 'en', target: 'ja' } };
-    expect(voice({ region: 'jp', voiceJp: 'Clone-UUID' }, speaker)).toEqual({ voice: 'Clone-UUID', speed: 1 });
-    expect(voice({ region: 'jp', voiceJp: 'Clone-UUID' })).toEqual({ voice: 'Grace', speed: 1 });
-    expect(voice({ region: 'in', voiceIn: 'Clone-IN' }, speaker)).toEqual({ voice: 'Clone-IN', speed: 1 });
+    expect(voice({ region: 'jp', voiceJp: 'Clone-UUID' }, speaker)).toEqual({ voice: 'Clone-UUID', speed: 1, waitMs: 400 });
+    expect(voice({ region: 'jp', voiceJp: 'Clone-UUID' })).toEqual({ voice: 'Grace', speed: 1, waitMs: 400 });
+    expect(voice({ region: 'in', voiceIn: 'Clone-IN' }, speaker)).toEqual({ voice: 'Clone-IN', speed: 1, waitMs: 400 });
     expect(voice({ region: 'eu', voiceEu: '' }, speaker).voice).toBe('Adrian');
     // The participant's choice is the speaker's own: the other default.
     expect(voice({ voice: 'Grace' }).voice).toBe('Adrian');
+  });
+
+  it('waits for more words as long as the setting says, within 200 to 2000 ms', () => {
+    expect([undefined, 700, 10, 9_999, Number.NaN].map((v) => voice(v === undefined ? {} : { speechWaitMs: v }).waitMs)).toEqual([400, 700, 200, 2000, 400]);
   });
 
   it('speaks at the fixed speed within its 0.7–1.3 range; in auto, at 1', () => {

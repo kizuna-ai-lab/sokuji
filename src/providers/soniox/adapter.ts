@@ -31,6 +31,7 @@ import type { LegName } from '../../lib/conversation/types';
 import { describeCause } from '../../lib/diagnostics/describeCause';
 import { AUTO } from '../../lib/provider/languages';
 import { closeCodeAction, createReconnector, refusalResult, reissueFailed, type AttemptResult, type DropInfo, type GiveUp, type Reconnector } from '../../lib/session/reconnect';
+import { isVoiced } from '../../lib/session/turn';
 import { PcmMixer } from './pcmMixer';
 import { SonioxSideTracker } from './sideTracker';
 import { nativeSocket, type OpenSocket } from './socket';
@@ -59,6 +60,8 @@ function inAppCodes(token: SonioxToken): SonioxToken {
 export const SONIOX_STALL_MS = 5_000;
 /** How often the stall watchdog looks, and how recent our audio must be for the server's silence to count. */
 const STALL_CHECK_MS = 1_000;
+/** Quiet under a held key that ends the utterance: longer than a pause inside a sentence (Soniox kept one whole across 1 s, measured in Korean). */
+const HELD_QUIET_SAMPLES = SAMPLE_RATE * 1.2;
 /** How long a reissued key may open a socket from when it was issued: the backend's start window. */
 const REISSUED_KEY_WINDOW_MS = 10_000;
 /** A managed key whose socket never opened serves the next attempt until this long before its window ends (§4.2). */
@@ -183,6 +186,8 @@ class SonioxCore {
   private lastAudioAt = -Infinity;
   /** What the server's silence counts from: the socket's open, its last frame, or our audio resuming after a pause. */
   private quietSince = 0;
+  /** Quiet samples since the last voice, where the key ends turns; null when nothing was said since the last finalize. */
+  private quietSamples: number | null = null;
   /** Shared Both only: which side an utterance is (`sideTracker.ts`), fed by the frames actually sent. */
   private readonly tracker: SonioxSideTracker | null;
   /** Shared Both only: the speaker as channel A, the participant as B, 100-ms frames at 0.5 gain (`SonioxClient.ts:400-417`). */
@@ -304,8 +309,8 @@ class SonioxCore {
       appendText: () => {},
       beginTurn: () => {},
       endTurn: () => this.endTurn(name),
-      // A press with no voice sent nothing; what the server still decodes closes on its own endpoint.
-      cancelTurn: () => {},
+      // A press with little voice adds nothing to end; what the server still decodes closes on its own endpoint, or here when it has none.
+      cancelTurn: () => { if (this.keyEndsTurns()) this.endTurn(name); },
       stop: () => this.stop(),
       agentText: (text, endOfSegment) => this.agentText(text, endOfSegment),
     };
@@ -363,6 +368,32 @@ class SonioxCore {
     this.stt.sendAudio(pcm);
     this.sentClocks.get(this.stt)?.sent(pcm.length, SAMPLE_RATE);
     this.audioSent();
+    if (this.keyEndsTurns()) this.finalizeWhenQuiet(this.stt, pcm);
+  }
+
+  /**
+   * The key alone ends an utterance: Soniox's endpoint detection cuts a sentence at a short pause, and each half is then
+   * translated by itself. A shared socket keeps it, since the other side has no key, and so does a user who asks for it.
+   */
+  private keyEndsTurns(): boolean {
+    return !this.o.shared && this.o.primary.context.turns === 'manual' && !this.o.primary.config.stt.endpointsWhileHeld;
+  }
+
+  /** A key still held after the sentence ended: its last words would otherwise wait for the release. Once per quiet. */
+  private finalizeWhenQuiet(stt: SonioxSttStream, pcm: Int16Array): void {
+    if (isVoiced(pcm)) {
+      this.quietSamples = 0;
+      return;
+    }
+    if (this.quietSamples === null) return;
+    this.quietSamples += pcm.length;
+    if (this.quietSamples >= HELD_QUIET_SAMPLES) this.finalize(stt);
+  }
+
+  private finalize(stt: SonioxSttStream): void {
+    this.quietSamples = null;
+    stt.finalize();
+    this.frame('out', 'stt.finalize');
   }
 
   /** Audio went out on an open socket: the stall watchdog's half of the evidence. */
@@ -376,8 +407,7 @@ class SonioxCore {
   /** Manual turns end with `finalize` (ruling 5); the socket's own leg holds the key. */
   private endTurn(name: LegName): void {
     if (this.ended || name !== this.o.legs[0].name || !this.stt?.isOpen()) return;
-    this.stt.finalize();
-    this.frame('out', 'stt.finalize');
+    this.finalize(this.stt);
   }
 
   /** The STT config frame: a pure function of the request and the current key, so a reconnect on the same key sends it byte for byte again. */
@@ -404,6 +434,7 @@ class SonioxCore {
       // The shared socket always labels its people, to tell the sides apart; the participant's own one-way socket does unless speaker labels are off.
       ...(this.o.shared || config.diarize ? { enableSpeakerDiarization: true } : {}),
       ...(config.stt.context ? { context: config.stt.context } : {}),
+      ...(this.keyEndsTurns() ? { endpointDetection: false as const } : {}),
       endpointSensitivity: config.stt.endpointSensitivity,
       endpointLatencyAdjustmentLevel: config.stt.endpointLatencyAdjustmentLevel,
       endpointMaxDelayMs: config.stt.endpointMaxDelayMs,

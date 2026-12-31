@@ -9,7 +9,7 @@ import { regionOptionLabel, useRegionLatencies } from '../../components/Region/r
 import { requestRegionChange } from '../../lib/region/regionChange';
 import { asSonioxRegion, SONIOX_REGION_LABELS, SONIOX_REGIONS } from '../../lib/soniox/regions';
 import { SonioxVoiceField, useByokVoiceSource, type VoiceSourceHook } from './SonioxVoiceField';
-import { sonioxSharedBoth, type SonioxSettings as S } from './settings';
+import { SPEECH_WAIT_MS, sonioxSharedBoth, type SonioxSettings as S } from './settings';
 import { ALL_STAGES, SP, TR, TR_TL } from '../../lib/lineup/types';
 import { StagePart } from '../../components/providers/stageParts';
 import { OnOffSwitch } from '../../components/providers/OnOffSwitch';
@@ -59,6 +59,10 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
     const labelsPeople = !faceToFace && legs?.includes('participant') === true;
     const sharedName = t('settings.sonioxSharedSession', 'Shared session in Both mode');
     const agentTextName = t('settings.sonioxAgentText', 'Use the read-aloud text to improve recognition');
+    // One socket for both sides detects for the other side, who has no key: on there, whatever is stored.
+    const heldEndpointsLocked = faceToFace === true || (inBoth && shared);
+    const heldEndpointsName = t('settings.sonioxHeldEndpoints', 'Split sentences automatically while the key is held');
+    const waitName = t('settings.sonioxSpeechWait', 'Wait before speaking');
     const labelsName = t('settings.sonioxSpeakerLabels', 'Speaker labels');
     return (
       <VoicePreviewContext.Provider value={preview ?? null}>
@@ -94,6 +98,25 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
 
         <StagePart stages={SP}>
         <SonioxVoiceField settings={settings} update={update} disabled={disabled} target={pair?.target ?? 'en'} pairSource={pair?.source} participantSpeaks={participantSpeaks} account={account} managed={managed} useVoiceSource={useVoiceSource} />
+
+        <div className="settings-section" id="soniox-speech-wait-section">
+          <div className="setting-item">
+            <div className="setting-label">
+              <span>
+                {waitName}
+                <Tooltip content={t('settings.sonioxSpeechWaitTooltip', 'The translation arrives a few words at a time. Words that do not yet end a sentence wait this long for more before they are read aloud.\n\nShorter: the voice starts sooner but may sound choppier. Longer: smoother, but later.\n\nA finished sentence is read at once. Applies from the next session.')} position="top">{helpIcon}</Tooltip>
+              </span>
+              <span className="setting-value">{`${(settings.speechWaitMs / 1000).toFixed(1)} s`}</span>
+            </div>
+            <input
+              aria-label={waitName}
+              type="range" min={SPEECH_WAIT_MS.min} max={SPEECH_WAIT_MS.max} step="100"
+              value={settings.speechWaitMs}
+              onChange={(e) => update({ speechWaitMs: parseInt(e.target.value, 10) })}
+              className="slider" disabled={disabled}
+            />
+          </div>
+        </div>
 
         </StagePart>
 
@@ -145,6 +168,24 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
             </div>
           </div>
         )}
+
+        {/* Last of its stage: the endpoint tuning it speaks of is drawn right below. */}
+        <div className="settings-section" id="soniox-held-endpoints-section">
+          <h2>
+            {heldEndpointsName}
+            <Tooltip content={t('settings.sonioxHeldEndpointsTooltip', 'For Push-to-Talk and Push-to-Translate.\n\nDisabled: your sentence ends when you release the key, or after 1.2 seconds of quiet, so a short pause does not cut it.\n\nEnabled: a pause also ends the sentence, as in Auto, following the endpoint tuning below. The translation may come sooner, but a sentence can be cut in the middle.\n\nApplies from the next session.')} position="top">{helpIcon}</Tooltip>
+          </h2>
+          <div className="setting-item">
+            <OnOffSwitch label={heldEndpointsName} value={heldEndpointsLocked || settings.endpointsWhileHeld} onChange={(endpointsWhileHeld) => update({ endpointsWhileHeld })} disabled={disabled || heldEndpointsLocked} />
+          </div>
+          {heldEndpointsLocked && (
+            <div className="setting-item">
+              <div className="setting-description">
+                {t('settings.sonioxHeldEndpointsShared', "With one shared session this is always on: the other side's speech needs it on the same connection. Your setting is kept.")}
+              </div>
+            </div>
+          )}
+        </div>
         </StagePart>
       </VoicePreviewContext.Provider>
     );

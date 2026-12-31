@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { SonioxTtsStream, classifyChunkEnd, TTS_SEGMENT_TIMING } from './ttsStream';
+import { SonioxTtsStream, endsSentence, TTS_SEGMENT_TIMING } from './ttsStream';
 import { SONIOX_REGIONS, sonioxHosts } from '../../lib/soniox/regions';
 
 const last = <T,>(xs: readonly T[]): T => xs[xs.length - 1];
@@ -286,8 +286,8 @@ describe('SonioxTtsStream', () => {
 // 408 (measured live 2026-09-11). keep_alive saves none of them, so every stream
 // must stay short: these are the rules that end one.
 describe('SonioxTtsStream segmenting', () => {
-  it('uses the measured timing: 1.5 s clause wait, 3 s idle cut, 8 s cap', () => {
-    expect(TTS_SEGMENT_TIMING).toEqual({ clauseWaitMs: 1500, idleMs: 3000, maxAgeMs: 8000 });
+  it('uses the measured timing: 0.4 s for held text, 3 s idle cut, 8 s cap', () => {
+    expect(TTS_SEGMENT_TIMING).toEqual({ heldMs: 400, idleMs: 3000, maxAgeMs: 8000 });
   });
 
   it('ends the segment as soon as a chunk ends a sentence; the next chunk opens the next segment after terminated', async () => {
@@ -318,33 +318,46 @@ describe('SonioxTtsStream segmenting', () => {
     expect(opened(ws)).toEqual(['utt-1-1', 'utt-2-1']);
   });
 
-  it('clause end: waits 1.5 s, then ends the segment while the server has produced no audio for it', async () => {
+  it.each(['来週は、', 'We currently work with companies'])('%s: 0.4 s without new text ends a segment the server has produced no audio for', async (text) => {
     const { t, ws } = await openTts();
-    t.sendText('来週は、', 'ja');
-    vi.advanceTimersByTime(1499);
+    t.sendText(text, 'en');
+    vi.advanceTimersByTime(399);
     expect(ended(ws)).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
-  it('clause end: new text restarts the 1.5 s wait', async () => {
-    const { t, ws } = await openTts();
-    t.sendText('来週は、', 'ja');
-    vi.advanceTimersByTime(1000);
-    t.sendText('予算と、', 'ja');
-    vi.advanceTimersByTime(1499);
+  it('waits as long as the caller asks instead of 0.4 s', async () => {
+    const t = new SonioxTtsStream({ ...OPTS, heldMs: 1200 });
+    const p = t.connect();
+    const ws = last(MockWebSocket.instances);
+    ws.open();
+    await p;
+    t.sendText('We currently', 'en');
+    vi.advanceTimersByTime(1199);
     expect(ended(ws)).toEqual([]);
     vi.advanceTimersByTime(1);
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
-  it('clause end: does not cut a segment the server is already speaking — only the 3 s idle cut applies', async () => {
+  it('new text restarts the 0.4 s wait, so one burst in several chunks stays one segment', async () => {
+    const { t, ws } = await openTts();
+    for (const text of ['We ', 'currently ', 'work ']) {
+      t.sendText(text, 'en');
+      vi.advanceTimersByTime(399);
+    }
+    expect(ended(ws)).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(ended(ws)).toEqual(['utt-1-1']);
+  });
+
+  it('does not cut a segment the server is already speaking — only the 3 s idle cut applies', async () => {
     const { t, ws } = await openTts();
     t.sendText('来週は、', 'ja');
     ws.message({ stream_id: 'utt-1-1', audio: pcmB64() });
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(2999);
     expect(ended(ws)).toEqual([]);
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(1);
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
@@ -393,7 +406,7 @@ describe('SonioxTtsStream segmenting', () => {
     expect(ended(ws)).toEqual(['utt-1-1', 'utt-1-2']);
   });
 
-  it('a digit before a period is ambiguous: a decimal continues the segment, a sentence ends it after the clause wait', async () => {
+  it('a digit before a period is ambiguous: a decimal continues the segment, a sentence ends it after the wait', async () => {
     const { t, ws } = await openTts();
     t.sendText('It rose 3.', 'en');
     expect(ended(ws)).toEqual([]);
@@ -401,7 +414,7 @@ describe('SonioxTtsStream segmenting', () => {
     t.sendText('5 percent', 'en');
     expect(last(ws.jsonSent())).toEqual({ stream_id: 'utt-1-1', text: '5 percent', text_end: false });
     t.sendText(' in 2025.', 'en');
-    vi.advanceTimersByTime(1500);
+    vi.advanceTimersByTime(400);
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
@@ -553,7 +566,7 @@ describe('SonioxTtsStream drop (Translation I hear switched off, #595)', () => {
   });
 });
 
-describe('classifyChunkEnd', () => {
+describe('endsSentence', () => {
   it.each([
     'Hello.', 'Really?', 'Wow!', 'Well…', 'Well...', 'What?!', 'Hello. ',
     'はい。', '本当？', 'すごい！', '全角．', '半角｡', '「ありがとう。」', '『完了。』', '（終わり。）',
@@ -563,19 +576,19 @@ describe('classifyChunkEnd', () => {
     'Τι κάνεις\u037E',
     'ተጠናቋል።', 'ပြီးပါပြီ။', 'Ավարտված է\u0589', 'រួចរាល់។',
   ])('%s ends a sentence', (s) => {
-    expect(classifyChunkEnd(s)).toBe('sentence');
+    expect(endsSentence(s)).toBe(true);
   });
 
   it.each([
     'Hello,', '来週は、', '首先，', 'first;', 'note:', '注意：', '以下；',
     'مرحبا،', 'قال؛', 'Τι κάνεις;', 'Ναι\u0387', 'Ναι\u00B7', 'ሰላም፣', 'ပြီး၊',
     'It rose 3.', 'in 2025.', '３．',
-  ])('%s ends a clause', (s) => {
-    expect(classifyChunkEnd(s)).toBe('clause');
+  ])('%s ends no sentence', (s) => {
+    expect(endsSentence(s)).toBe(false);
   });
 
-  it.each(['Hello', 'the vendor', 'สวัสดีครับ', '', '   ', '3.5', '¿Qué', '"quoted'])('%s ends neither', (s) => {
-    expect(classifyChunkEnd(s)).toBeNull();
+  it.each(['Hello', 'the vendor', 'สวัสดีครับ', '', '   ', '3.5', '¿Qué', '"quoted'])('%s ends none', (s) => {
+    expect(endsSentence(s)).toBe(false);
   });
 });
 

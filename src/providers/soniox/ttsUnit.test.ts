@@ -80,12 +80,12 @@ describe("Soniox's speech unit", () => {
   it("builds the leg's voice and the run's fixed speed within Soniox's range, for the speaker's leg and the participant's", () => {
     const at = (fixed: number): SharedSettings => ({ ...SHARED, speed: { mode: 'fixed', max: 1.5, fixed } });
     const cases: Array<[SonioxSettings, SharedSettings, speaker: SonioxTtsConfig, participant: SonioxTtsConfig]> = [
-      [SONIOX_DEFAULTS, SHARED, { voice: 'Adrian', speed: 1 }, { voice: 'Grace', speed: 1 }],
-      [{ ...SONIOX_DEFAULTS, voice: 'Maya', participantVoice: 'Noah' }, at(1.2), { voice: 'Maya', speed: 1.2 }, { voice: 'Noah', speed: 1.2 }],
+      [SONIOX_DEFAULTS, SHARED, { voice: 'Adrian', speed: 1, waitMs: 400 }, { voice: 'Grace', speed: 1, waitMs: 400 }],
+      [{ ...SONIOX_DEFAULTS, voice: 'Maya', participantVoice: 'Noah' }, at(1.2), { voice: 'Maya', speed: 1.2, waitMs: 400 }, { voice: 'Noah', speed: 1.2, waitMs: 400 }],
       // The participant's choice is the speaker's own: the two never sound alike.
-      [{ ...SONIOX_DEFAULTS, voice: 'Maya', participantVoice: 'Maya' }, SHARED, { voice: 'Maya', speed: 1 }, { voice: 'Grace', speed: 1 }],
-      [{ ...SONIOX_DEFAULTS, region: 'eu', voiceEu: 'Nina' }, at(2), { voice: 'Nina', speed: 1.3 }, { voice: 'Grace', speed: 1.3 }],
-      [SONIOX_DEFAULTS, at(0.5), { voice: 'Adrian', speed: 0.7 }, { voice: 'Grace', speed: 0.7 }],
+      [{ ...SONIOX_DEFAULTS, voice: 'Maya', participantVoice: 'Maya' }, SHARED, { voice: 'Maya', speed: 1, waitMs: 400 }, { voice: 'Grace', speed: 1, waitMs: 400 }],
+      [{ ...SONIOX_DEFAULTS, region: 'eu', voiceEu: 'Nina' }, at(2), { voice: 'Nina', speed: 1.3, waitMs: 400 }, { voice: 'Grace', speed: 1.3, waitMs: 400 }],
+      [SONIOX_DEFAULTS, at(0.5), { voice: 'Adrian', speed: 0.7, waitMs: 400 }, { voice: 'Grace', speed: 0.7, waitMs: 400 }],
     ];
     for (const [s, shared, speaker, participant] of cases) {
       expect(sonioxTtsUnit.build(AUTO_CTX, s, shared)).toEqual(speaker);
@@ -147,6 +147,16 @@ describe("a session of Soniox's speech unit", () => {
     expect(tts().protocols).toEqual(['soniox-api-key', 'tts-key']);
     session.speak(2, 'Hi.', [0, 3], 'en');
     expect(tts().sentJson<Json>()[0]).toMatchObject({ voice: 'Maya', speed: 1.2, model: 'tts-rt-v2', client_reference_id: 'ref-1', sample_rate: 24000 });
+  });
+
+  it('hands its text over after the configured wait', async () => {
+    const { session, tts, clock } = await setup({ config: { voice: 'Adrian', speed: 1, waitMs: 1200 } });
+    session.speak(1, 'We currently', [0, 12], 'en');
+    const ends = () => tts().sentJson<Json>().filter((m) => m.text_end === true).length;
+    clock.advance(1199);
+    expect(ends()).toBe(0);
+    clock.advance(1);
+    expect(ends()).toBe(1);
   });
 
   it("a voice-only lease's voice: its speech key, that stream's client reference, and its start reported once when the socket first opens", async () => {

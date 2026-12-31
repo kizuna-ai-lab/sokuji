@@ -60,8 +60,8 @@ export function TurnModeControl({ locked, title }: { locked: boolean; title?: st
 /**
  * The tuning of automatic turn detection of the provider whose unit
  * transcribes (its own `TurnDetection`, D18: settings belong to the
- * provider), under Auto only — push-to-talk and push-to-translate detect
- * nothing. The Summary is one line,
+ * provider), under Auto only — under push-to-talk and push-to-translate the
+ * key ends the speaker's turn (a shared Soniox socket, or its own setting, still detects). The Summary is one line,
  * a link; the Controls are a block of their own among the provider's options
  * (`ProviderTurnDetectionControls`), never drawn here. The link is the
  * settings deep link (`navigateToSettings`, target `'turn-detection-tuning'`),
