@@ -23,7 +23,7 @@ import { describeCause } from '../../lib/diagnostics/describeCause';
 import type { SonioxRegion } from '../../lib/soniox/regions';
 import { SONIOX_TTS_MODEL } from '../../lib/soniox/ttsCatalog';
 import type { OpenSocket } from './socket';
-import { classifyChunkEnd, SonioxTtsStream, type SonioxTtsErrorScope, type SonioxTtsSegmentEnd, type TextTag } from './ttsStream';
+import { endsSentence, SonioxTtsStream, type SonioxTtsErrorScope, type SonioxTtsSegmentEnd, type TextTag } from './ttsStream';
 
 export interface LegSpeechOptions {
   /** The leg this voice belongs to: named as `voice` on audio it reads for another leg's row. */
@@ -40,6 +40,8 @@ export interface LegSpeechOptions {
   clientReferenceId?: string;
   voice: string;
   speed: number;
+  /** How long text that ended no sentence waits for more words. Absent: the stream's default. */
+  waitMs?: number;
   /** Engine-side speed-up: asked at each new stream for the speed to open it at (design §6.5). Absent: the user's `speed`. */
   pacing?: EnginePacing;
   events: AdapterEvents;
@@ -135,7 +137,7 @@ export class LegSpeech {
       if (homeLeg) this.homeLegs.set(ref, homeLeg);
     }
     const continues = this.openSentence === ref;
-    this.openSentence = classifyChunkEnd(text) === 'sentence' ? null : ref;
+    this.openSentence = endsSentence(text) ? null : ref;
     if (!this.on) return;
     if (this.skipping !== null) {
       if (continues && this.skipping === ref) return;
@@ -255,7 +257,7 @@ export class LegSpeech {
 
   private newStream(): SonioxTtsStream {
     const stream = new SonioxTtsStream(
-      { apiKey: this.o.key, region: this.o.region, voice: this.o.voice, model: SONIOX_TTS_MODEL, sampleRate: SAMPLE_RATE, speed: this.o.speed, ...(this.o.pacing ? { speedFor: (ref) => this.speedFor(ref) } : {}), clientReferenceId: this.o.clientReferenceId },
+      { apiKey: this.o.key, region: this.o.region, voice: this.o.voice, model: SONIOX_TTS_MODEL, sampleRate: SAMPLE_RATE, speed: this.o.speed, heldMs: this.o.waitMs, ...(this.o.pacing ? { speedFor: (ref) => this.speedFor(ref) } : {}), clientReferenceId: this.o.clientReferenceId },
       { clock: this.o.clock, openSocket: this.o.openSocket },
     );
     stream.setHandlers({

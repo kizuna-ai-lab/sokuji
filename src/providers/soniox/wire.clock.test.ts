@@ -13,6 +13,7 @@ import { PcmMixer } from './pcmMixer';
 import { fakeSockets } from '../../lib/contract/testing/fakeSocket';
 import { createVirtualClock } from '../../lib/contract/clock';
 import { flush } from '../../lib/contract/testing/drive';
+import { b64 } from './testing';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -149,12 +150,11 @@ describe('SonioxTtsStream on the injected clock and socket', () => {
     expect(sent[sent.length - 1]).toEqual({ keep_alive: true });
   });
 
-  it('cuts a TTS segment on the clock: a clause after 1.5 s, idle after 3 s, age after 8 s', async () => {
+  it('cuts a TTS segment on the clock: held text after 0.4 s, idle after 3 s, age after 8 s', async () => {
     const textEnds = (sockets: ReturnType<typeof fakeSockets>) =>
       sockets.last().sentJson().filter((m) => typeof m === 'object' && m !== null && (m as { text_end?: boolean }).text_end === true);
 
-    // A clause end (the trailing comma) waits 1.5 s for more text, then hands
-    // the segment over since the server never spoke it.
+    // Text the server has not begun to speak is handed over after 0.4 s without more.
     {
       const sockets = fakeSockets();
       const clock = createVirtualClock(0);
@@ -163,13 +163,13 @@ describe('SonioxTtsStream on the injected clock and socket', () => {
       sockets.last().open();
       await p;
       t.sendText('Well, ', 'en');
-      clock.advance(1_499);
+      clock.advance(399);
       expect(textEnds(sockets)).toHaveLength(0);
       clock.advance(1);
       expect(textEnds(sockets)).toEqual([{ stream_id: 'utt-1-1', text: '', text_end: true }]);
     }
 
-    // No clause or sentence end: the 3 s idle cut ends the segment on its own.
+    // Already speaking: the 3 s idle cut ends the segment.
     {
       const sockets = fakeSockets();
       const clock = createVirtualClock(0);
@@ -178,6 +178,7 @@ describe('SonioxTtsStream on the injected clock and socket', () => {
       sockets.last().open();
       await p;
       t.sendText('and so', 'en');
+      sockets.last().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(240) }));
       clock.advance(2_999);
       expect(textEnds(sockets)).toHaveLength(0);
       clock.advance(1);
@@ -194,6 +195,7 @@ describe('SonioxTtsStream on the injected clock and socket', () => {
       sockets.last().open();
       await p;
       t.sendText('one', 'en');       // t = 0
+      sockets.last().receive(JSON.stringify({ stream_id: 'utt-1-1', audio: b64(240) }));
       clock.advance(2_000);
       t.sendText('two', 'en');       // t = 2 000
       clock.advance(2_000);

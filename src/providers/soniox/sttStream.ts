@@ -69,6 +69,11 @@ export interface SonioxSttConfig {
     translation_terms?: Array<{ source: string; target: string }>;
     text?: string;
   };
+  /**
+   * False: Soniox ends no utterance on its own, and only `finalize()` does. Its tuning knobs are then left out.
+   * Absent: endpoint detection is on.
+   */
+  endpointDetection?: false;
   /** endpoint_sensitivity, -1.0..1.0. 0/undefined = omit (server default). v5-only. */
   endpointSensitivity?: number;
   /** endpoint_latency_adjustment_level, 0..3. 0/undefined = omit (server default). v5-only. */
@@ -151,22 +156,23 @@ export class SonioxSttStream {
       ws.onopen = () => {
         opened = true;
         cancelTimeout();
+        const endpoints = config.endpointDetection !== false;
         ws.send(JSON.stringify({
           model: config.model,
           audio_format: 'pcm_s16le',
           sample_rate: config.sampleRate,
           num_channels: 1,
-          enable_endpoint_detection: true,
+          enable_endpoint_detection: endpoints,
           // 0 is the server default for both tuning knobs, so falsy checks
           // double as the "omit at default" rule (negative sensitivity is truthy).
-          ...(config.endpointSensitivity ? { endpoint_sensitivity: config.endpointSensitivity } : {}),
-          ...(config.endpointLatencyAdjustmentLevel
+          ...(endpoints && config.endpointSensitivity ? { endpoint_sensitivity: config.endpointSensitivity } : {}),
+          ...(endpoints && config.endpointLatencyAdjustmentLevel
             ? { endpoint_latency_adjustment_level: config.endpointLatencyAdjustmentLevel }
             : {}),
           // Max delay's server default is 2000, not 0, so its omit-at-default
           // check is an explicit comparison (issue #464: a hardcoded 500 here
           // used to cap how long the endpoint model could wait at a pause).
-          ...(config.endpointMaxDelayMs && config.endpointMaxDelayMs !== 2000
+          ...(endpoints && config.endpointMaxDelayMs && config.endpointMaxDelayMs !== 2000
             ? { max_endpoint_delay_ms: config.endpointMaxDelayMs }
             : {}),
           ...(config.context ? { context: config.context } : {}),

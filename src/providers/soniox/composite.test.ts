@@ -385,7 +385,7 @@ describe('Soniox over its text unit and its voice: one leg', () => {
     stt.receive(msg(orig('Hi there.'), tr('や')));
     session.endTurn();
     stt.receive(msg(FIN));
-    run.clock.advance(1_000);
+    run.clock.advance(300);
     stt.receive(msg(tr('あ。')));
     answer(run, 'speaker', [1200, 1200]);
     run.clock.advance(FIN_TRANSLATION_GRACE_MS);

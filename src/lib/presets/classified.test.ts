@@ -8,7 +8,7 @@ import { isPresetKey, OTHER_PAGE_FIELDS, PRESET_EXCLUDED_KEYS, PRESET_EXCLUDED_P
 // 1. Every provider field is classified. A field added to a provider fails here until it is put in the provider's
 //    list below (it is drawn on the two pages) or in OTHER_PAGE_FIELDS (it is drawn elsewhere).
 const INCLUDED: Record<string, readonly string[]> = {
-  kizunaai_soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
+  kizunaai_soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs', 'endpointsWhileHeld', 'speechWaitMs'],
   kizunaai_qwen: ['voice', 'participantVoice', 'pauseMs', 'region', 'screenContext', 'speakerLabels'],
   local_native: ['selections', 'speakerLabelsOther', 'speakerLabelsMine', 'useTemplateMode', 'systemPrompt', 'participantSystemPrompt'],
   local_inference: ['selections', 'voices', 'useTemplateMode', 'systemPrompt', 'participantSystemPrompt'],
@@ -19,7 +19,7 @@ const INCLUDED: Record<string, readonly string[]> = {
   openai: ['useTemplateMode', 'systemInstructions', 'participantSystemInstructions', 'model', 'voice', 'participantVoice', 'turnDetectionMode', 'threshold', 'prefixPadding', 'silenceDuration', 'semanticEagerness', 'maxTokens', 'transcriptModel', 'noiseReduction', 'reasoningEffort'],
   openai_translate: ['noiseReduction'],
   openai_live: ['useTemplateMode', 'systemInstructions', 'participantSystemInstructions', 'voice', 'participantVoice'],
-  soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs'],
+  soniox: ['region', 'voice', 'voiceEu', 'voiceJp', 'voiceIn', 'participantVoice', 'bothModeSharedSession', 'speakerLabels', 'agentText', 'endpointSensitivity', 'endpointLatencyAdjustmentLevel', 'endpointMaxDelayMs', 'endpointsWhileHeld', 'speechWaitMs'],
   qwen_livetranslate: ['voice', 'participantVoice', 'pauseMs', 'region', 'screenContext', 'speakerLabels'],
   palabraai: ['authMode', 'voiceId', 'participantVoiceId', 'segmentConfirmationSilenceThreshold', 'sentenceSplitterEnabled', 'translatePartialTranscriptions', 'desiredQueueLevelMs', 'maxQueueLevelMs', 'voiceName', 'participantVoiceName'],
   moss: ['model', 'voices'],

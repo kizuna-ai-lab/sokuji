@@ -34,6 +34,8 @@ describe('SONIOX_DEFAULTS', () => {
       endpointSensitivity: 0,
       endpointLatencyAdjustmentLevel: 0,
       endpointMaxDelayMs: 2000,
+      endpointsWhileHeld: false,
+      speechWaitMs: 400,
     });
   });
 });
@@ -74,6 +76,15 @@ describe('migrateSonioxSettings', () => {
     expect(migrateSonioxSettings({ ...SONIOX_DEFAULTS, agentText: false }).agentText).toBe(false);
     expect(migrateSonioxSettings({ ...SONIOX_DEFAULTS, agentText: 'no' }).agentText).toBe(true);
     expect(migrateSonioxSettings({}).agentText).toBe(true);
+  });
+
+  it('keeps a stored wait and held-key choice; anything else takes the defaults, 400 ms and off', () => {
+    const stored = migrateSonioxSettings({ ...SONIOX_DEFAULTS, speechWaitMs: 900, endpointsWhileHeld: true });
+    expect([stored.speechWaitMs, stored.endpointsWhileHeld]).toEqual([900, true]);
+    for (const bad of [{}, { speechWaitMs: '900', endpointsWhileHeld: 'yes' }]) {
+      const s = migrateSonioxSettings(bad);
+      expect([s.speechWaitMs, s.endpointsWhileHeld]).toEqual([400, false]);
+    }
   });
 });
 

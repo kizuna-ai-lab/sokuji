@@ -20,11 +20,12 @@
  *   {keep_alive} prevents none of them. So an utterance is spoken as a run of
  *   short SEGMENTS, one stream each (`utt-<utterance>-<segment>`), and a
  *   segment ends at the first of:
- *     1. a chunk that ends a sentence (classifyChunkEnd → 'sentence');
- *     2. a chunk that ends a clause, followed by clauseWaitMs with no new text
- *        while the server has produced no audio for the segment — it is
- *        holding the text, so hand it over rather than let the next clause
- *        pile on (a slow speaker otherwise hears one late lump);
+ *     1. a chunk that ends a sentence (`endsSentence`);
+ *     2. heldMs with no new text while the server has produced no audio for
+ *        the segment — it is holding the text, so hand it over rather than
+ *        let the next clause pile on. Korean to English, the first words of a
+ *        7.7 s sentence were heard 3.6 s after it began instead of 7.0 s
+ *        (measured live 2027-01-01, with the clause waits this replaced);
  *     3. idleMs with no new text, unconditionally — guards the 5.2 s kill;
  *     4. maxAgeMs after the segment's first text ARRIVED (queued or not) —
  *        guards the no-audio kill;
@@ -62,6 +63,8 @@ export interface SonioxTtsOptions {
   speed?: number;
   /** Asked at each new segment, with its ref: the speed it opens at, fixed for its life (auto speed, design §6.5). Absent: `speed`. */
   speedFor?: (ref: number | undefined) => number;
+  /** Replaces `TTS_SEGMENT_TIMING.heldMs`; keep it under `idleMs`. */
+  heldMs?: number;
   // Managed-mode only: must match the STT stream's clientReferenceId, or the
   // TTS half of the session cannot be attributed to the billing lease.
   clientReferenceId?: string;
@@ -121,8 +124,8 @@ export interface SonioxTtsStreamHandlers {
 
 /** Segment timing, measured against tts-rt-v2's kill timers (see the header). */
 export const TTS_SEGMENT_TIMING = {
-  /** After a clause end, how long to wait for more text before handing a held segment over. */
-  clauseWaitMs: 1500,
+  /** The default (a user setting, `speechWaitMs`): no new text for this long hands over a segment the server has not begun to speak. Longer than the gaps inside one burst of text. */
+  heldMs: 400,
   /** No new text for this long ends the segment — 2.2 s inside the 5.2 s kill. */
   idleMs: 3000,
   /** A segment's first text is never held longer — ~2.4 s inside the earliest no-audio kill. */
@@ -136,28 +139,23 @@ const SEGMENT_KILL_CODE = '408';
 // Sentence ends of every script tts-rt-v2 speaks, plus a few from scripts it
 // does not (Ethiopic, Myanmar, Khmer, Armenian) that cannot occur by accident.
 // U+037E is the Greek question mark; Greek text written with an ASCII ';'
-// falls under CLAUSE_END instead, where a wrong guess costs only clauseWaitMs.
-// U+037E and U+0387 (Greek ano teleia) are written as escapes because NFC —
-// and many editors — fold them into ';' and U+00B7; CLAUSE_END lists both dots.
+// is no sentence end here, where a wrong guess costs only heldMs.
+// U+037E is written as an escape because NFC — and many editors — fold it into ';'.
 const SENTENCE_END = new Set([...'.!?…‼⁇⁈⁉‽。！？．｡؟۔।॥።፧။។։⋯', '\u037E']);
-const CLAUSE_END = new Set([...',،؛;:、，；：፣၊', '\u00B7', '\u0387']);
 // Quotes and brackets that may follow a sentence end: 「…です。」, "yes."
 const CLOSERS = new Set([...'"\'”’»›)]}」』）］】〉》〕〗｣']);
 // A period after a digit may be a decimal point split across two chunks
-// ("3." + "5") — treated as a clause end, so the next chunk can still join.
+// ("3." + "5") — not a sentence end, so the next chunk can still join.
 const DECIMAL_POINTS = new Set(['.', '．']);
 
-/** How a translation chunk ends: a full sentence, a clause, or neither. */
-export function classifyChunkEnd(text: string): 'sentence' | 'clause' | null {
+/** Whether a translation chunk ends a full sentence. */
+export function endsSentence(text: string): boolean {
   const chars = [...text];
   let i = chars.length - 1;
   while (i >= 0 && (CLOSERS.has(chars[i]) || /\s/u.test(chars[i]))) i--;
-  if (i < 0) return null;
-  const last = chars[i];
-  if (DECIMAL_POINTS.has(last) && i > 0 && /\p{Nd}/u.test(chars[i - 1])) return 'clause';
-  if (SENTENCE_END.has(last)) return 'sentence';
-  if (CLAUSE_END.has(last)) return 'clause';
-  return null;
+  if (i < 0) return false;
+  if (DECIMAL_POINTS.has(chars[i]) && i > 0 && /\p{Nd}/u.test(chars[i - 1])) return false;
+  return SENTENCE_END.has(chars[i]);
 }
 
 interface QueuedItem {
@@ -199,7 +197,7 @@ export class SonioxTtsStream {
   private utteranceCounter = 0;
   private segmentCounter = 0;
   private utteranceOpen = false;        // the next segment continues the current utterance
-  private clauseTimer: (() => void) | null = null;
+  private heldTimer: (() => void) | null = null;
   private idleTimer: (() => void) | null = null;
   private maxAgeTimer: (() => void) | null = null;
   private intentionalClose = false;
@@ -402,20 +400,17 @@ export class SonioxTtsStream {
 
   /** Apply rules 1–3 of the header after a chunk was sent. */
   private scheduleSegmentEnd(text: string): void {
-    this.clearTimer('clauseTimer');
+    this.clearTimer('heldTimer');
     this.clearTimer('idleTimer');
-    const end = classifyChunkEnd(text);
-    if (end === 'sentence') {
+    if (endsSentence(text)) {
       this.endSegment();
       return;
     }
     const id = this.activeStreamId;
-    if (end === 'clause') {
-      this.clauseTimer = this.clock.setTimeout(() => {
-        this.clauseTimer = null;
-        if (this.activeStreamId === id && !this.activeHasAudio) this.endSegment();
-      }, TTS_SEGMENT_TIMING.clauseWaitMs);
-    }
+    this.heldTimer = this.clock.setTimeout(() => {
+      this.heldTimer = null;
+      if (this.activeStreamId === id && !this.activeHasAudio) this.endSegment();
+    }, this.options.heldMs ?? TTS_SEGMENT_TIMING.heldMs);
     this.idleTimer = this.clock.setTimeout(() => {
       this.idleTimer = null;
       if (this.activeStreamId === id) this.endSegment();
@@ -538,7 +533,7 @@ export class SonioxTtsStream {
     this.utteranceOpen = false;
   }
 
-  private clearTimer(which: 'clauseTimer' | 'idleTimer' | 'maxAgeTimer'): void {
+  private clearTimer(which: 'heldTimer' | 'idleTimer' | 'maxAgeTimer'): void {
     const cancel = this[which];
     if (cancel) {
       cancel();
@@ -547,7 +542,7 @@ export class SonioxTtsStream {
   }
 
   private clearSegmentTimers(): void {
-    this.clearTimer('clauseTimer');
+    this.clearTimer('heldTimer');
     this.clearTimer('idleTimer');
     this.clearTimer('maxAgeTimer');
   }

@@ -25,14 +25,14 @@ const PAR: SonioxCredentials = { region: 'us', stt: 'k-par', tts: 'k-par-tts' };
 /** The app's rule (`shared.ts`): the participant's direction is the pair's reverse. */
 const BOTH_SHARED: SharedSettings = { ...SHARED, reversed: (direction) => direction.source === 'ja' };
 
-function both(o: { sharedBoth?: boolean; participantSpeaks?: boolean; abortFirst?: boolean; faceToFace?: boolean; speaks?: boolean; speakerSource?: string; settings?: Partial<SonioxSettings> } = {}) {
+function both(o: { sharedBoth?: boolean; participantSpeaks?: boolean; abortFirst?: boolean; faceToFace?: boolean; speaks?: boolean; speakerSource?: string; turns?: SessionContext['turns']; settings?: Partial<SonioxSettings> } = {}) {
   const sockets = fakeSockets();
   const { clock, timers } = trackedClock();
   const controller = new AbortController();
   if (o.abortFirst) controller.abort(new Error('cancelled'));
   const s: SonioxSettings = { ...SONIOX_DEFAULTS, bothModeSharedSession: o.sharedBoth ?? true, ...o.settings };
   const contexts: Record<LegName, SessionContext> = {
-    speaker: { direction: { source: o.speakerSource ?? 'en', target: 'ja' }, speech: true, turns: 'auto' },
+    speaker: { direction: { source: o.speakerSource ?? 'en', target: 'ja' }, speech: true, turns: o.turns ?? 'auto' },
     participant: { direction: { source: 'ja', target: o.speakerSource ?? 'en' }, speech: o.participantSpeaks ?? false, turns: 'auto' },
   };
   const rec = { speaker: recordEvents(), participant: recordEvents() };
@@ -69,6 +69,21 @@ function speak(h: Live, leg: LegName, n: number, v = 4000): void {
     h.clock.advance(100);
   }
 }
+
+describe('push-to-talk in Both', () => {
+  it('the shared socket keeps endpoint detection, which the other side needs, and a cancelled press sends nothing', async () => {
+    const h = await live({ turns: 'manual' });
+    expect(h.sttSockets().map((s) => s.sentJson<Json>()[0].enable_endpoint_detection)).toEqual([true]);
+    h.sessions.speaker.cancelTurn();
+    expect(h.of('speaker', 'frame').filter((e) => e.payload.type === 'stt.finalize')).toEqual([]);
+  });
+
+  it("split: only the speaker's own socket turns it off", async () => {
+    const h = await live({ turns: 'manual', sharedBoth: false });
+    const byTarget = h.sttSockets().map((s) => { const c = s.sentJson<Json>()[0]; return [(c.translation as Json).target_language, c.enable_endpoint_detection]; });
+    expect(byTarget).toEqual([['ja', false], ['en', true]]);
+  });
+});
 
 /** The refs that opened in a leg's log. */
 const opened = (h: Live, leg: LegName) => h.of(leg, 'segmentOpened').map((e) => e.payload.ref);

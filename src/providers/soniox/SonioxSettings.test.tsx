@@ -182,6 +182,73 @@ describe('createSonioxSettingsView', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
+  describe('the wait before speaking', () => {
+    const slider = () => section('soniox-speech-wait-section').getByRole('slider', { name: 'Wait before speaking' }) as HTMLInputElement;
+
+    it('is a slider from 0.2 to 2 s that says its value and writes milliseconds', () => {
+      const update = vi.fn();
+      render(<BYOK {...props({ update })} />);
+      expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['200', '2000', '100', '400']);
+      expect(document.getElementById('soniox-speech-wait-section')!.querySelector('.setting-value')!.textContent).toBe('0.4 s');
+      fireEvent.change(slider(), { target: { value: '700' } });
+      expect(update).toHaveBeenCalledWith({ speechWaitMs: 700 });
+    });
+
+    it('locks during a run', () => {
+      render(<BYOK {...props({ disabled: true })} />);
+      expect(slider()).toBeDisabled();
+    });
+  });
+
+  describe('sentence splitting under a held key', () => {
+    const NAME = 'Split sentences automatically while the key is held';
+    const held = () => section('soniox-held-endpoints-section').getByRole('switch', { name: NAME });
+
+    it('is off, and a click turns it on', () => {
+      const update = vi.fn();
+      render(<BYOK {...props({ update, legs: ['speaker'] })} />);
+      expect(held()).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(held());
+      expect(update).toHaveBeenCalledWith({ endpointsWhileHeld: true });
+    });
+
+    it.each([['shared Both', { settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true } }], ['face-to-face', { faceToFace: true }]])('%s: on and locked, with the reason written out', (_name, patch) => {
+      const update = vi.fn();
+      render(<BYOK {...props({ update, ...patch })} />);
+      expect(held()).toHaveAttribute('aria-checked', 'true');
+      expect(held()).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(held());
+      expect(update).not.toHaveBeenCalled();
+      expect(document.getElementById('soniox-held-endpoints-section')!.textContent).toContain('always on');
+    });
+
+    it('split Both, and one side with the shared session chosen, leave it to the user', () => {
+      const first = render(<BYOK {...props()} />);
+      expect(held()).toHaveAttribute('aria-disabled', 'false');
+      first.unmount();
+      render(<BYOK {...props({ legs: ['speaker'], settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true } })} />);
+      expect(held()).toHaveAttribute('aria-disabled', 'false');
+      expect(held()).toHaveAttribute('aria-checked', 'false');
+    });
+  });
+
+  it.each([
+    ['translates one side only', { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } }, true, 'false'],
+    ['translates neither side', { transcriptionOnly: true }, true, 'true'],
+    ['is not stored, so both sides translate', { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } }, false, 'true'],
+  ])('shared Both whose line-up %s: the held-key switch is locked only when one socket runs', (_name, sides, stored, locked) => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, ...sides };
+    useLineUpStore.setState({ lineUp, stored });
+    try {
+      render(<BYOK {...props({ settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true } })} />);
+      const held = section('soniox-held-endpoints-section').getByRole('switch', { name: 'Split sentences automatically while the key is held' });
+      expect(held).toHaveAttribute('aria-disabled', locked);
+      expect(held).toHaveAttribute('aria-checked', locked);
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
   it('transcribing for another service\'s translation, the shared-session choice is not drawn, and agent text reads as in split Both', () => {
     const stages = { transcription: 'soniox', translation: 'bing', speech: 'soniox', summarisation: null };
     useLineUpStore.setState({ lineUp: stages, stored: true });
