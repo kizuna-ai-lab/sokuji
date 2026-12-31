@@ -11,6 +11,7 @@ import { asSonioxRegion, SONIOX_REGION_LABELS, SONIOX_REGIONS } from '../../lib/
 import { SonioxVoiceField, useByokVoiceSource, type VoiceSourceHook } from './SonioxVoiceField';
 import { SPEECH_WAIT_MS, sonioxSharedBoth, type SonioxSettings as S } from './settings';
 import { ALL_STAGES, SP, TR, TR_TL } from '../../lib/lineup/types';
+import { translateSidesOf } from '../../lib/lineup/translateSides';
 import { StagePart } from '../../components/providers/stageParts';
 import { OnOffSwitch } from '../../components/providers/OnOffSwitch';
 import { useLineUpStore } from '../../stores/lineUpStore';
@@ -44,6 +45,10 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
     // Transcribing for another service's translation (the stored line-up says so): each direction has a session of
     // its own whatever the setting says, so the shared-session choice is not drawn and Both reads as split.
     const alone = useLineUpStore((st) => st.stored && st.lineUp !== null && st.lineUp.transcription === providerId && st.lineUp.translation !== providerId);
+    const sidesDiffer = useLineUpStore((st) => {
+      const sides = translateSidesOf(st.stored ? st.lineUp : null);
+      return sides.speaker !== sides.participant;
+    });
     const shared = !alone && sonioxSharedBoth(faceToFace === true, settings);
     // Split Both asks for no agent text (`startSplit`), so the setting shows off there.
     const splitBoth = inBoth && !shared;
@@ -59,8 +64,9 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
     const labelsPeople = !faceToFace && legs?.includes('participant') === true;
     const sharedName = t('settings.sonioxSharedSession', 'Shared session in Both mode');
     const agentTextName = t('settings.sonioxAgentText', 'Use the read-aloud text to improve recognition');
-    // One socket for both sides detects for the other side, who has no key: on there, whatever is stored.
-    const heldEndpointsLocked = faceToFace === true || (inBoth && shared);
+    // One socket for both sides detects for the other side, who has no key: on there, whatever is stored. Sides that
+    // differ in Translate have a socket each (`sidesDiffer` in the config), so the key's side keeps its choice.
+    const heldEndpointsLocked = (faceToFace === true || inBoth) && shared && !sidesDiffer;
     const heldEndpointsName = t('settings.sonioxHeldEndpoints', 'Split sentences automatically while the key is held');
     const waitName = t('settings.sonioxSpeechWait', 'Wait before speaking');
     const labelsName = t('settings.sonioxSpeakerLabels', 'Speaker labels');
@@ -104,7 +110,7 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
             <div className="setting-label">
               <span>
                 {waitName}
-                <Tooltip content={t('settings.sonioxSpeechWaitTooltip', 'The translation arrives a few words at a time. Words that do not yet end a sentence wait this long for more before they are read aloud.\n\nShorter: the voice starts sooner but may sound choppier. Longer: smoother, but later.\n\nA finished sentence is read at once. Applies from the next session.')} position="top">{helpIcon}</Tooltip>
+                <Tooltip content={t('settings.sonioxSpeechWaitTooltip', 'The translation arrives a few words at a time. Words that do not yet end a sentence wait up to this long for more before they are read aloud.\n\nShorter: the voice starts sooner but may sound choppier. Longer: smoother, but later.\n\nA finished sentence is read at once. Applies from the next session.')} position="top">{helpIcon}</Tooltip>
               </span>
               <span className="setting-value">{`${(settings.speechWaitMs / 1000).toFixed(1)} s`}</span>
             </div>

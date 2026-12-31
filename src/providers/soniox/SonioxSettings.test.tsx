@@ -232,6 +232,23 @@ describe('createSonioxSettingsView', () => {
     });
   });
 
+  it.each([
+    ['translates one side only', { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } }, true, 'false'],
+    ['translates neither side', { transcriptionOnly: true }, true, 'true'],
+    ['is not stored, so both sides translate', { transcriptionOnly: false, translateBySide: { speaker: true, participant: false } }, false, 'true'],
+  ])('shared Both whose line-up %s: the held-key switch is locked only when one socket runs', (_name, sides, stored, locked) => {
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, ...sides };
+    useLineUpStore.setState({ lineUp, stored });
+    try {
+      render(<BYOK {...props({ settings: { ...SONIOX_DEFAULTS, bothModeSharedSession: true } })} />);
+      const held = section('soniox-held-endpoints-section').getByRole('switch', { name: 'Split sentences automatically while the key is held' });
+      expect(held).toHaveAttribute('aria-disabled', locked);
+      expect(held).toHaveAttribute('aria-checked', locked);
+    } finally {
+      useLineUpStore.setState({ lineUp: null, stored: false });
+    }
+  });
+
   it('transcribing for another service\'s translation, the shared-session choice is not drawn, and agent text reads as in split Both', () => {
     const stages = { transcription: 'soniox', translation: 'bing', speech: 'soniox', summarisation: null };
     useLineUpStore.setState({ lineUp: stages, stored: true });
