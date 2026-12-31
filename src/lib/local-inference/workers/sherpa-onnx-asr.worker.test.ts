@@ -32,7 +32,7 @@ function fakePort(): FakePort {
 
 interface Harness {
   posted: any[];
-  calls: { createVad: number; decodes: number[]; config: any };
+  calls: { createVad: number; decodes: number[]; freed: number[]; config: any };
   send(msg: unknown): void;
   /** Runs the Emscripten ready callback the worker installed. */
   runtimeReady(): void;
@@ -42,7 +42,7 @@ interface Harness {
 /** `decodeText` is what the fake recognizer returns for a segment of `n` samples. */
 function load(decodeText: (n: number) => string = (n) => `text${n}`): Harness {
   const posted: any[] = [];
-  const calls = { createVad: 0, decodes: [] as number[], config: null as any };
+  const calls = { createVad: 0, decodes: [] as number[], freed: [] as number[], config: null as any };
   const self: any = {};
   const sandbox: any = {
     self,
@@ -61,7 +61,11 @@ function load(decodeText: (n: number) => string = (n) => `text${n}`): Harness {
       sandbox.OfflineRecognizer = class {
         constructor(config: unknown) { calls.config = config; }
         createStream() {
-          return { samples: new Float32Array(0) as Float32Array, acceptWaveform(_sr: number, s: Float32Array) { this.samples = s; }, free() {} };
+          return {
+            samples: new Float32Array(0) as Float32Array,
+            acceptWaveform(_sr: number, s: Float32Array) { this.samples = s; },
+            free() { calls.freed.push(this.samples.length); },
+          };
         }
         decode(stream: { samples: Float32Array }) { calls.decodes.push(stream.samples.length); }
         getResult(stream: { samples: Float32Array }) { return { text: decodeText(stream.samples.length) }; }
@@ -235,6 +239,7 @@ describe('sherpa-onnx worker, with a segment port', () => {
     await settle();
     await settle();
     expect(h.posted.find((m) => m.type === 'error')).toEqual({ type: 'error', error: 'ASR processing error: boom' });
+    expect(h.calls.freed).toEqual([160, 320]);
     expect(results(h).map((r) => r.seq)).toEqual([2]);
     expect(taken(port)).toEqual([1, 2]);
   });
