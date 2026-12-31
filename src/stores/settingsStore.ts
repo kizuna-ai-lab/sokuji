@@ -35,6 +35,7 @@ import {
 import { reportError, reportWarning, describeCause } from '../lib/diagnostics/report';
 import { persistSetting } from '../services/persistSetting';
 import { isTextModelProvider } from '../lib/textModel/ids';
+import { KIZUNA_POLISH } from '../lib/textModel/kizunaPolish';
 import { DEFAULT_OPTIMIZE_INSTRUCTION } from '../lib/textModel/optimize';
 import { setUsageSharing } from '../lib/usageSharing';
 import { isThemeSetting, type ThemeSetting } from '../lib/theme/theme';
@@ -525,7 +526,7 @@ async function readSessionFields(service: Pick<ISettingsService, 'getSetting'>):
     provider: ProviderConfigFactory.isProviderSupported(provider) ? provider : Provider.OPENAI,
     textOnly,
     reviewSpeech: reviewSpeech === true,
-    optimizeSpeechProvider: typeof optimizeProviderRaw === 'string' && isTextModelProvider(optimizeProviderRaw) ? optimizeProviderRaw : '',
+    optimizeSpeechProvider: typeof optimizeProviderRaw === 'string' && (isTextModelProvider(optimizeProviderRaw) || optimizeProviderRaw === KIZUNA_POLISH) ? optimizeProviderRaw : '',
     optimizeSpeechPrompt: typeof optimizePromptRaw === 'string' ? optimizePromptRaw : defaultCommonSettings.optimizeSpeechPrompt,
     keepReplayAudio,
     playbackSpeedMode: speed.mode,

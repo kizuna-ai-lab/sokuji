@@ -1,4 +1,5 @@
 // src/lib/textModel/optimize.test.ts
+import { realClock } from '../contract/clock';
 import { describe, expect, it, vi } from 'vitest';
 
 // The text models are offered on the desktop app.
@@ -600,5 +601,20 @@ describe('SpeechOptimizer', () => {
       expect(optimizer.affects('speaker')).toBe(false);
       expect(optimizer.affects('participant')).toBe(false);
     });
+  });
+});
+
+describe('polishing by Kizuna AI', () => {
+  it('gives it the sentence as data, the word list as a text model reads it, and takes its answer; a refusal keeps the translation', async () => {
+    const asked: unknown[] = [];
+    const answers = ['<translation>polished</translation>', ''];
+    const optimizer = new SpeechOptimizer({
+      clock: realClock, signal: new AbortController().signal, direction: { source: 'ja', target: 'zh' }, customPrompt: ' Be polite. ',
+      target: { polish: async (r) => { asked.push(r); return answers.shift()!; } }, heard: () => ' heard ',
+    });
+    const say = (ref: number) => new Promise<string>((resolve) => { optimizer.start('speaker', ref, 'raw', resolve); });
+    expect(await say(1)).toBe('polished');
+    expect(await say(2)).toBe('raw');
+    expect(asked[0]).toEqual({ source: 'ja', target: 'zh', instruction: 'Be polite.', background: '', terms: [], translations: [], heard: 'heard', text: 'raw' });
   });
 });

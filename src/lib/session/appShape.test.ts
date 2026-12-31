@@ -13,10 +13,11 @@ vi.mock('../../services/ServiceFactory', () => ({
 // isElectron alone would not reach it, since getEnvironment's own internal
 // call to isElectron() resolves within environment.ts's module scope, not
 // through this mock's exported binding.
+const kizunaOn = vi.hoisted(() => ({ value: true }));
 const environment = vi.hoisted(() => ({ value: 'web' as 'web' | 'electron' | 'extension' }));
 vi.mock('../../utils/environment', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../utils/environment')>();
-  return { ...actual, getEnvironment: () => environment.value };
+  return { ...actual, getEnvironment: () => environment.value, isKizunaAIEnabled: () => kizunaOn.value };
 });
 
 import type { AnyProvider, CheckContext } from '../provider/types';
@@ -197,6 +198,22 @@ describe('readShapeFromStores — the line-up id that serves each stage', () => 
     useLineUpStore.setState({ lineUp: bingAndEdge, stored: true });
     expect(readShapeFromStores(auth)!.lineUp).toEqual({ transcription: 'local_inference', translation: 'bing', speech: 'edge' });
     expect(readShapeFromStores(auth)!.lineUpStored).toBe(true);
+  });
+
+  it('polishes with Kizuna AI only signed in, and only in a build that offers it', () => {
+    useProviderStore.setState({ entries: { local_inference: localEntry, bing: entryOf('bing'), edge: entryOf('edge') } });
+    useLineUpStore.setState({ lineUp: bingAndEdge, stored: true });
+    useSettingsStore.setState({ optimizeSpeechProvider: 'kizunaai_openai' });
+    const signedIn = { signedIn: true, getToken: async () => 'tok' };
+    try {
+      expect(readShapeFromStores(signedIn)!.optimizeModel).toMatchObject({ polish: expect.any(Function) });
+      expect(readShapeFromStores(auth)!.optimizeModel).toBeUndefined();
+      kizunaOn.value = false;
+      expect(readShapeFromStores(signedIn)!.optimizeModel).toBeUndefined();
+    } finally {
+      kizunaOn.value = true;
+      useSettingsStore.setState({ optimizeSpeechProvider: '' });
+    }
   });
 
   it('freezes the running provider on every stage while no line-up is stored', () => {

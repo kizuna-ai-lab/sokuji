@@ -17,7 +17,7 @@ import { normalizeSpeed, type PlaybackSpeed } from '../audio/speed/setting';
 import type { AuthContext, UnitCapabilities } from '../run/types';
 import { reversedPair } from '../provider/languages';
 import type { AnyProvider, Platform, Readiness } from '../provider/types';
-import { accountPayer } from './payerChoice';
+import { accountPayer, type Payer } from './payerChoice';
 import { presentProviders } from '../../providers/registry';
 import { useAccountStore } from '../../stores/accountStore';
 import useAudioStore, { type AudioMode } from '../../stores/audioStore';
@@ -27,10 +27,13 @@ import { useScreenContextStore } from '../../stores/screenContextStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useRoutingStore } from '../../stores/routingStore';
-import { getEnvironment } from '../../utils/environment';
+import { getBackendUrl, getEnvironment } from '../../utils/environment';
 import { buildSharedSettings } from './shared';
 import { useTurnDetectionStore } from '../../stores/turnDetectionStore';
 import { optimizeAsked, optimizesOn } from '../textModel/optimizeScope';
+import { KIZUNA_POLISH, kizunaPolish } from '../textModel/kizunaPolish';
+import type { HostedOptimizeTarget } from '../textModel/optimizeTypes';
+import { reportWarning } from '../diagnostics/report';
 import { optimizeTargetFromStore } from '../textModel/optimizeTarget';
 import { gate, participantSpeechInput, planRefusalFor, speakFor, type GateInput, type Refusal, type Speaking, type SpeechInputs } from './shape';
 import { translateSidesOf, type SideTranslates } from '../lineup/translateSides';
@@ -216,6 +219,23 @@ export function mineTranscribesOnlyFromStores(): boolean {
   return legsFor(useAudioStore.getState().mode).includes('speaker') && !translateSidesForStores().speaker;
 }
 
+/**
+ * Kizuna AI as a run's optimizer, paid as the run is. None while signed out, or in a build that does not offer it
+ * (a saved choice its settings card does not show): the translation is used as it is.
+ */
+function hostedPolish(auth: AuthContext, payer: Payer | undefined): HostedOptimizeTarget | undefined {
+  if (!auth.signedIn || !presentProviders().some((p) => p.kind === 'managed')) return undefined;
+  return {
+    polish: kizunaPolish({
+      baseUrl: getBackendUrl(),
+      token: () => auth.getToken(),
+      sessionRef: crypto.randomUUID(),
+      payer,
+      refused: (code) => reportWarning('AppSession', `Kizuna AI did not polish a translation (${code}); it is used as it is`, { dedupeKey: `optimize:kizuna:${code}` }),
+    }),
+  };
+}
+
 export function readShapeFromStores(auth: AuthContext): RunShape | null {
   const found = runPlanFromStores();
   if (!found) return null;
@@ -232,9 +252,9 @@ export function readShapeFromStores(auth: AuthContext): RunShape | null {
   // device runs, and the provider that runs names them elsewhere.
   const { lineUp, stored } = lineUpThatRuns();
   const optimizeOn = optimizeAsked(st) && optimizesOn(plan);
-  const optimizeModel = optimizeOn
-    ? optimizeTargetFromStore(auth, useProviderStore.getState().entries, st.optimizeSpeechProvider) ?? undefined
-    : undefined;
+  const optimizeModel = !optimizeOn ? undefined
+    : st.optimizeSpeechProvider === KIZUNA_POLISH ? hostedPolish(auth, payer)
+    : optimizeTargetFromStore(auth, useProviderStore.getState().entries, st.optimizeSpeechProvider) ?? undefined;
   return {
     plan,
     legPlans,

@@ -15,7 +15,7 @@ import {
   chatCompletion, textModelTimeout,
   type ChatMessage, type TextModelMemo,
 } from './client';
-import type { TextModelOptimizeTarget } from './optimizeTypes';
+import type { OptimizeRequest, OptimizeTarget } from './optimizeTypes';
 import { TEXT_MODEL_WORDS, translationOf } from './prompt';
 
 export type { TextModelOptimizeTarget } from './optimizeTypes';
@@ -33,15 +33,22 @@ export const DEFAULT_OPTIMIZE_INSTRUCTION = [
   'Answer with the optimized target-language text only: no quotes, no notes, no explanations, and no echo of the original.',
 ].join('\n');
 
-/** The word-list and background lines, as `prompt.ts` formats them for a text model. */
-function wordsNote(words: SessionWords | undefined): string {
+/** What a run's word list and background give polishing: a term with a translation is only among the translations. */
+function wordsOf(words: SessionWords | undefined): Pick<OptimizeRequest, 'background' | 'terms' | 'translations'> {
   const w = wordsFor(TEXT_MODEL_WORDS, words?.entries ?? [], words?.background ?? '');
   const given = new Map(w.translations ?? []);
-  const terms = (w.terms ?? []).filter((term) => !given.has(term));
+  return { background: w.background ?? '', terms: (w.terms ?? []).filter((term) => !given.has(term)), translations: [...given] };
+}
+
+const instructionOf = (custom: string | undefined): string => custom?.trim() || DEFAULT_OPTIMIZE_INSTRUCTION;
+
+/** The word-list and background lines, as `prompt.ts` formats them for a text model. */
+function wordsNote(words: SessionWords | undefined): string {
+  const { background, terms, translations } = wordsOf(words);
   return [
-    w.background ? `About this conversation: ${w.background}` : '',
+    background ? `About this conversation: ${background}` : '',
     terms.length > 0 ? `Keep these names and terms as written: ${terms.join(', ')}.` : '',
-    given.size > 0 ? `Translate these as given: ${[...given].map(([from, to]) => `${from} → ${to}`).join('; ')}.` : '',
+    translations.length > 0 ? `Translate these as given: ${translations.map(([from, to]) => `${from} → ${to}`).join('; ')}.` : '',
   ].filter(Boolean).join('\n');
 }
 
@@ -49,7 +56,7 @@ function wordsNote(words: SessionWords | undefined): string {
 export function optimizeSystemPrompt(direction: LanguagePair, words?: SessionWords, customInstruction?: string): string {
   const source = englishLanguageName(direction.source);
   const target = englishLanguageName(direction.target);
-  const instruction = customInstruction?.trim() ? customInstruction.trim() : DEFAULT_OPTIMIZE_INSTRUCTION;
+  const instruction = instructionOf(customInstruction);
   const rules = [
     `You polish live translations of a conversation from ${source} into ${target}.`,
     instruction,
@@ -98,7 +105,7 @@ export interface SpeechOptimizerDeps {
   /** The run's abort signal: ending the run cancels every in-flight optimization. */
   signal: AbortSignal;
   direction: LanguagePair;
-  target: TextModelOptimizeTarget;
+  target: OptimizeTarget;
   words?: SessionWords;
   customPrompt?: string;
   /** What was heard for a sentence, sent along for reference; blank or absent: the translation goes alone. */
@@ -241,14 +248,18 @@ export class SpeechOptimizer {
       resolveDeadline('');
     }, Math.max(0, job.deadline - clock.now()));
     job.settle = () => { cancelTimer(); resolveDeadline(''); };
-    const call = chatCompletion({
+    const heard = this.deps.heard?.(job.leg, job.ref);
+    const call = 'polish' in target ? target.polish({
+      source: this.deps.direction.source, target: this.deps.direction.target, instruction: instructionOf(this.deps.customPrompt),
+      ...wordsOf(this.deps.words), heard: heard?.trim() ?? '', text: job.raw,
+    }, controller.signal).then(polishedOf, () => '') : chatCompletion({
       service: target.service,
       ...(target.baseUrl !== undefined ? { baseUrl: target.baseUrl } : {}),
       ...(target.apiKey !== undefined ? { apiKey: target.apiKey } : {}),
       signal: controller.signal,
       ...(target.transport ? { transport: target.transport } : {}),
       model: target.model,
-      messages: optimizeMessages(this.system, job.raw, this.deps.heard?.(job.leg, job.ref)),
+      messages: optimizeMessages(this.system, job.raw, heard),
       maxTokens: target.maxTokens,
       reasoning: target.reasoning,
       memo: this.memo,
