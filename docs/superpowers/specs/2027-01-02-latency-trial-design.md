@@ -457,10 +457,11 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
   was heard and keep their timeline and numbers; if the recordings alone are still too much, the oldest go together with
   their tries. The recording in use is never dropped.
 - A try on a cloud service is billed as a session of its length is, and the tab says so before the first one. A
-  line-up with both sides open on separate connections is billed for both, as in a session.
+  line-up with both sides open on separate connections is billed for both, as in a session. Whether two
+  sides share one is the unit's own say, `oneConnection?` on `UnitCapabilities`, from the rule its adapter goes by.
 - One analytics event, `latency_trial`, once per finished try: the provider id of each stage, the side, the turn mode,
-  whether the service cuts or streams, whether it was a new recording or a repeat, first sound, average, after you stop
-  and the number of cuts (§7.4), how the try ended, and the id of the setting a hint changed since the try before. A
+  whether the service cuts or streams, whether the translation was spoken or only shown, whether it was a new
+  recording or a repeat, first sound, average, after you stop and the number of cuts (§7.4), how the try ended, and the id of the setting a hint changed since the try before. A
   number that is not known is null. No text, no sound, no languages, and not the setting's value. A dropped try sends
   nothing. It goes the way of every other event, so a user who does not share usage sends none. Session events are not
   sent, so session statistics stay clean.

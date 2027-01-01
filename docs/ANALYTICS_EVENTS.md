@@ -267,8 +267,9 @@ Counts only: a preset's name and its setting values are never sent.
 - `side` ('speaker' | 'participant'): Whose speech was tried
 - `turn_mode` ('auto' | 'push-to-talk' | 'push-to-translate'): The turn mode the try ran in
 - `kind` ('cut' | 'stream'): Whether the service cuts the speech into sentences, or never does
+- `output` ('sound' | 'text'): Whether the translation was spoken or only shown. Text is there sooner than sound, so compare the three times below only among tries of one kind
 - `recording` ('new' | 'repeat'): Whether the user spoke during the try, or an earlier recording was run again
-- `first_ms` (number | null): From the first word to the first translated sound. With the translation as text only, "shown" takes the place of "heard" in all three times. Whole milliseconds, like the two below; null when it is not known
+- `first_ms` (number | null): From the first word to the first translated sound. With `output: 'text'`, "shown" takes the place of "heard" in all three times. Whole milliseconds, like the two below; null when it is not known
 - `average_ms` (number | null): From the start of a sentence to the start of its sound, the mean. Always null for `stream`
 - `after_stop_ms` (number | null): From the last word to the end of the translated sound
 - `cuts` (number): Pieces the speech was cut into; 0 for `stream`

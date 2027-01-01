@@ -465,7 +465,7 @@ describe('the analytics event', () => {
     const number = expect.any(Number);
     expect(Object.fromEntries(leaves(event))).toEqual({
       'providers.transcription': 'fake', 'providers.translation': 'fake', 'providers.speech': 'fake',
-      side: 'speaker', turn_mode: 'auto', kind: 'cut', recording: 'new',
+      side: 'speaker', turn_mode: 'auto', kind: 'cut', output: 'sound', recording: 'new',
       first_ms: number, average_ms: number, after_stop_ms: number, cuts: number,
       end: 'quiet', hint_applied: 'autoMaxSpeed',
     });
@@ -480,6 +480,13 @@ describe('the analytics event', () => {
     const { firstMs, averageMs, afterStopMs, cuts } = numbersOf(buildTimeline(tried, recording));
     expect(cuts).toBeGreaterThan(0);
     expect(sent(track)[0]).toMatchObject({ first_ms: Math.round(firstMs!), average_ms: Math.round(averageMs!), after_stop_ms: Math.round(afterStopMs!), cuts });
+  });
+
+  it('says of a try with the translation as text only that its times are of the text', async () => {
+    const { track, tryOnce } = await setup();
+    useSettingsStore.setState({ textOnly: true });
+    try { await tryOnce(); } finally { useSettingsStore.setState({ textOnly: false }); }
+    expect(sent(track)).toEqual([expect.objectContaining({ output: 'text', first_ms: expect.any(Number) })]);
   });
 
   it('a number that is not known is null', async () => {

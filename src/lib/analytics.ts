@@ -436,14 +436,16 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   /**
    * One finished try of the latency trial, also one that was stopped or failed; a dropped one sends nothing. Numbers and
    * ids only: never the text, the languages or the sound. `providers`: who ran each stage, '' for a stage that did not
-   * run. Times are whole ms, null where the client cannot tell. `hint_applied`: the setting a hint changed since the
-   * try before, by its id, never its value.
+   * run. `output`: whether the times are of the translation's sound or of its text, which is there sooner. Times are
+   * whole ms, null where the client cannot tell. `hint_applied`: the setting a hint changed since the try before, by its
+   * id, never its value.
    */
   'latency_trial': {
     providers: Record<RunStage, string>;
     side: LegName;
     turn_mode: TurnMode;
     kind: Timeline['kind'];
+    output: 'sound' | 'text';
     recording: 'new' | 'repeat';
     first_ms: number | null;
     average_ms: number | null;

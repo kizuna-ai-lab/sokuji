@@ -147,6 +147,7 @@ function eventOf(t: Try, recording: Recording, replay: boolean, hintApplied: str
     side: t.side,
     turn_mode: t.plan.turnMode,
     kind: timeline.kind,
+    output: t.plan.speaks ? 'sound' : 'text',
     recording: replay ? 'repeat' : 'new',
     first_ms: whole(firstMs),
     average_ms: whole(averageMs),
