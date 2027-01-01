@@ -547,8 +547,10 @@ describe('the analytics event', () => {
 
   it('goes the way of every other event, and a failing one costs the try nothing', async () => {
     const { session, trial, tryOnce } = await setup();
-    session.setBridges({ track: () => { throw new Error('no analytics'); } });
+    const track = vi.fn(() => { throw new Error('no analytics'); });
+    session.setBridges({ track });
     await tryOnce();
+    expect(track).toHaveBeenCalledTimes(1);
     expect(trial.state.getState()).toMatchObject({ phase: 'idle', tries: [{ end: 'quiet' }] });
   });
 });

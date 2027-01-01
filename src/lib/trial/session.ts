@@ -2,7 +2,7 @@
  * The trial session: a recording, the tries over it, and the runner that runs
  * them. The runner is the app's own over trial ports: a source of its own, a
  * playback nobody hears, and the trace port. So a try measures what a session
- * does, and nothing of it reaches a device, the analytics or the Logs.
+ * does, and nothing of it reaches a device, a session's analytics or the Logs.
  */
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { silentSource } from '../audio/capture/silent';

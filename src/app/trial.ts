@@ -220,11 +220,12 @@ export function createAppTrial(session: AppSession): AppTrial {
     const t = tries[tries.length - 1];
     if (tries === before.tries || !t || t.id <= sentId) return;
     sentId = t.id;
-    const hint = applied?.stands() ? applied.id : null;
+    const made = applied;
     applied = null;
     const recording = recordings.find((r) => r.id === t.recordingId);
     if (!recording) return;
     try {
+      const hint = made?.stands() ? made.id : null;
       appTrack('latency_trial', eventOf(t, recording, trial.attempt()?.replay === true, hint));
     } catch (error) {
       reportWarning('Trial', `A try could not be counted: ${describeCause(error)}`, { cause: error, dedupeKey: 'trial:analytics' });
