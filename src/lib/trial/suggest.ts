@@ -1,6 +1,7 @@
 /**
- * One change worth making after a try, from its timeline: the longest wait, and what shortens it. Nothing here knows a
- * service by name; what a setting does is what its unit says it governs. The same tries give the same hint.
+ * One change worth making after a try, from its timeline: the longest wait the user can shorten, and how; with none,
+ * the longest that another service might. Nothing here knows a service by name; what a setting does is what its unit
+ * says it governs. The same tries give the same hint.
  */
 import type { RunStage } from '../lineup/types';
 import type { LatencyGoverns, LatencySetting } from '../run/types';
@@ -179,27 +180,33 @@ export function suggest({ current, timeline, earlier, settings }: {
     if (hint) return hint;
   }
 
-  for (const { id, lane, meanMs } of waits) {
-    if (meanMs <= WORTH_MS) continue;
-    let hint: Hint | null;
+  /** What the user can do about a wait: a setting still to try, or the key let go sooner. */
+  const own = ({ id, lane, meanMs }: Wait): Hint | null => {
     switch (id) {
-      case 'release':
-        hint = unspent({ kind: 'speak', why: 'let-go-sooner', meanMs });
-        break;
-      case 'cut':
-        // Sooner would break sentences again.
-        hint = broken || wholeSentences ? null : change('cut', lane, meanMs);
-        break;
-      case 'wait': case 'polish':
-        hint = change(id, lane, meanMs);
-        break;
-      case 'queue':
-        hint = (playingMs > WORTH_MS ? change('speed', lane, meanMs) : null) ?? unspent({ kind: 'speak', why: 'shorter-sentences', meanMs });
-        break;
-      default:
-        hint = unspent({ kind: 'other-service', stage: id, meanMs });
+      case 'release': return unspent({ kind: 'speak', why: 'let-go-sooner', meanMs });
+      // Sooner would break sentences again.
+      case 'cut': return broken || wholeSentences ? null : change('cut', lane, meanMs);
+      case 'wait': case 'polish': return change(id, lane, meanMs);
+      case 'queue': return playingMs > WORTH_MS ? change('speed', lane, meanMs) : null;
+      default: return null;
     }
-    if (hint) return hint;
+  };
+  /** What is left for a wait no setting shortens. */
+  const rest = ({ id, meanMs }: Wait): Hint | null => {
+    switch (id) {
+      case 'release': case 'cut': case 'wait': case 'polish': return null;
+      case 'queue': return unspent({ kind: 'speak', why: 'shorter-sentences', meanMs });
+      default: return unspent({ kind: 'other-service', stage: id, meanMs });
+    }
+  };
+
+  const worth = waits.filter((w) => w.meanMs > WORTH_MS);
+  // A longer wait that only another service would shorten comes after every one the user can change here.
+  for (const hintFor of [own, rest]) {
+    for (const wait of worth) {
+      const hint = hintFor(wait);
+      if (hint) return hint;
+    }
   }
   return { kind: 'speak', why: 'shorter-sentences', meanMs: null };
 }

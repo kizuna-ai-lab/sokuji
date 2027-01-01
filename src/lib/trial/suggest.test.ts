@@ -115,6 +115,30 @@ describe('suggest — which wait', () => {
     expect(ask([block('recognise', 550, CUT)], [cut], { timeline: { rows } })).toMatchObject({ meanMs: null });
   });
 
+  it('a wait the user can change comes before a longer one that only another service would', () => {
+    const long = block('translate', 2000);
+    expect(ask([long, block('wait', 400, { governs: 'wait' })], [wait])).toMatchObject({ kind: 'setting', setting: wait, meanMs: 400 });
+    expect(ask([long, block('queue', 400, PLAYING)], [speed])).toMatchObject({ kind: 'setting', setting: speed });
+    const release: Cut = { atMs: 1400, about: false, kind: 'release', row: 1, midSentence: false };
+    expect(ask([long], [], { timeline: { cuts: [release] }, plan: { turnMode: 'push-to-talk' } })).toMatchObject({ why: 'let-go-sooner', meanMs: 400 });
+  });
+
+  it('another service once no such wait is over 0.3 s, or its setting is at the end or spent', () => {
+    const other = { kind: 'other-service', stage: 'translation', meanMs: 2000 };
+    const waits = (ms: number) => [block('translate', 2000), block('wait', ms, { governs: 'wait' })];
+    expect(ask(waits(300), [wait])).toEqual(other);
+    expect(ask(waits(400), [{ ...wait, value: 200 }])).toEqual(other);
+    const before = { ...ran(waits(450), { settings: [wait] }), hint: { kind: 'setting', purpose: 'sooner', lane: 'wait', meanMs: 450, setting: wait, to: 300 } as const };
+    expect(ask(waits(400), [{ ...wait, value: 300 }], {}, [before])).toEqual(other);
+  });
+
+  it('a queue no speed can shorten ranks with the stages', () => {
+    const queue = block('queue', 800, { part: 'before-voice' });
+    expect(ask([queue, block('wait', 400, { governs: 'wait' })], [wait, speed])).toMatchObject({ setting: wait });
+    expect(ask([queue, block('translate', 400)], [speed])).toMatchObject({ why: 'shorter-sentences', meanMs: 800 });
+    expect(ask([queue, block('translate', 900)], [speed])).toMatchObject({ kind: 'other-service', stage: 'translation' });
+  });
+
   it('a row nothing was understood in does not count', () => {
     expect(ask([block('recognise', 500, CUT)], [cut], { timeline: { rows: [row(1), row(2, { source: '', spokenToMs: null })] } })).toMatchObject({ meanMs: 500 });
   });
@@ -226,10 +250,12 @@ describe('suggest — what is not hinted', () => {
   });
 
   it('another service that was no faster, or sentences no shorter: the next wait', () => {
-    const waits = [block('translate', 900), block('wait', 800, { governs: 'wait' })];
-    const before = [{ ...ran(waits, { settings: [wait] }), hint: { kind: 'other-service', stage: 'translation', meanMs: 900 } as const }];
-    expect(ask(waits, [wait])).toMatchObject({ stage: 'translation' });
-    expect(ask(waits, [wait], {}, before)).toMatchObject({ setting: wait });
+    const waits = [block('translate', 900), block('queue', 800, { part: 'before-voice' }), block('voice', 700)];
+    const other = { ...ran(waits), hint: { kind: 'other-service', stage: 'translation', meanMs: 900 } as const };
+    const shorter = { ...ran(waits), hint: { kind: 'speak', why: 'shorter-sentences', meanMs: 800 } as const };
+    expect(ask(waits, [])).toMatchObject({ stage: 'translation' });
+    expect(ask(waits, [], {}, [other])).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: 800 });
+    expect(ask(waits, [], {}, [other, shorter])).toMatchObject({ stage: 'speech' });
   });
 
   it('once whole sentences were asked for, no cut setting is hinted', () => {
