@@ -277,7 +277,7 @@ describe('usePushToTalk', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it.each([['range', true], ['checkbox', true], ['text', false], ['search', false], ['number', false]] as const)('the focus on an input of type %s: the key holds %s', (type, holds) => {
+  it.each([['range', true], ['checkbox', false], ['radio', false], ['text', false], ['search', false], ['number', false]] as const)('the focus on an input of type %s: the key holds %s', (type, holds) => {
     const press = vi.fn();
     const input = document.createElement('input');
     input.type = type;

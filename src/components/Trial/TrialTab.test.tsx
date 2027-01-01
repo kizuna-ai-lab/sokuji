@@ -1,5 +1,6 @@
 // The Trial tab: recording, running again, and the timeline with what each part of it says.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { RunState } from '../../lib/session/types';
@@ -290,7 +291,7 @@ describe('recording and running', () => {
     expect(screen.getByText(/Waiting for the rest of the translation/)).toBeTruthy();
     expect(button('Stop here')).toBeEnabled();
     act(() => { trial.runner.state.setState({ phase: 'stopping' } as never); });
-    expect(button('Stop here')).toBeDisabled();
+    expect(button('Stop here')).toHaveAttribute('aria-disabled', 'true');
   });
 
   it.each([['nothing-heard', /did not hear anything/], ['too-short', /shorter than 2 seconds/], ['no-press', /did not hold/]] as const)('%s has its own sentence', (problem, words) => {
@@ -321,6 +322,30 @@ describe('recording and running', () => {
     set({ phase: 'connecting' });
     expect(button('Cancel')).toHaveFocus();
     set({ phase: 'idle' });
+    expect(button('Try again, same recording')).toHaveFocus();
+  });
+
+  it('the focus stays on Stop while the connection closes, and then goes to the way to try again', () => {
+    const f = fixture('soniox-cut');
+    trial.state.setState({ recording: f.recording, recordings: [f.recording], tries: [f.try] });
+    // As the app renders it, which runs the cleanups of what came once.
+    render(<StrictMode><TrialTab /></StrictMode>);
+    button('Try again, same recording').focus();
+    set({ phase: 'replaying' });
+    const stop = button('Stop here');
+    expect(stop).toHaveFocus();
+    act(() => { trial.runner.state.setState({ phase: 'stopping' } as never); });
+    // A disabled button would lose the focus in a browser, which jsdom does not do.
+    expect(stop).toBeEnabled();
+    expect(stop).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(stop);
+    expect(trial.stop).not.toHaveBeenCalled();
+    // The run is still letting go when the try is over.
+    refuse('speaker', { code: 'session' });
+    set({ phase: 'idle' });
+    expect(button('Try again, same recording')).toBeDisabled();
+    refuse('speaker', null);
+    act(() => { trial.runner.state.setState({ phase: 'idle' } as never); useAudioStore.setState({ isMicMuted: false }); });
     expect(button('Try again, same recording')).toHaveFocus();
   });
 
@@ -458,6 +483,18 @@ describe('the timeline', () => {
     const numbers = [...document.querySelectorAll('.trial-axis .trial-lane__track span')].map((s) => parseInt(s.textContent!, 10));
     expect(Math.max(...numbers) * 1000).toBeLessThan(last + 1500);
     expect(Math.max(...numbers) * 1000).toBeGreaterThan(last - 2000);
+  });
+
+  it('each try opens at the view that fits it, whatever was picked on another', () => {
+    const long = { ...recordingWith([[500, 2500], [50_000, 58_000]], 60_000), id: 1 };
+    const { t } = shown('soniox-cut', () => ({ ranMs: 62_000, recordingId: long.id }), long);
+    fireEvent.click(button('Zoom out'));
+    fireEvent.click(button('Zoom in'));
+    expect(button('Zoom out')).toBeTruthy();
+    const mid = { ...recordingWith([[500, 2500], [16_000, 19_000]], 20_000), id: 2 };
+    set({ recording: mid, recordings: [mid], tries: [{ ...t, id: t.id + 1, recordingId: mid.id, ranMs: 20_000 }] });
+    expect(button('Zoom in')).toBeTruthy();
+    expect(screen.queryByRole('slider', { name: 'Place in the recording' })).toBeNull();
   });
 
   it('over 30 s the overview scrolls the timeline', () => {

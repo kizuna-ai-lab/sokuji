@@ -52,7 +52,8 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
   const before = useMemo(() => (last && lastRecording ? { t: last, timeline: timelineOf(last, lastRecording) } : null), [last, lastRecording]);
   const recordingMs = said.length * BAR_MS;
   const lengthMs = Math.max(running ? timeline.lengthMs : endOf(timeline, recordingMs), before ? endOf(before.timeline, recordingMs) : 0);
-  const scale = useTimelineScale(scroller, lengthMs, running, useTrialView((s) => s.zoom));
+  const scale = useTimelineScale(scroller, lengthMs, running, useTrialView((s) => (s.zoom?.tryId === shown.id ? s.zoom.to : null)));
+  const { other } = scale;
   const key = picked?.tryId === shown.id ? picked.key : null;
   const item = items.find((i) => i.key === key) ?? null;
   const pick = useMemo(() => (next: string) => useTrialView.setState({ picked: { tryId: shown.id, key: next } }), [shown.id]);
@@ -63,10 +64,10 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
           <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
           <NumbersLine timeline={timeline} t={shown} running={running} />
         </p>
-        {scale.other && (
-          <button type="button" className="trial-btn" onClick={() => useTrialView.setState({ zoom: scale.other })}>
-            {scale.other === 'near' ? <ZoomIn size={14} aria-hidden="true" /> : <ZoomOut size={14} aria-hidden="true" />}
-            {scale.other === 'near' ? t('trial.zoomIn', 'Zoom in') : t('trial.zoomOut', 'Zoom out')}
+        {other && (
+          <button type="button" className="trial-btn" onClick={() => useTrialView.setState({ zoom: { tryId: shown.id, to: other } })}>
+            {other === 'near' ? <ZoomIn size={14} aria-hidden="true" /> : <ZoomOut size={14} aria-hidden="true" />}
+            {other === 'near' ? t('trial.zoomIn', 'Zoom in') : t('trial.zoomOut', 'Zoom out')}
           </button>
         )}
       </div>

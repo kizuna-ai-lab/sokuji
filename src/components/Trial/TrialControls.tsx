@@ -39,22 +39,27 @@ interface KeptFocus {
 /** The buttons of a trial that runs replace those of one that does not, and back: the focus goes from the ones to the others. */
 function useKeptFocus(): KeptFocus {
   const had = useRef(false);
-  const leave = useCallback((actions: RefObject<HTMLElement | null>) => { had.current = actions.current?.contains(document.activeElement) ?? false; }, []);
+  // Only ever remembers: StrictMode also runs this once for the buttons that came, which may still wait for the focus.
+  const leave = useCallback((actions: RefObject<HTMLElement | null>) => { if (actions.current?.contains(document.activeElement)) had.current = true; }, []);
   const arrive = useCallback((actions: RefObject<HTMLElement | null>) => {
     if (!had.current) return;
+    // The user went on to something else meanwhile.
+    if (document.activeElement && document.activeElement !== document.body) { had.current = false; return; }
+    const to = actions.current?.querySelector<HTMLElement>('.trial-btn--main:enabled') ?? actions.current?.querySelector<HTMLElement>('button:enabled');
+    // While the last run lets go nothing can be pressed: the focus waits for the first that can.
+    if (!to) return;
     had.current = false;
-    (actions.current?.querySelector<HTMLElement>('.trial-btn--main:enabled') ?? actions.current?.querySelector<HTMLElement>('button:enabled'))?.focus({ preventScroll: true });
+    to.focus({ preventScroll: true });
   }, []);
   return useMemo(() => ({ arrive, leave }), [arrive, leave]);
 }
 
 function Actions({ focus, children }: { focus: KeptFocus; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    focus.arrive(ref);
-    // Runs before the buttons are taken out.
-    return () => focus.leave(ref);
-  }, [focus]);
+  // After every render: the buttons may not be enabled in the first.
+  useLayoutEffect(() => focus.arrive(ref));
+  // Runs before the buttons are taken out.
+  useLayoutEffect(() => () => focus.leave(ref), [focus]);
   return <div ref={ref} className="trial-actions">{children}</div>;
 }
 
@@ -168,7 +173,8 @@ function Busy({ phase, focus }: { phase: 'connecting' | 'recording' | 'replaying
         {phase === 'recording' && <HoldButton />}
         {phase === 'recording'
           ? <button type="button" className="trial-btn trial-btn--main" onClick={() => trial.finishRecording()}><Check size={14} aria-hidden="true" />{mine ? t('trial.finish', 'I have finished speaking') : t('trial.finishTheirs', 'Stop recording')}</button>
-          : <button type="button" className="trial-btn" disabled={closing} onClick={() => void trial.stop()}><Square size={14} aria-hidden="true" />{phase === 'connecting' ? t('trial.cancel', 'Cancel') : t('trial.stop', 'Stop here')}</button>}
+          // Not `disabled` while it closes: a disabled button loses the focus at once.
+          : <button type="button" className="trial-btn" aria-disabled={closing || undefined} onClick={() => { if (!closing) void trial.stop(); }}><Square size={14} aria-hidden="true" />{phase === 'connecting' ? t('trial.cancel', 'Cancel') : t('trial.stop', 'Stop here')}</button>}
       </Actions>
       <p className="trial-status">
         {phase === 'recording' ? <i className="trial-status__recording" aria-hidden="true" /> : <Loader size={14} className="trial-status__busy" aria-hidden="true" />}

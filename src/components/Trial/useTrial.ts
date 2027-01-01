@@ -34,8 +34,8 @@ const LOOK_EVERY_MS = 500;
 interface TrialView {
   /** The side picked, when both can be tried. */
   side: LegName;
-  /** The zoom the user chose; null: as the length of the try suggests. */
-  zoom: Zoom | null;
+  /** The zoom the user chose for one try; any other opens as its length suggests. */
+  zoom: { tryId: number; to: Zoom } | null;
   /** Where the timeline of one try was scrolled to. */
   place: { tryId: number | null; fromMs: number };
   /** The block or cut picked on a try, by its item's key. */

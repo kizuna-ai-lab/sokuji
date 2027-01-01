@@ -2944,6 +2944,7 @@
       "fixed": "Fixed while a trial runs.",
       "mode": "Mode is locked while a trial runs.",
       "presets": "Presets can't be switched while a trial runs.",
+      "voice": "A trial is using this voice. End the trial before you delete it.",
       "open": "Changeable while a trial runs",
       "all": "Locked while a trial runs",
       "partly": "Partly locked while a trial runs"

@@ -36,6 +36,7 @@
  */
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLockWords } from '../shared/useLockWords';
 import { ORG_REFUSAL_CODES, orgNoticeParams } from '../../../lib/session/orgNotice';
 import { noticeText } from '../../../lib/view/noticeText';
 import { useAccountStore } from '../../../stores/accountStore';
@@ -207,6 +208,7 @@ const SonioxVoiceSection: React.FC<SonioxVoiceSectionProps> = ({
   participant,
 }) => {
   const { t } = useTranslation();
+  const { voice: voiceOnTrial } = useLockWords();
   // The audition speaks as a run would: the fixed speed (clamped to the voice's range below), 1.0 in auto mode.
   const playback = usePlaybackSpeed();
   const previewSpeed = playback.mode === 'fixed' ? playback.fixed : 1;
@@ -727,7 +729,7 @@ const SonioxVoiceSection: React.FC<SonioxVoiceSectionProps> = ({
     // and reuses it for every TTS stream — deleting it server-side would break
     // spoken translation for the rest of the session.
     if (isSessionActive && settings.voice === id) {
-      const message = t(
+      const message = voiceOnTrial ?? t(
         'settings.sonioxVoiceDeleteInUse',
         'This voice is being used by the active session — end the session before deleting it'
       );

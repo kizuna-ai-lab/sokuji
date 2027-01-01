@@ -41,8 +41,8 @@ $lane-name: 140px;
   font-size: 12px;
   cursor: pointer;
   svg { flex: none; }
-  &:hover:not(:disabled) { background: vars.$bg-hover; }
-  &:disabled { @include vars.disabled-state; }
+  &:hover:not(:disabled, [aria-disabled='true']) { background: vars.$bg-hover; }
+  &:disabled, &[aria-disabled='true'] { @include vars.disabled-state; }
   &:focus-visible { @include vars.focus-ring; }
   &--main {
     border-color: vars.$color-primary-fill;
