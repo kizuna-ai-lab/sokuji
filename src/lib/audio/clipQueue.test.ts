@@ -1,42 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { SAMPLE_RATE } from '../contract/adapter';
 import { ClipQueue, LEAD_S, type AudioTimeline } from './clipQueue';
+import { fakeTimeline } from './fakeTimeline';
 
 const reportErrorSpy = vi.hoisted(() => vi.fn());
 vi.mock('../diagnostics/report', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../diagnostics/report')>();
   return { ...actual, reportError: reportErrorSpy };
 });
-
-/** A timeline the test moves by hand; a clip ends once the clock passes its end, or when stopped. */
-function fakeTimeline() {
-  let now = 0;
-  const plays: Array<{ pcm: Int16Array; at: number; onEnded: () => void; stopped: boolean; done: boolean }> = [];
-  const timeline: AudioTimeline = {
-    now: () => now,
-    play(pcm, at, onEnded) {
-      const play = { pcm, at, onEnded, stopped: false, done: false };
-      plays.push(play);
-      return () => {
-        play.stopped = true;
-        if (!play.done) {
-          play.done = true;
-          play.onEnded();
-        }
-      };
-    },
-  };
-  const advance = (seconds: number) => {
-    now += seconds;
-    for (const play of plays) {
-      if (!play.done && play.at + play.pcm.length / SAMPLE_RATE <= now) {
-        play.done = true;
-        play.onEnded();
-      }
-    }
-  };
-  return { timeline, plays, advance };
-}
 
 /** `ms` milliseconds of pcm. */
 const pcm = (ms: number) => new Int16Array((SAMPLE_RATE * ms) / 1000);
