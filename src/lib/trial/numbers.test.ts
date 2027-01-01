@@ -84,6 +84,50 @@ describe('numbersOf', () => {
     expect(numbersOf(of('push-to-talk'))).toMatchObject({ afterReleaseMs: 800, averageMs: 3150, afterStopMs: 2400 });
   });
 
+  describe('push modes: a hold that ends with words nobody translated', () => {
+    /** Each hold: pressed, released, and its segments: where one ends, and when its translation is heard. */
+    const holds = (all: { from: number; to: number; said: { to: number; heard?: number }[] }[]) => {
+      const f = fixture('push-to-talk');
+      const at = (ms: number) => f.try.startedAt - f.try.chunkMs + ms;
+      const trace: Try['trace'] = [];
+      const heard: Try['heard'] = [];
+      const sound: [number, number][] = [];
+      let ref = 0;
+      for (const { from, said } of all) {
+        let startMs = from;
+        for (const { to, heard: fromMs } of said) {
+          const [source, translation, origin] = [++ref, ++ref, `o${ref}`];
+          const text = fromMs === undefined ? 'um' : 'One.';
+          const end = [{ at: 0, len: text.length, startAt: at(startMs), endAt: at(to) }];
+          const add = (ms: number, kind: string, payload: object) => trace.push({ at: at(ms), leg: 'speaker', kind, payload } as Try['trace'][number]);
+          add(to, 'segmentOpened', { ref: source, side: 'source', origin });
+          add(to, 'segmentText', { ref: source, text, heard: { pieces: end, stableLen: text.length } });
+          add(to + 50, 'segmentClosed', { ref: source, origin });
+          if (fromMs !== undefined) {
+            add(to + 60, 'segmentOpened', { ref: translation, side: 'translation', origin });
+            add(to + 60, 'segmentText', { ref: translation, text: '一。' });
+            heard.push({ leg: 'speaker', voice: 'speaker', ref: translation, index: 0, arrivedAt: at(fromMs), startAt: at(fromMs), endAt: at(fromMs + 300) });
+          }
+          sound.push([startMs, to]);
+          startMs = to + 300;
+        }
+      }
+      const presses = all.map(({ from, to }) => ({ downMs: from - f.try.chunkMs, upMs: to - f.try.chunkMs }));
+      return numbersOf(buildTimeline({ ...f.try, trace, heard, ranMs: 12_000 }, recordingWith(sound, 12_000, presses))).afterReleaseMs;
+    };
+
+    it('waited for the last one that was heard', () => {
+      expect(holds([{ from: 500, to: 2600, said: [{ to: 1800, heard: 3100 }, { to: 2500 }] }])).toBe(500);
+    });
+
+    it('each of several holds for its own', () => {
+      const first = { from: 500, to: 2600, said: [{ to: 1800, heard: 3100 }, { to: 2500 }] };
+      expect(holds([first, { from: 4000, to: 6000, said: [{ to: 5000, heard: 6500 }, { to: 5900, heard: 6900 }] }])).toBe((500 + 900) / 2);
+      // A hold of which nothing was heard takes nothing from the one before.
+      expect(holds([first, { from: 4000, to: 6000, said: [{ to: 5900 }] }])).toBe(500);
+    });
+  });
+
   it('the user’s own voice is no translated sound', () => {
     const t = of('push-to-talk', (own) => ({ played: [{ feed: 'passthrough', atMs: own.startedAt + 100, pcm: new Int16Array(7200) }] }));
     expect(numbersOf(t)).toEqual(numbersOf(of('push-to-talk')));

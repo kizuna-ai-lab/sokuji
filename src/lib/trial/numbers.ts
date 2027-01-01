@@ -11,7 +11,7 @@ export interface Numbers {
   about: boolean;
   /** The longest time the user spoke without a translated sound between two of them. Only for a service that never cuts. */
   longestGapMs: number | null;
-  /** From letting go of the key until what was said last in the hold is heard, the mean. Null without a key. */
+  /** From letting go of the key until the last of the hold that is heard at all begins to be heard, the mean. Null without a key. */
   afterReleaseMs: number | null;
   /** From the user's last word to the end of the translated sound. */
   afterStopMs: number | null;
@@ -54,12 +54,16 @@ export function numbersOf(timeline: Timeline, untilMs = Infinity): Numbers {
   const heard = timeline.rows.filter((r) => r.spokenFromMs !== null && r.heardFromMs !== null && r.heardFromMs < untilMs);
   const any = sounds.length > 0 && speech.length > 0;
 
-  const heardFrom = new Map(timeline.rows.map((r) => [r.ref, r.heardFromMs]));
   const after: number[] = [];
+  let at = 0;
   for (const { kind: by, atMs, row } of timeline.cuts) {
-    const fromMs = heardFrom.get(row) ?? null;
+    if (by !== 'release') continue;
+    // The hold's rows: those after the one the hold before ended with, up to its own last. That one may be a sound nobody translates.
+    const end = timeline.rows.findIndex((r) => r.ref === row) + 1;
+    const fromMs = timeline.rows.slice(at, end).reduce<number | null>((ms, r) => (r.spokenToMs !== null || r.ref === row ? r.heardFromMs ?? ms : ms), null);
+    at = Math.max(at, end);
     // Heard while the key was still down: nothing was waited for.
-    if (by === 'release' && atMs < untilMs && fromMs !== null && fromMs < untilMs) after.push(Math.max(0, fromMs - atMs));
+    if (atMs < untilMs && fromMs !== null && fromMs < untilMs) after.push(Math.max(0, fromMs - atMs));
   }
 
   return {
