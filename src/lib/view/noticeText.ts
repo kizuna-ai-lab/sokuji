@@ -60,6 +60,8 @@ export const NOTICE_WORDS: Readonly<Record<string, string>> = {
   leg_closed: 'The provider ended the session.',
   source_ended: 'The audio source went away (unplugged, closed or stopped).',
   still_stopping: 'The last session is still stopping; try again in a moment.',
+  // Start is held back by the latency trial.
+  trial_running: 'A trial is running. Stop it to start a session.',
   connection_restored: 'Connection lost and restored',
   review_audio_expired: 'Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.',
   review_audio_unmatched: 'Review before speaking did not play a short piece of speech, because it may belong to a sentence you did not send.',
@@ -211,6 +213,8 @@ export const NOTICE_ALIASES: Readonly<Record<string, string>> = {
   sign_in_pending: 'update.checking',
   // The wallet (ruling 5): still loading at launch, no failure words; failed to load, the old gate's sentence (`oldGate:254-261`).
   quota_pending: 'update.checking',
+  // A try of the latency trial while Start's own checks are still under way.
+  readiness_pending: 'update.checking',
   quota_unknown: 'tokenUsage.unableToLoadQuota',
   // A leg's speech failed (Stage 2 Soniox, choice 9): the sentences name no vendor.
   tts_segment_lost: 'mainPanel.sonioxTtsSegmentLost',

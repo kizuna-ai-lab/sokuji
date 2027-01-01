@@ -1,0 +1,49 @@
+{
+  "speech": [[1140, 1620], [1840, 3220], [3460, 4740], [6180, 7340], [7580, 9260], [9800, 10600], [10840, 12420], [14300, 15060], [15300, 17060], [18000, 19120], [19360, 21240]], "lengthMs": 22000, "presses": [],
+  "try": {
+    "id": 1, "recordingId": 1, "side": "speaker", "startedAt": 10000, "ranMs": 30091, "chunkMs": 85, "played": [], "plan": {"stages": {"transcription": "gemini:whole", "translation": "gemini:whole", "speech": "gemini:whole"}, "here": {"transcription": false, "translation": false, "speech": false}, "tunes": ["cut"], "streams": false, "speaks": true, "polish": false, "turnMode": "auto", "settings": {}}, "end": "quiet", "disturbed": null,
+    "trace": [
+      {"at": 15446, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 1, "side": "source", "origin": "t1"}},
+      {"at": 15446, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 1, "text": "Please bring the signed copies to the front desk."}},
+      {"at": 15596, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 2, "side": "translation", "origin": "t1"}},
+      {"at": 15596, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 2, "text": "署名した書類"}},
+      {"at": 15597, "leg": "speaker", "kind": "audio", "ref": 2, "samples": 73201, "silent": false},
+      {"at": 15825, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 2, "text": "署名した書類を受付に持って"}},
+      {"at": 15905, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 2, "text": "署名した書類を受付に持ってきてください。"}},
+      {"at": 18649, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 1, "origin": "t1"}},
+      {"at": 18649, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 2, "origin": "t1"}},
+      {"at": 23127, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 3, "side": "source", "origin": "t2"}},
+      {"at": 23127, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 3, "text": "The lift is out of order."}},
+      {"at": 23127, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 4, "side": "translation", "origin": "t2"}},
+      {"at": 23127, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 4, "text": "エレベー"}},
+      {"at": 23127, "leg": "speaker", "kind": "audio", "ref": 4, "samples": 63361, "silent": false},
+      {"at": 23157, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 4, "text": "エレベーターは故"}},
+      {"at": 23186, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 4, "text": "エレベーターは故障中です。"}},
+      {"at": 25772, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 3, "origin": "t2"}},
+      {"at": 25772, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 4, "origin": "t2"}},
+      {"at": 27890, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 5, "side": "source", "origin": "t3"}},
+      {"at": 27890, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 5, "text": "We will be ten minutes late."}},
+      {"at": 28221, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 6, "side": "translation", "origin": "t3"}},
+      {"at": 28221, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 6, "text": "十分ほど"}},
+      {"at": 28221, "leg": "speaker", "kind": "audio", "ref": 6, "samples": 53760, "silent": false},
+      {"at": 28370, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 6, "text": "十分ほど遅れます。"}},
+      {"at": 30460, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 5, "origin": "t3"}},
+      {"at": 30460, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 6, "origin": "t3"}},
+      {"at": 31997, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 7, "side": "source", "origin": "t4"}},
+      {"at": 31997, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 7, "text": "Lunch is on the second floor."}},
+      {"at": 32306, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 8, "side": "translation", "origin": "t4"}},
+      {"at": 32306, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 8, "text": "昼食"}},
+      {"at": 32306, "leg": "speaker", "kind": "audio", "ref": 8, "samples": 66720, "silent": false},
+      {"at": 32456, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 8, "text": "昼食は二階"}},
+      {"at": 32588, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 8, "text": "昼食は二階です。"}},
+      {"at": 35090, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 7, "origin": "t4"}},
+      {"at": 35090, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 8, "origin": "t4"}}
+    ],
+    "heard": [
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 15600, "startAt": 15648, "endAt": 18516, "ref": 2},
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 23131, "startAt": 23178, "endAt": 25598, "ref": 4},
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 28221, "startAt": 28273, "endAt": 30173, "ref": 6},
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 32306, "startAt": 32356, "endAt": 34925, "ref": 8}
+    ]
+  }
+}
