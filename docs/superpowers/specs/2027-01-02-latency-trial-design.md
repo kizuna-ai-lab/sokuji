@@ -35,7 +35,7 @@ same settings with a new way of saying it.
 | Decision | Source |
 |---|---|
 | Record a passage, see which stage the delay is in, get a pointer to what to change, run again, hear it again | owner, 2027-01-01 |
-| One recording of up to about a minute, holding several sentences | owner, 2027-01-01 |
+| One recording holds several sentences. It may be longer than a minute; five minutes is fine | owner, 2027-01-01 (replaces the first limit of about a minute) |
 | Next try: the same recording with other settings, or the same settings with a new recording | owner, 2027-01-01 |
 | The cost of each try is acceptable | owner, 2027-01-01 |
 | Speech-to-speech services may show fewer stages | owner, 2027-01-01 |
@@ -82,7 +82,7 @@ Labels below are the English ones; every locale gets them.
 
 ```
  Trial                                                                 [x]
- (o Record)   up to 1 minute. Say it the way you would in a meeting.
+ (o Record)   up to 5 minutes; one is usually enough. Say it the way you would in a meeting.
  ----------------------------------------------------------------------
  Try 2: first sound 3.1 s, about 5.6 s until heard, 6.0 s more after you stop
  [> Hear this try]  [Zoom]
@@ -113,6 +113,8 @@ Labels below are the English ones; every locale gets them.
   playhead. It plays on "My playback device" only.
 - **Last try** shows the previous try of the same recording, so a change is visible.
 - **Tries** lists what differs from the try before it. A click shows that try again.
+- **Long recordings.** The timeline shows about 30 s at a readable scale and scrolls, following the sound. A strip above
+  it shows the whole recording, with the slowest places marked; a click goes there.
 - **Narrow windows and the extension:** the lanes' names sit above them, and the timeline scrolls sideways.
 - Every block and cut is a real button with a full label, so the timeline reads in order with a screen reader.
 - While a try runs, the lanes fill in as events arrive, with "Stop here" to end early.
@@ -141,7 +143,10 @@ long it goes on after you stop.
 
 ### 6.2 The recording
 
-- 24 kHz mono, as every source, at most 60 s, in memory.
+- 24 kHz mono, as every source, at most 5 min, in memory (about 14 MB). Recording stops by itself at the limit, with a
+  countdown over the last 15 s.
+- A replay takes as long as the recording, and the panel says how long before it starts. "Stop here" keeps what there is:
+  the numbers then cover the stretch that was run, and a comparison with another try uses the stretch both ran.
 - **The first try runs while the user speaks**, so they speak once and see lanes at once. Recording starts when the run
   is live; until then the button says it is connecting. If the run fails to start, nothing is recorded.
 - Later tries replay the recording at real speed, one chunk of the microphone's size at a time, paced against the clock
@@ -201,7 +206,7 @@ unavailable, with Start's own reason. With the translation set to text only, the
 
 A try ends when the recording is over and, for 5 s, there has been no adapter event that carries text or sound, no
 row is open or being polished, and nothing is queued. Silent samples (RMS under 0.002) do not count as sound. Upper
-bound: 60 s after the recording's end; the try is then marked "not finished". "Stop here" ends it at once, and the
+bound: 2 min after the recording's end; the try is then marked "not finished". "Stop here" ends it at once, and the
 timeline shows what had arrived. A run that fails keeps its partial timeline and shows the run's own notice.
 
 ### 6.7 One at a time
@@ -386,7 +391,8 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 
 - The recording and the tries are in memory only, gone when the app closes, with "Delete" in the panel. Never in
   History, never in the Logs panel's text, never sent anywhere but the services the line-up uses.
-- At most ten tries are kept; the oldest loses its sound first.
+- At most ten tries are kept, and at most 100 MB of sound: past that the oldest tries lose their sound and keep their
+  timeline and numbers. The recording in use is never dropped.
 - A try on a cloud service is billed as a session of its length is, and the panel says so before the first one. A
   line-up with both sides open on separate connections is billed for both, as in a session.
 - One analytics event, `latency_trial`: provider ids per stage, whether it was a new recording or a repeat, the
