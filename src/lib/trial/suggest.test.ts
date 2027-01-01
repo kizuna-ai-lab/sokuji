@@ -121,7 +121,7 @@ describe('suggest — which wait', () => {
     const entry = (ms: number, kind: string, more: object) => ({ at: 9900 + ms, leg: 'speaker', kind, ...more }) as TraceEntry;
     const trace = [
       entry(1100, 'segmentOpened', { payload: { ref: 1, side: 'source', origin: 'u1' } }),
-      entry(1100, 'segmentText', { payload: { ref: 1, text: 'We moved the meeting.' } }),
+      entry(2600, 'segmentText', { payload: { ref: 1, text: 'We moved the meeting.' } }),
       entry(4100, 'segmentClosed', { payload: { ref: 1, origin: 'u1' } }),
       entry(4200, 'segmentOpened', { payload: { ref: 2, side: 'translation', origin: 'u1' } }),
       entry(4200, 'segmentText', { payload: { ref: 2, text: '会議を変更しました。' } }),

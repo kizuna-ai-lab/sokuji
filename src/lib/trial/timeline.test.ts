@@ -138,7 +138,7 @@ describe('buildTimeline — cuts', () => {
   });
 
   it('an original closed with the end of its answer was cut before the answer, not in the next sentence', () => {
-    const t = over([opened(1000, 1, 'source', 't1'), text(1000, 1, 'One.'), opened(2600, 2, 'translation', 't1'), text(2600, 2, '一。'), closed(6000, 1, 't1'), closed(6000, 2, 't1')], [[500, 2000], [3000, 7000]]);
+    const t = over([opened(1000, 1, 'source', 't1'), text(2000, 1, 'One.'), opened(2600, 2, 'translation', 't1'), text(2600, 2, '一。'), closed(6000, 1, 't1'), closed(6000, 2, 't1')], [[500, 2000], [3000, 7000]]);
     expect(t.cuts).toMatchObject([{ atMs: 2000, about: true }]);
   });
 
@@ -159,6 +159,48 @@ describe('buildTimeline — cuts', () => {
     expect(during(5000).cuts).toMatchObject([{ atMs: 2000, about: true }]);
   });
 
+  describe('an answer that began before the original was settled', () => {
+    /** One sentence answered from `answer` on; its original is first there at `words[0]` and as it stays at `words[1]`. */
+    const answered = (words: [number, number], answer: number, closedAt: number, said: [number, number][]) => over([
+      opened(words[0], 1, 'source', 'a'), text(words[0], 1, 'One'), opened(answer, 2, 'translation', 'a'), text(answer, 2, '一'), text(words[1], 1, 'One of them.'), closed(closedAt, 1, 'a'), closed(closedAt, 2, 'a'),
+    ].sort((x, y) => x.at - y.at), said);
+
+    it('a turn whose transcript comes late ends with the sound before the answer, and the wait for it is seen', () => {
+      const t = answered([2200, 3300], 2500, 5500, [[500, 2000], [3000, 7000]]);
+      expect(t.cuts).toMatchObject([{ atMs: 2000, about: true }]);
+      expect(lane(t, 'service', 'part')).toEqual([[2000, 2600, 'cut-wait'], [2600, 5600, undefined]]);
+    });
+
+    it('also when the next sentence was under way by then', () => {
+      expect(answered([2200, 3700], 3400, 5500, [[500, 2000], [3000, 7000]]).cuts).toMatchObject([{ atMs: 2000, about: true }]);
+      // The transcript may come as a whole, after the answer.
+      expect(answered([3700, 3700], 3400, 5500, [[500, 2000], [3000, 7000]]).cuts).toMatchObject([{ atMs: 2000, about: true }]);
+    });
+
+    it('a service that translates while it listens: no later than its last words, while the user speaks on', () => {
+      expect(answered([900, 2300], 1400, 4900, [[500, 7000]]).cuts).toMatchObject([{ atMs: 2400, about: true }]);
+      // A word may be written just before its sound is over.
+      expect(answered([900, 2300], 1400, 4900, [[500, 2500], [3000, 7000]]).cuts).toMatchObject([{ atMs: 2500, about: true }]);
+    });
+
+    it('a short pause inside a sentence is no end of a turn', () => {
+      expect(answered([900, 4000], 1900, 4900, [[500, 1500], [1800, 4000], [5000, 7000]]).cuts).toMatchObject([{ atMs: 4000, about: true }]);
+    });
+
+    it('the sentence before is no turn of this one', () => {
+      const t = over([
+        opened(900, 1, 'source', 'a'), text(1900, 1, 'One.'), closed(2100, 1, 'a'),
+        opened(3600, 3, 'source', 'b'), text(3600, 3, 'Two'), opened(4000, 4, 'translation', 'b'), text(4000, 4, '二'), text(5900, 3, 'Two more.'), closed(6500, 3, 'b'),
+      ], [[500, 2000], [3000, 6000], [7000, 8000]]);
+      expect(t.cuts.map((c) => c.atMs)).toEqual([2000, 6000]);
+    });
+  });
+
+  it('an original that closes long after its last words ends with them, also before any answer', () => {
+    const t = over([opened(900, 1, 'source', 'a'), text(2300, 1, 'One.'), closed(4900, 1, 'a')], [[500, 7000]]);
+    expect(t.cuts).toMatchObject([{ atMs: 2400, about: true }]);
+  });
+
   it('a sound that only just began when the words came is the next sentence', () => {
     const t = (from: number) => over([opened(2700, 1, 'source', 'a'), text(2700, 1, 'One.'), closed(2700, 1, 'a')], [[500, 2000], [from, 7000]]).cuts;
     expect(t(2600)).toMatchObject([{ atMs: 2000 }]);
@@ -167,12 +209,12 @@ describe('buildTimeline — cuts', () => {
   });
 
   it('stream times alone place nothing', () => {
-    const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.', { timing: { startMs: 100, endMs: 900 } }), closed(2600, 1, 'a')], [[500, 2000]]);
+    const t = over([opened(1000, 1, 'source', 'a'), text(2000, 1, 'One.', { timing: { startMs: 100, endMs: 900 } }), closed(2600, 1, 'a')], [[500, 2000]]);
     expect(t.cuts).toMatchObject([{ atMs: 2000, about: true }]);
   });
 
   it('two originals over one sound: the second has no place, and its time is not guessed', () => {
-    const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.'), closed(2600, 1, 'a'), opened(2600, 2, 'source', 'b'), text(2600, 2, 'Two.'), closed(2600, 2, 'b')], [[500, 2000]]);
+    const t = over([opened(1000, 1, 'source', 'a'), text(2000, 1, 'One.'), closed(2600, 1, 'a'), opened(2600, 2, 'source', 'b'), text(2600, 2, 'Two.'), closed(2600, 2, 'b')], [[500, 2000]]);
     expect(t.cuts).toHaveLength(1);
     expect(t.rows[1]).toMatchObject({ source: 'Two.', spokenFromMs: null, spokenToMs: null });
   });
@@ -213,6 +255,23 @@ describe('buildTimeline — cuts', () => {
       const one = (from: number, to: number) => over([opened(2000, 1, 'source', 'a'), text(2000, 1, 'Yes', heard(from, to, 3)), closed(2000, 1, 'a')], [[1000, 1100], [1500, 1600]]).cuts;
       expect(one(1500, 1620)).toMatchObject([{ atMs: 1620 }]);
       expect(one(300, 700)).toMatchObject([{ atMs: 700 }]);
+    });
+  });
+
+  describe('a last word under 0.2 s after a pause, with speech running on', () => {
+    const at = (spans: [number, number][]) => ({ heard: { pieces: spans.map(([from, to], i) => ({ at: i, len: 1, startAt: 9900 + from, endAt: 9900 + to })), stableLen: spans.length } });
+    const said: [number, number][] = [[500, 2500], [2960, 6000]];
+    const cutOf = (spans: [number, number][]) => over([opened(1000, 1, 'source', 'a'), text(3200, 1, 'x'.repeat(spans.length), at(spans)), closed(3200, 1, 'a')], said).cuts;
+
+    it('a service that places each word: the cut is after that word', () => {
+      expect(cutOf([[500, 1400], [1500, 2500], [2960, 3100]])).toMatchObject([{ atMs: 3100, about: false }]);
+      // In two parts.
+      expect(cutOf([[500, 2500], [2960, 3030], [3030, 3100]])).toMatchObject([{ atMs: 3100, about: false }]);
+    });
+
+    it('letters spread over a whole segment, its pause included: the last of them are no word there', () => {
+      const letter = 40;
+      expect(cutOf(Array.from({ length: 65 }, (_, i): [number, number] => [500 + i * letter, 500 + (i + 1) * letter]))).toMatchObject([{ atMs: 2500, about: false }]);
     });
   });
 
@@ -290,7 +349,7 @@ describe('buildTimeline — waits', () => {
   it('gaps under 100 ms are not drawn', () => {
     // Its clip came at 3800 and played at 3850.
     expect(lane(build('soniox-cut'), 'queue')).toEqual([[6100, 6600]]);
-    const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.'), closed(1990, 1, 'a'), opened(1950, 2, 'translation', 'a'), text(1950, 2, '一。'), { at: 11_999, leg: 'speaker', kind: 'audio', ref: 2, samples: 2400, silent: false }], [[500, 2000]]);
+    const t = over([opened(1000, 1, 'source', 'a'), text(1900, 1, 'One.'), closed(1990, 1, 'a'), opened(1950, 2, 'translation', 'a'), text(1950, 2, '一。'), { at: 11_999, leg: 'speaker', kind: 'audio', ref: 2, samples: 2400, silent: false }], [[500, 2000]]);
     expect(lane(t, 'service')).toEqual([]);
   });
 

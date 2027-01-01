@@ -66,8 +66,10 @@ const MIN_BLOCK_MS = 100;
 const GOES_ON_MS = 1000;
 /** Words are not placed to the frame: less than this left of the sound a cut falls in is the end of its last word. */
 const WORD_END_MS = 200;
-/** No service writes a word down sooner after it began: a sound that is younger when the words come is not in them. */
+/** A threshold, not a fact about every service: a sound that is younger than this when the words come is taken not to be in them. */
 const WRITTEN_MS = 300;
+/** Also a threshold: a shorter pause is taken to lie inside what the user says, not at the end of a turn. */
+const TURN_PAUSE_MS = 500;
 
 // ---- Sound ----
 
@@ -107,18 +109,25 @@ function startedBefore(spans: readonly Span[], ms: number): number {
   return lo;
 }
 
-/** Where the last sound before `ms` ended; `ms` itself inside one. */
-function lastSoundBefore(speech: readonly Span[], ms: number): number | null {
-  const n = startedBefore(speech, ms);
-  return n === 0 ? null : Math.min(speech[n - 1].endMs, ms);
+/**
+ * Where the last sound that words written by `writtenMs` can hold ended, as far as `byMs`; in one that goes on, where
+ * they were written. `cutMs`: the cut before, which they come after.
+ */
+function lastSoundIn(speech: readonly Span[], writtenMs: number, byMs: number, cutMs: number): number | null {
+  let n = startedBefore(speech, writtenMs - WRITTEN_MS);
+  // Nothing else since the cut before: then it is that young sound after all.
+  if (n === 0 || speech[n - 1].endMs <= cutMs) n = startedBefore(speech, writtenMs);
+  if (n === 0) return null;
+  const { endMs } = speech[n - 1];
+  return Math.min(byMs, endMs - writtenMs < WORD_END_MS ? endMs : writtenMs);
 }
 
-/** Where the last sound that words written by `writtenMs` can hold ended, as far as `byMs`. `cutMs`: the cut before, which they come after. */
-function lastSoundIn(speech: readonly Span[], writtenMs: number, byMs: number, cutMs: number): number | null {
-  const n = startedBefore(speech, writtenMs - WRITTEN_MS);
-  const endMs = n === 0 ? null : Math.min(speech[n - 1].endMs, byMs);
-  // Nothing else since the cut before: then it is that young sound after all.
-  return endMs !== null && endMs > cutMs ? endMs : lastSoundBefore(speech, byMs);
+/** Where the last sound since the cut before that was over when an answer began, and had a pause after it, ended: the turn it answers. */
+function turnEndBefore(speech: readonly Span[], answerMs: number, cutMs: number): number | null {
+  for (let i = startedBefore(speech, answerMs) - 1; i >= 0 && speech[i].endMs > cutMs; i--) {
+    if (speech[i].endMs <= answerMs && (speech[i + 1]?.startMs ?? Infinity) - speech[i].endMs >= TURN_PAUSE_MS) return speech[i].endMs;
+  }
+  return null;
 }
 
 /** Where sound goes on after `ms`; `ms` itself inside one, but for the end of a word. */
@@ -133,12 +142,19 @@ function nextSoundAfter(speech: readonly Span[], ms: number): number | null {
 /**
  * The sound in a stretch that was heard as words, without the silence around it: a recogniser that knows only
  * its whole segment places the words from a little before the first sound to the pause that ended it, or to the first
- * instant of the next sentence.
+ * instant of the next sentence. `words`: where each part of the text was placed.
  */
-function soundIn(speech: readonly Span[], fromMs: number, toMs: number): Span {
+function soundIn(speech: readonly Span[], words: readonly Span[]): Span {
+  const fromMs = Math.max(0, words[0].startMs);
+  const toMs = Math.max(0, words[words.length - 1].endMs);
   const near = speech.slice(Math.max(0, startedBefore(speech, fromMs) - 1), startedBefore(speech, toMs));
+  // Its last words were placed in the sound, and none in the pause before it: letters spread over a whole segment leave no such gap.
+  const holdsWords = (s: Span) => {
+    const at = words.findIndex((w) => w.endMs > s.startMs);
+    return at > 0 && words[at].startMs - words[at - 1].endMs >= MIN_BLOCK_MS;
+  };
   // A sound the stretch only touches, which goes on outside it, is its neighbour's.
-  const own = near.filter((s) => s.endMs > fromMs && !(toMs - s.startMs < WORD_END_MS && s.endMs - toMs >= WORD_END_MS) && !(s.endMs - fromMs < WORD_END_MS && fromMs - s.startMs >= WORD_END_MS));
+  const own = near.filter((s) => s.endMs > fromMs && !(toMs - s.startMs < WORD_END_MS && s.endMs - toMs >= WORD_END_MS && !holdsWords(s)) && !(s.endMs - fromMs < WORD_END_MS && fromMs - s.startMs >= WORD_END_MS));
   if (own.length === 0) return { startMs: fromMs, endMs: toMs };
   const startMs = own[0].startMs - fromMs >= WORD_END_MS ? own[0].startMs : fromMs;
   const { endMs } = own[own.length - 1];
@@ -151,7 +167,7 @@ function placed(source: Source, t: Try, speech: readonly Span[]): { fromMs: numb
   if (pieces.length === 0) return null;
   const end = pieces[pieces.length - 1];
   const msOf = msIn(t);
-  const { startMs, endMs } = soundIn(speech, Math.max(0, msOf(pieces[0].startAt)), Math.max(0, msOf(end.endAt)));
+  const { startMs, endMs } = soundIn(speech, pieces.map((p) => ({ startMs: msOf(p.startAt), endMs: msOf(p.endAt) })));
   // A mark after the last word may come without a place.
   return { fromMs: startMs, toMs: endMs, whole: !/[\p{L}\p{N}]/u.test(source.text.slice(end.at + end.len)) };
 }
@@ -171,10 +187,12 @@ function placeRows(rows: readonly Work[], speech: readonly Span[], t: Try): void
       // to answer, and close the original with the end of the answer: what was said was over before the answer then.
       const answerMs = first(translations.flatMap((tr) => [tr.firstMs, tr.soundMs]));
       const wordsMs = source.lastMs !== null && (answerMs === null || source.firstMs! <= answerMs) ? source.lastMs : answerMs ?? source.closedMs;
-      // One that translates while it listens begins its answer inside the sentence, which then says nothing of its end.
-      const byMs = answerMs !== null && answerMs >= wordsMs ? Math.min(source.closedMs, answerMs) : source.closedMs;
+      // Where words still came after the answer began, it answers a turn if one was over by then: its transcript is
+      // late. Else the service translates while it listens, and the answer, inside the sentence, says nothing of its end.
+      const turnMs = answerMs !== null && (source.lastMs ?? Infinity) > answerMs ? turnEndBefore(speech, answerMs, cutMs) : null;
+      const byMs = answerMs !== null && (turnMs !== null || answerMs >= wordsMs) ? Math.min(source.closedMs, answerMs) : source.closedMs;
       // Words that were placed were said, whatever came early.
-      const toMs = last([lastSoundIn(speech, Math.min(wordsMs, byMs), byMs, cutMs), exact?.toMs ?? null]);
+      const toMs = last([turnMs ?? lastSoundIn(speech, Math.min(wordsMs, byMs), byMs, cutMs), exact?.toMs ?? null]);
       // No sound since the cut before: nothing tells which words these are.
       if (toMs === null || toMs <= cutMs) continue;
       work.cutKnownMs = byMs;

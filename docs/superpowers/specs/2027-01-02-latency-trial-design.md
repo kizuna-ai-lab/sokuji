@@ -308,13 +308,19 @@ number.
 | The other side hears | the clip's scheduled start | its end |
 
 **A word's place** is the sound in it: a recogniser may place a whole segment at once, with the silence around it and the
-first instant of the next sentence, and 0.2 s or more of that is taken off both ends. So the pause that the recogniser
+first instant of the next sentence, and 0.2 s or more of that is taken off both ends. A short last word after a pause,
+placed in the sound it begins, keeps its place: letters spread over a whole segment leave no gap there. So the pause that the recogniser
 waited for is seen as its wait.
 
 **An estimated cut** is at the end of the last sound that the segment's last words can hold: a sound that began less than
-0.3 s before they came, or after, belongs to the next sentence. Where the words came only after the answer had begun, the
-start of the answer stands in for them; an answer that began earlier, in a service that translates while it listens, says
-nothing of the sentence's end. The cut is never after the segment closed, nor after an answer that followed its words.
+0.3 s before they came, or after, is taken to belong to the next sentence. In a sound that goes on, the cut is where the
+last words came: it is never later than them, but for the last 0.2 s of a sound that ends just after. Words that still
+come, or are rewritten, after the answer began are read in one of two ways. When a sound of this segment had ended by
+then, with a pause of 0.5 s or more after it, the service answered a turn and its transcript is late: the cut is at the
+end of that sound. Otherwise the service translates while it listens, and the answer says nothing of the sentence's end.
+Where no words had come before the answer and no such sound had ended, the start of the answer stands in for the words.
+The two readings can be confused: a service that translates while it listens, across a pause that long inside one
+sentence, is read as answering by turns. The cut is never after the segment closed, nor after an answer to a turn.
 It is never before a word the service did place. With no sound since the cut before, no line is drawn. Where a
 segment gives only `timing`, its cut is estimated too.
 
