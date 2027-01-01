@@ -206,6 +206,8 @@ interface Sound extends Span {
   work?: Work;
   /** When the first of it came. */
   arrivedMs: number;
+  /** After a pause inside its piece: it waited for no sentence but its own. */
+  goesOn: boolean;
 }
 
 /** The clips as they were heard: those of one piece that follow each other are one sound, which waited as its first did. */
@@ -231,8 +233,9 @@ function soundsOf(t: Try, byRef: ReadonlyMap<Ref, Work>, pieces: readonly Speech
     const startMs = msOf(clip.startAt);
     const endMs = msOf(clip.endAt);
     const open = out[out.length - 1];
+    const goesOn = ref !== undefined && before?.ref === ref && before.piece === piece;
     if (open && before && before.ref === ref && before.piece === piece && startMs - open.endMs < MIN_BLOCK_MS) open.endMs = Math.max(open.endMs, endMs);
-    else out.push({ startMs, endMs, arrivedMs: msOf(clip.arrivedAt), work: ref === undefined ? undefined : byRef.get(ref) });
+    else out.push({ startMs, endMs, arrivedMs: msOf(clip.arrivedAt), goesOn, work: ref === undefined ? undefined : byRef.get(ref) });
     before = { ref, piece };
   }
   return out;
@@ -367,9 +370,9 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     if (soundMs !== null) wait('voice', askedMs, soundMs, facts);
   }
 
-  for (const { work, startMs, endMs, arrivedMs } of sounds) {
+  for (const { work, startMs, endMs, arrivedMs, goesOn } of sounds) {
     const facts = work ? factsOf(work) : {};
-    wait('queue', arrivedMs, startMs, facts, { part: 'before-playing', ...governs('speed') });
+    if (!goesOn) wait('queue', arrivedMs, startMs, facts, { part: 'before-playing', ...governs('speed') });
     blocks.push({ lane: 'heard', fromMs: startMs, toMs: endMs, ...facts });
   }
   if (plan.speaks) blocks.push(...originalsOf(t));
