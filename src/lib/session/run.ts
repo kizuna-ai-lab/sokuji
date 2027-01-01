@@ -1361,6 +1361,9 @@ export class Run {
 
   private onEvent(leg: LegName, heard: AdapterEvent): void {
     if (this.finished) return;
+    this.deps.trace?.event(leg, heard, this.deps.clock.now());
+    // For the trace alone.
+    if (heard.kind === 'speechPiece') return;
     if (heard.kind === 'frame') {
       this.deps.frames?.frame(leg, heard.payload);
       return;

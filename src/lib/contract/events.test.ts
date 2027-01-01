@@ -26,6 +26,14 @@ describe('eventsFrom', () => {
       expect(log).toEqual([{ kind, payload }]);
     }
   });
+
+  it('speechPiece is a tagged event', () => {
+    const { events, log } = recordEvents();
+    const piece = { ref: 1, range: [0, 5] as [number, number], receivedAt: 1, freeAt: 2, completeAt: 3, firstAudioAt: 4 };
+    events.speechPiece!(piece);
+    expect(log).toEqual([{ kind: 'speechPiece', payload: piece }]);
+  });
+
   it('takes no lateSpeech: nothing above the contract reads it', () => {
     expect(EVENT_KINDS).not.toContain('lateSpeech');
     expect(eventsFrom(() => {}).lateSpeech).toBeUndefined();

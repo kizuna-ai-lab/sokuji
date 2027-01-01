@@ -81,6 +81,14 @@ describe('the Gemini definition', () => {
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: '' }).textInput).toBe(false);
   });
 
+  it('a dialogue model does not stream, Live Translate does', () => {
+    for (const [model, streams] of [[DIALOGUE, false], [TRANSLATE, true], ['', true]] as const) {
+      const caps = whole.capabilities({ ...GEMINI_DEFAULTS, model });
+      expect(caps.streams).toBe(streams);
+      expect(caps.boundaries).toBe('silence');
+    }
+  });
+
   it('sits after LocalInference (ruling 6)', () => {
     // Bing, an online translator that is no whole session, sits between them.
     expect(PROVIDERS.slice(0, 7).map((p) => p.id)).toEqual(['kizunaai_soniox', 'kizunaai_qwen', 'local_native', 'local_inference', 'bing', 'edge', 'gemini']);

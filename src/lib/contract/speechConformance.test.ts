@@ -26,6 +26,7 @@ const end = (ref: Ref): Step => ({ kind: 'endUtterance', ref });
 const setOn = (on: boolean): Step => ({ kind: 'setOn', on });
 const audio = (ref: Ref, range?: TextRange, bump?: [Ref, number]): Step => ({ kind: 'audio', payload: { pcm, ref, ...(range ? { range } : {}) }, ...(bump ? { bump } : {}) });
 const ranges = (ref: Ref, list: Array<[number, TextRange]>): Step => ({ kind: 'speechRanges', payload: { ref, ranges: list.map(([index, range]) => ({ index, range })) } });
+const piece = (ref: Ref, times: Partial<Extract<SpeechRecord, { kind: 'speechPiece' }>['payload']> = {}): Step => ({ kind: 'speechPiece', payload: { ref, receivedAt: 100, freeAt: 100, completeAt: 100, ...times } });
 const rules = (...steps: Step[]) => checkSpeech(logOf(...steps)).map((v) => v.rule);
 
 describe('checkSpeech rules', () => {
@@ -110,6 +111,29 @@ describe('checkSpeech rules', () => {
     expect(rules(start, speak(1, 'One', [0, 3]), audio(1), setOn(false), speak(1, 'two', [3, 6]), setOn(true), speak(1, 'six', [6, 9]), audio(1), ranges(1, [[0, [0, 3]], [1, [6, 9]]]))).toEqual([]);
   });
 
+  it('flags a piece whose times run backwards (piece-times-ascend)', () => {
+    const one = (times: Parameters<typeof piece>[1]) => rules(start, speak(1, 'Hi.', [0, 3]), piece(1, times));
+    expect(one({ freeAt: 99 })).toEqual(['piece-times-ascend']);
+    expect(one({ completeAt: 99 })).toEqual(['piece-times-ascend']);
+    expect(one({ freeAt: 200, completeAt: 200, firstAudioAt: 199 })).toEqual(['piece-times-ascend']);
+    // No sound came; or it came before the engine was told the text is complete; or the text was complete while the engine was still busy.
+    expect(one({})).toEqual([]);
+    expect(one({ freeAt: 150, completeAt: 300, firstAudioAt: 200 })).toEqual([]);
+    expect(one({ freeAt: 300, completeAt: 150, firstAudioAt: 300 })).toEqual([]);
+  });
+
+  it('flags a piece whose range is not within what was spoken for its ref (piece-range-in-span)', () => {
+    const one = (range: TextRange) => rules(start, speak(1, 'Hi, ', [0, 4]), speak(1, 'you.', [4, 8]), piece(1, { range }));
+    expect(one([2, 8])).toEqual([]);
+    expect(one([4, 9])).toEqual(['piece-range-in-span']);
+    expect(one([3, 1])).toEqual(['piece-range-in-span']);
+    expect(rules(start, speak(1, 'Hi.', [0, 3]), piece(2, { range: [0, 3] }))).toEqual(['piece-range-in-span']);
+  });
+
+  it('flags a piece that comes after close', () => {
+    expect(rules(start, speak(1, 'Hi.', [0, 3]), { kind: 'close' }, { kind: 'closed' }, piece(1))).toEqual(['nothing-after-close']);
+  });
+
   it('flags an event after close, and lets only a frame come before close has returned', () => {
     const frame: Step = { kind: 'frame', payload: { direction: 'in', type: 'tts.closed' } };
     expect(rules(start, speak(1, 'Hi.', [0, 3]), { kind: 'close' }, frame, { kind: 'closed' })).toEqual([]);
@@ -163,6 +187,19 @@ describe('recordSpeech', () => {
     expect([...log[14].counts]).toEqual([[1, 1], [2, 1]]);
     expect(heard).toEqual(['frame', 'audio', 'audio', 'frame']);
     expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('records a piece and passes it on, to a forward that takes one and past one that does not', () => {
+    const payload = { ref: 1, range: [0, 3] as TextRange, receivedAt: 0, freeAt: 0, completeAt: 0 };
+    const speaking = (r: SpeechStartRequest<unknown, unknown>, e: SpeechEvents): SpeechSession => ({ ...voice(r, e), endUtterance: () => { e.speechPiece?.(payload); } });
+    const plain: SpeechEvents = { audio: () => {}, speechRanges: () => {}, degraded: () => {}, frame: () => {} };
+    const heard: unknown[] = [];
+    for (const forward of [plain, { ...plain, speechPiece: (e: unknown) => { heard.push(e); } }]) {
+      const { session, log } = recordSpeech(speaking, request(), forward);
+      session.endUtterance(1);
+      expect(log[2]).toMatchObject({ kind: 'speechPiece', payload });
+    }
+    expect(heard).toEqual([payload]);
   });
 
   it('gives the session a recycle only when the unit has one, and appends to a log it is handed', () => {

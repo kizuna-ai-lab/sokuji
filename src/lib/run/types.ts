@@ -112,6 +112,27 @@ export interface ProviderRefusal {
   params?: Record<string, string | number>;
 }
 
+/** What a setting that changes the delay decides: where speech is cut, how long a voice waits for words, how fast it speaks, how long the translation takes. */
+export type LatencyGoverns = 'cut' | 'wait' | 'speed' | 'translate';
+
+/** One setting of a unit that changes the delay, described so that generic code can read it, step it and link to it. */
+export interface LatencySetting {
+  /** The setting's key in the provider's settings. */
+  key: string;
+  governs: LatencyGoverns;
+  /** Which way is sooner. */
+  faster: 'lower' | 'higher';
+  values:
+    | { kind: 'range'; min: number; max: number; step: number; unit: 'ms' | 's' | 'x' | '' }
+    | { kind: 'choice'; slowToFast: readonly (string | number | boolean)[] };
+  /** False: shown and linked, never hinted: its effect is not measured. */
+  suggest: boolean;
+  /** A `navigateToSettings` target. */
+  target: string;
+  /** The label the setting has on its own control. */
+  labelKey: string;
+}
+
 /**
  * What a unit can do under its settings, in the words generic code reads.
  * A member may be computed when read (a whole unit asks its parts each time), so generic code reads
@@ -130,6 +151,13 @@ export interface UnitCapabilities {
    * this. Absent: no limit. Slowing down is never limited.
    */
   speedLimit?: number;
+  /**
+   * The service translates while it listens and never cuts the speech. Apart from `boundaries`, which drives how the
+   * transcript is shown and may say `'silence'` of a model that does cut. Absent: `boundaries === 'silence'`.
+   */
+  streams?: boolean;
+  /** The settings in effect that change the delay, in the order to try them. Absent: none. */
+  latencySettings?: readonly LatencySetting[];
   /**
    * A unit that speaks: whether it has a voice for `language` (an app code). Absent: the unit speaks whatever its
    * provider translates into (a whole unit).

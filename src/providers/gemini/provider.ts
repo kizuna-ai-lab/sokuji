@@ -65,6 +65,8 @@ export const geminiProvider: Provider<GeminiSettings, GeminiCredentials, GeminiC
     textInput: (s) => !offersTranslate(s),
     // Parity with the old offer (pause, not Auto): a dialogue turn ends at turnComplete, Live Translate on our own timers.
     boundaries: () => 'silence',
+    // `boundaries` answers alike for every model; only Live Translate really never cuts.
+    streams: offersTranslate,
     turns: () => ['auto', 'manual'],
 
     build: buildGemini,

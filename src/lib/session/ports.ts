@@ -6,6 +6,7 @@ import type { ClipFacts, ClipReport } from '../audio/speed/stage';
 import type { OutletName } from '../audio/outlets';
 import type { AdapterFrame } from '../contract/adapter';
 import type { Clock } from '../contract/clock';
+import type { AdapterEvent } from '../contract/events';
 import type { Punctuator } from '../conversation/fillIn';
 import type { Leg, LegName, SegmentId } from '../conversation/types';
 import { describeCause, reportError } from '../diagnostics/report';
@@ -91,6 +92,12 @@ export interface FramePort {
   frame(leg: LegName, frame: AdapterFrame): void;
 }
 
+/** Where every adapter event of a run is told as it reaches the run, before the run acts on it. */
+export interface TracePort {
+  /** `at`: the run clock's time. */
+  event(leg: LegName, event: AdapterEvent, at: number): void;
+}
+
 export type ControlMethod = AnalyticsEvents['session_control_clicked']['method'];
 
 /** Every string value — and every string in an array value — through `redact`: an event never carries a secret, whoever built it. */
@@ -168,13 +175,15 @@ export interface RunnerDeps {
   audioTap?: { pcm(leg: LegName, pcm: Int16Array): void };
   /** Review of the speaker's translated speech before playback (`reviewSpeech`). Absent: no review is offered. */
   speechReview?: SpeechReviewPort;
+  /** Every adapter event with its time, until the run has finished. Absent: nothing is traced. */
+  trace?: TracePort;
 }
 
 /**
  * The caller's ports, each method guarded: a port that throws is reported
  * once per method (a dedupe key) and never reaches the run or an adapter.
  */
-export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap' | 'speechReview'> {
+export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'analytics' | 'frames' | 'network' | 'audioTap' | 'speechReview' | 'trace'> {
   const report = (name: string, error: unknown) =>
     reportError('SessionRunner', `The ${name} port threw: ${describeCause(error)}`, { cause: error, dedupeKey: `port:${name}` });
   const guard = <A extends unknown[]>(name: string, fn: (...args: A) => void) => (...args: A): void => {
@@ -184,14 +193,29 @@ export function guardPorts(deps: RunnerDeps): Pick<RunnerDeps, 'playback' | 'ana
       report(name, error);
     }
   };
-  const { playback, analytics, frames, network, audioTap, speechReview } = deps;
+  const { playback, analytics, frames, network, audioTap, speechReview, trace } = deps;
   // Audio arrives per chunk: report when the port starts failing, not on every
   // chunk after, so a dead sink costs one console line per failing streak.
   let audioFailing = false;
   let backlogFailing = false;
   let framesFailing = false;
   let tapFailing = false;
+  let traceFailing = false;
   return {
+    // Per event: reported when it starts failing, as the tap is.
+    ...(trace ? {
+      trace: {
+        event: (leg: LegName, event: AdapterEvent, at: number): void => {
+          try {
+            trace.event(leg, event, at);
+            traceFailing = false;
+          } catch (error) {
+            if (!traceFailing) report('trace.event', error);
+            traceFailing = true;
+          }
+        },
+      },
+    } : {}),
     // Per chunk too: a tap that throws is reported when it starts failing, and never stops the audio going out.
     ...(audioTap ? {
       audioTap: {

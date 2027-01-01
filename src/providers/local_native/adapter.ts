@@ -900,10 +900,10 @@ class NativeSession implements AdapterSession {
     this.emit('frame', { direction, type, payload: framePayload(payload) });
   }
 
-  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
+  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<NonNullable<AdapterEvents[K]>>[0]): void {
     if (this.ended) return;
     // Kept as it reads, so that who spoke it can be said later.
     if (kind === 'segmentText') this.rows.text(payload as Parameters<AdapterEvents['segmentText']>[0]);
-    (this.events[kind] as (p: typeof payload) => void)(payload);
+    (this.events[kind] as ((p: typeof payload) => void) | undefined)?.(payload);
   }
 }

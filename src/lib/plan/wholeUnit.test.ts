@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RUN_STAGES, TR_TL } from '../lineup/types';
 import type { RunStage } from '../lineup/types';
 import type { AnyProvider } from '../provider/types';
-import type { UnitCapabilities } from '../run/types';
+import type { LatencySetting, UnitCapabilities } from '../run/types';
 import { capabilitiesAlone, unitsOf, wholePlan, wholeUnitOf } from './wholeUnit';
 import type { WholeUnitParts } from './wholeUnit';
 
@@ -52,6 +52,21 @@ describe('wholeUnitOf', () => {
     const caps = wholeUnitOf(parts({ faceToFace: undefined, participantSpeech: undefined })).capabilities(s);
     expect(caps.faceToFace).toBe(false);
     expect(caps.participantSpeech).toBe(true);
+  });
+
+  it('answers streams and latencySettings from the settings, and nothing where a part has none', () => {
+    const setting: LatencySetting = { key: 'pauseMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: 500, max: 6000, step: 100, unit: 'ms' }, suggest: true, target: 'provider', labelKey: 'k' };
+    const q = parts({ streams: vi.fn(() => true), latencySettings: vi.fn(() => [setting]) });
+    const caps = wholeUnitOf(q).capabilities(s);
+    expect(q.streams).not.toHaveBeenCalled();
+    expect(caps.streams).toBe(true);
+    expect(q.streams).toHaveBeenCalledWith(s);
+    expect(q.latencySettings).not.toHaveBeenCalled();
+    expect(caps.latencySettings).toEqual([setting]);
+    expect(q.latencySettings).toHaveBeenCalledWith(s);
+    const none = wholeUnitOf(parts()).capabilities(s);
+    expect(none.streams).toBeUndefined();
+    expect(none.latencySettings).toBeUndefined();
   });
 
   it("builds, describes and starts with its parts' functions", () => {

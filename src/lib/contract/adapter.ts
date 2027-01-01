@@ -134,6 +134,26 @@ export interface AdapterFrame extends FromStage {
   payload?: unknown;
 }
 
+/**
+ * When one piece of a row's text was given to a voice the client itself asks, and when its sound came. Times and
+ * ranges only. Said once per piece, when it ends; the sound itself went out as `audio`.
+ */
+export interface SpeechPiece {
+  ref: Ref;
+  /** The characters it speaks, as `audio.range`. Absent: which is unknown. */
+  range?: TextRange;
+  /** As `audio.voice`: the leg whose voice read it, when it is not this leg's. */
+  voice?: LegName;
+  /** Run clock ms, like the three below: the piece's first text was handed to the voice. */
+  receivedAt: number;
+  /** The engine was free to take it: later than `receivedAt` when the piece before it was still being made. */
+  freeAt: number;
+  /** The engine was told the piece is complete; later than `firstAudioAt` for one that speaks before it is told. */
+  completeAt: number;
+  /** Its first sound arrived. Absent: none did. */
+  firstAudioAt?: number;
+}
+
 export interface AdapterEvents {
   /** `person`: who said it, an adapter-scoped label (diarization), the same on a source and its translation. Absent: the adapter cannot tell. */
   segmentOpened(e: { ref: Ref; side: Side; origin?: string; person?: string }): void;
@@ -172,6 +192,8 @@ export interface AdapterEvents {
    * without overlapping. The segment may already be closed.
    */
   speechRanges(e: { ref: Ref; ranges: ReadonlyArray<{ index: number; range: TextRange }> }): void;
+  /** One piece a voice was asked for has ended (`SpeechPiece`). For the trace alone. Absent: the receiver takes none. */
+  speechPiece?(e: SpeechPiece): void;
   closed(e: { reason: string }): void;
   /** `attempt`/`drop` absent: an adapter that reconnects on its own and has nothing to report. */
   reconnecting(e?: { attempt: number; drop?: DropInfo }): void;
