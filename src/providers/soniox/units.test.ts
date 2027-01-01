@@ -56,10 +56,20 @@ describe("Soniox's text unit", () => {
         textInput: false,
         faceToFace: true,
         participantSpeech: true,
+        oneConnection: expect.any(Function),
         latencySettings: ['endpointSensitivity', 'endpointMaxDelayMs', 'endpointLatencyAdjustmentLevel'].map((key) => expect.objectContaining({ key })),
       });
     }
     expect(sonioxSttUnitFor({ start, participantSpeech: false }).capabilities(SONIOX_DEFAULTS).participantSpeech).toBe(false);
+  });
+
+  it('says that both sides share a connection exactly where its config does', () => {
+    for (const bothModeSharedSession of [true, false]) {
+      for (const faceToFace of [true, false]) {
+        const s = { ...SONIOX_DEFAULTS, bothModeSharedSession };
+        expect(stt.capabilities(s).oneConnection!(faceToFace)).toBe((stt.build(SILENT, s, { ...SHARED, faceToFace }) as SonioxConfig).sharedBoth);
+      }
+    }
   });
 
   it('builds what the definition builds, the same whether the leg speaks or not: no voice, and the STT model alone', () => {
@@ -124,7 +134,8 @@ describe("Soniox's unit that transcribes alone", () => {
   });
 
   it("keeps the connection's turns, boundaries and typed text, and is not face-to-face", () => {
-    const { faceToFace: _f, ...together } = stt.capabilities(SONIOX_DEFAULTS);
+    // A socket of its own for each side, so nothing is said of sharing one.
+    const { faceToFace: _f, oneConnection: _o, ...together } = stt.capabilities(SONIOX_DEFAULTS);
     expect(alone.capabilities(SONIOX_DEFAULTS)).toEqual({ ...together, faceToFace: false });
     expect(sonioxTranscriptionUnitFor({ start, participantSpeech: false }).capabilities(SONIOX_DEFAULTS).participantSpeech).toBe(false);
   });

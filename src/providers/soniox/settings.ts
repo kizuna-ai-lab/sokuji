@@ -127,7 +127,8 @@ export function migrateSonioxSettings(stored: Readonly<Record<string, unknown>>)
  * microphone, nothing to split), else the shared-session choice. In Both,
  * the opposite is split Both, a session per direction. The settings view
  * (the shared-session choice and the agent text lock), the builder's
- * `sharedBoth` and the lease's `bothSplit` all read this one rule.
+ * `sharedBoth`, the text unit's `oneConnection` and the lease's `bothSplit`
+ * all read this one rule.
  */
 export function sonioxSharedBoth(faceToFace: boolean, s: Pick<SonioxSettings, 'bothModeSharedSession'>): boolean {
   return faceToFace || s.bothModeSharedSession;

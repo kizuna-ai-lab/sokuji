@@ -13,7 +13,7 @@ import { TR, TR_TL } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
 import type { UnitDefinition } from '../../lib/run/types';
 import { buildSoniox, buildSonioxAlone, describeSoniox, type SonioxConfig } from './config';
-import { sonioxCutSettings, type SonioxCredentials, type SonioxSettings } from './settings';
+import { sonioxCutSettings, sonioxSharedBoth, type SonioxCredentials, type SonioxSettings } from './settings';
 import { sonioxTtsUnitFor, type SonioxTtsUnit } from './ttsUnit';
 
 export type SonioxSttUnit = UnitDefinition<SonioxSettings, SonioxCredentials, SonioxConfig>;
@@ -42,6 +42,7 @@ export function sonioxSttUnitFor({ start, participantSpeech }: SonioxSttUnitPart
       textInput: false,
       faceToFace: true,
       participantSpeech: participantSpeech !== false,
+      oneConnection: (faceToFace) => sonioxSharedBoth(faceToFace, s),
       get latencySettings() { return sonioxCutSettings(s); },
     }),
     build: buildSoniox,

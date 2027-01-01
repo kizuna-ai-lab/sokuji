@@ -164,6 +164,11 @@ export interface UnitCapabilities {
    * transcript is shown and may say `'silence'` of a model that does cut. Absent: `boundaries === 'silence'`.
    */
   streams?: boolean;
+  /**
+   * A unit that transcribes and translates: whether a run of both sides, when both ask for the same, goes over one
+   * connection, and so is paid for once. Absent: never, each side opens its own.
+   */
+  oneConnection?(faceToFace: boolean): boolean;
   /** The settings in effect that change the delay, in the order to try them. Absent: none. */
   latencySettings?: readonly LatencySetting[];
   /**

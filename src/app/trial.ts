@@ -334,16 +334,9 @@ function legBilled(shape: RunShape, leg: LegName): boolean {
   return polishes(shape, leg) && optimizeModel !== undefined && !('baseUrl' in optimizeModel && optimizeModel.baseUrl !== undefined && onThisComputer(optimizeModel.baseUrl));
 }
 
-/**
- * Whether both sides go over one connection: chosen, in a service that offers it, where it also translates what it
- * hears and the two sides ask for the same. Otherwise each side opens its own, whatever the setting says.
- */
+/** Whether both sides go over one connection: the unit that hears them says so, and the two ask for the same. */
 function oneConnection(shape: RunShape): boolean {
-  // The services that can carry both sides at once name the choice so.
-  const { bothModeSharedSession: chosen } = (transcriptionAccount(shape).settings ?? {}) as { bothModeSharedSession?: unknown };
-  const { transcription, translation } = shape.plan.byStage;
-  return (chosen === true || (chosen !== undefined && shape.faceToFace === true))
-    && translation?.provider.id === transcription.provider.id
+  return capabilitiesOf(shape, 'transcription').oneConnection?.(shape.faceToFace === true) === true
     && legTranslates(shape, 'speaker') === legTranslates(shape, 'participant');
 }
 

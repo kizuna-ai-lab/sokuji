@@ -935,8 +935,9 @@ describe('trialNow', () => {
     kindOf('own-key');
     useAudioStore.setState({ mode: 'both', selectedParticipantSource: { deviceId: 'app:1', label: 'Call' } } as never);
     expect(trialNow('speaker')?.billed).toBe('twice');
-    const { entries } = useProviderStore.getState();
-    useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, settings: { ...(entries.fake.settings as object), bothModeSharedSession: true } } } });
+    const [unit] = fakeProvider.units;
+    const of = unit.capabilities.bind(unit);
+    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({ ...of(s), oneConnection: () => true }));
     expect(trialNow('speaker')?.billed).toBe('once');
   });
 

@@ -504,7 +504,7 @@ What the spec's "What adding a provider then touches" lists
    and `capsOf.test.ts` lists it among the whole-unit providers that are not end to end.
    What its units say of their delay is all the latency trial (`src/lib/trial/`) knows of it, which
    has no code per provider: the capabilities `appCuts` (the app cuts the sentences, so its turn-detection settings are
-   offered) and `speedLimit`; `latencySettings`, those of its settings in effect that change the delay,
+   offered) and `speedLimit`; `oneConnection`, when a run of both sides can go over one connection; `latencySettings`, those of its settings in effect that change the delay,
    in the order to try them (`suggest: false` until a measurement shows the effect; pin the list in
    `src/providers/latencySettings.test.ts`, which checks each against the defaults, its control's
    target and its label); `streams`, when `boundaries` does not tell whether the service really never
