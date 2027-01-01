@@ -307,6 +307,10 @@ number.
 | Queue, part 2 | the clip arrived | its scheduled start |
 | The other side hears | the clip's scheduled start | its end |
 
+**A word's place** is the sound in it: a recogniser may place a whole segment at once, with the silence around it and the
+first instant of the next sentence, and 0.2 s or more of that is taken off both ends. So the pause that the recogniser
+waited for is seen as its wait.
+
 **An estimated cut** is at the end of the last sound that the segment's last words can hold: a sound that began less than
 0.3 s before they came, or after, belongs to the next sentence. Where the words came only after the answer had begun, the
 start of the answer stands in for them; an answer that began earlier, in a service that translates while it listens, says

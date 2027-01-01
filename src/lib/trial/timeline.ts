@@ -130,15 +130,30 @@ function nextSoundAfter(speech: readonly Span[], ms: number): number | null {
 
 // ---- Where each row was said, and the cuts ----
 
+/**
+ * The sound in a stretch that was heard as words, without the silence around it: a recogniser that knows only
+ * its whole segment places the words from a little before the first sound to the pause that ended it, or to the first
+ * instant of the next sentence.
+ */
+function soundIn(speech: readonly Span[], fromMs: number, toMs: number): Span {
+  const near = speech.slice(Math.max(0, startedBefore(speech, fromMs) - 1), startedBefore(speech, toMs));
+  // A sound the stretch only touches, which goes on outside it, is its neighbour's.
+  const own = near.filter((s) => s.endMs > fromMs && !(toMs - s.startMs < WORD_END_MS && s.endMs - toMs >= WORD_END_MS) && !(s.endMs - fromMs < WORD_END_MS && fromMs - s.startMs >= WORD_END_MS));
+  if (own.length === 0) return { startMs: fromMs, endMs: toMs };
+  const startMs = own[0].startMs - fromMs >= WORD_END_MS ? own[0].startMs : fromMs;
+  const { endMs } = own[own.length - 1];
+  return { startMs, endMs: toMs - endMs >= WORD_END_MS ? endMs : toMs };
+}
+
 /** Where the words of a source were heard, in the recording; null unless the last of them was placed. */
-function placed(source: Source, t: Try): { fromMs: number; toMs: number; whole: boolean } | null {
+function placed(source: Source, t: Try, speech: readonly Span[]): { fromMs: number; toMs: number; whole: boolean } | null {
   const pieces = source.heard?.pieces ?? [];
   if (pieces.length === 0) return null;
   const end = pieces[pieces.length - 1];
   const msOf = msIn(t);
-  const position = (at: number) => Math.max(0, msOf(at));
+  const { startMs, endMs } = soundIn(speech, Math.max(0, msOf(pieces[0].startAt)), Math.max(0, msOf(end.endAt)));
   // A mark after the last word may come without a place.
-  return { fromMs: position(pieces[0].startAt), toMs: position(end.endAt), whole: !/[\p{L}\p{N}]/u.test(source.text.slice(end.at + end.len)) };
+  return { fromMs: startMs, toMs: endMs, whole: !/[\p{L}\p{N}]/u.test(source.text.slice(end.at + end.len)) };
 }
 
 function placeRows(rows: readonly Work[], speech: readonly Span[], t: Try): void {
@@ -146,7 +161,7 @@ function placeRows(rows: readonly Work[], speech: readonly Span[], t: Try): void
   for (const work of rows) {
     const { row, source, translations } = work;
     if (!source) continue;
-    const exact = placed(source, t);
+    const exact = placed(source, t, speech);
     if (exact) row.spokenFromMs = exact.fromMs;
     if (source.closedMs === null) continue;
     if (exact?.whole) {

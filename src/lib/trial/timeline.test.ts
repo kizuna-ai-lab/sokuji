@@ -188,6 +188,34 @@ describe('buildTimeline — cuts', () => {
     expect(build('soniox-cut', () => ({ chunkMs: 40 })).cuts[0].atMs).toBe(2440);
   });
 
+  describe('a recogniser that places a segment as a whole, with the silence around it', () => {
+    // Its letters are spread evenly over it.
+    const heard = (from: number, to: number, len: number) => ({
+      heard: { pieces: Array.from({ length: len }, (_, at) => ({ at, len: 1, startAt: 9900 + from + ((to - from) * at) / len, endAt: 9900 + from + ((to - from) * (at + 1)) / len })), stableLen: len },
+    });
+    const said: [number, number][] = [[1000, 3000], [3500, 4600], [6100, 7500]];
+    const t = over([
+      opened(1600, 1, 'source', 'a'), text(6100, 1, 'One.', heard(400, 6150, 4)), closed(6100, 1, 'a'),
+      opened(6600, 2, 'source', 'b'), text(9000, 2, 'Two.', heard(6060, 8900, 4)), closed(9000, 2, 'b'),
+    ], said);
+
+    it('the cut is where its sound ended, and the wait for it is seen', () => {
+      // The segment reaches 50 ms into the next sentence.
+      expect(t.cuts).toMatchObject([{ atMs: 4600, about: false, midSentence: false }, { atMs: 7500, about: false }]);
+      expect(lane(t, 'service', 'part')).toEqual([[4600, 6200, 'cut-wait'], [7500, 9100, 'cut-wait']]);
+    });
+
+    it('the sentence began with its first sound', () => {
+      expect(t.rows.map((r) => r.spokenFromMs)).toEqual([1000, 6060]);
+    });
+
+    it('a word alone keeps its place, however short, and a place without sound stays as it was given', () => {
+      const one = (from: number, to: number) => over([opened(2000, 1, 'source', 'a'), text(2000, 1, 'Yes', heard(from, to, 3)), closed(2000, 1, 'a')], [[1000, 1100], [1500, 1600]]).cuts;
+      expect(one(1500, 1620)).toMatchObject([{ atMs: 1620 }]);
+      expect(one(300, 700)).toMatchObject([{ atMs: 700 }]);
+    });
+  });
+
   it('a cut inside a hold is the service’s, and the release keeps its own line', () => {
     const t = build('push-to-talk', (own) => ({
       trace: own.trace.map((e) => (e.at === 13_100 ? { ...e, at: 12_700 } : e)),
