@@ -7,6 +7,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { silentSource } from '../audio/capture/silent';
 import { parseClipKey, type ClipKey } from '../audio/clipKey';
+import type { ClipEnd } from '../audio/clipQueue';
 import { clipKey, createPlayback, type Playback, type RoutingSource } from '../audio/playback';
 import { routesFor, type Feed } from '../audio/routes';
 import { isSilentPcm } from '../audio/silentPcm';
@@ -382,12 +383,27 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     publish(a);
   };
 
+  const heardChanged = (a: Attempt) => {
+    a.quiet.heardUntil(Math.max(0, ...a.heard.map((c) => c.endAt)));
+    armQuiet(a);
+    publish(a);
+  };
+
   const onClip = (a: Attempt, r: ClipReport) => {
     if (a.over || r.voice !== a.side || r.outS === 0 || a.silentClips.has(r.key)) return;
     a.heard.push({ ...parseClipKey(r.key), voice: r.voice, arrivedAt: r.arrivedAt, startAt: r.endAt - r.outS * 1000, endAt: r.endAt });
-    a.quiet.heardUntil(r.endAt);
-    armQuiet(a);
-    publish(a);
+    heardChanged(a);
+  };
+
+  /** What stopped before its end, as when the user turns the other side's voice off, was heard up to here or not at all. */
+  const onClipEnd = (a: Attempt, key: ClipKey, how: ClipEnd) => {
+    if (a.over || how === 'played') return;
+    const at = a.heard.findIndex((c) => clipKey(c.leg, c.ref, c.index) === key);
+    if (at < 0) return;
+    const now = clock.now();
+    const clip = a.heard[at];
+    a.heard.splice(at, 1, ...(how === 'cut' && clip.startAt < now ? [{ ...clip, endAt: Math.min(clip.endAt, now) }] : []));
+    heardChanged(a);
   };
 
   const playback: PlaybackPort = {
@@ -518,6 +534,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     };
     const done = new Promise<void>((resolve) => { a.done = resolve; });
     a.playback.onClipReport((r) => onClip(a, r));
+    a.playback.onClipEnd((_, key, how) => onClipEnd(a, key, how));
     current = a;
     attempt = { side, replay: replays !== null };
     set({ phase: 'connecting', live: null, problem: null, failure: undefined });
