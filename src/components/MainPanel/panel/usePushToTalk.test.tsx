@@ -264,4 +264,28 @@ describe('usePushToTalk', () => {
       useLayoutStore.setState({ showSettings: false, historyOpen: false });
     }
   });
+
+  it('whoever holds going away lets go, once', () => {
+    const press = vi.fn();
+    const release = vi.fn();
+    const { unmount } = renderHook(() => usePushToTalk({ enabled: true, press, release }));
+    act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+    unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+    const idle = renderHook(() => usePushToTalk({ enabled: true, press, release }));
+    idle.unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['range', true], ['checkbox', true], ['text', false], ['search', false], ['number', false]] as const)('the focus on an input of type %s: the key holds %s', (type, holds) => {
+    const press = vi.fn();
+    const input = document.createElement('input');
+    input.type = type;
+    document.body.appendChild(input);
+    input.focus();
+    renderHook(() => usePushToTalk({ enabled: true, press, release: vi.fn() }));
+    act(() => { fireEvent.keyDown(input, { code: 'Space' }); });
+    expect(press).toHaveBeenCalledTimes(holds ? 1 : 0);
+    input.remove();
+  });
 });

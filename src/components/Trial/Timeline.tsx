@@ -1,17 +1,15 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Block, Cut, LaneId, Timeline as TrialTimeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { Overview } from './Overview';
 import { BAR_MS, heardPeaks } from './peaks';
-import { isResult, type Item } from './timelineItems';
-import { SPAN_MS, useTimelineScale } from './useTimelineScale';
+import { isArrival, isResult, MOMENT_MS, type Item } from './timelineItems';
+import type { Scale } from './useTimelineScale';
 import { useTrialView } from './useTrial';
 import { Waveform } from './Waveform';
-import { blockTitle, cutTitle, isMoment, laneName, seconds } from './words';
+import { blockTitle, cutTitle, laneName, seconds } from './words';
 
-/** A word that arrived is drawn this long, or up to the next one. */
-const MOMENT_MS = 850;
 /** Room for a number, and for a word, in a block. */
 const NUMBER_PX = 28;
 const WORD_PX = 32;
@@ -98,17 +96,20 @@ export interface TimelineProps {
   before: { t: Try; timeline: TrialTimeline } | null;
   /** How far a running try has come; null: it is over. */
   nowMs: number | null;
-  whole: boolean;
+  /** How far it goes, or the try before it where that goes further. */
+  lengthMs: number;
+  scale: Scale;
+  /** What `scale` was measured on. */
+  scroller: RefObject<HTMLDivElement | null>;
   picked: string | null;
   onPick(key: string): void;
 }
 
 /** One try, top to bottom: what was said, who had it, what was heard. */
-export function Timeline({ t: shown, said, timeline, items, before, nowMs, whole, picked, onPick }: TimelineProps) {
+export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengthMs, scale, scroller, picked, onPick }: TimelineProps) {
   const { t } = useTranslation();
-  const scroller = useRef<HTMLDivElement>(null);
-  const lengthMs = before ? Math.max(timeline.lengthMs, before.timeline.lengthMs) : timeline.lengthMs;
-  const { narrow, pxPerMs, viewMs, drawnMs } = useTimelineScale(scroller, lengthMs, whole);
+  const { narrow, pxPerMs, viewMs, drawnMs } = scale;
+  const whole = scale.zoom === 'whole';
   const { side, plan } = shown;
   const heard = heardPeaks(shown);
   const step = [1, 2, 5, 10, 20].find((s) => s * BAR_MS * pxPerMs >= 1.9) ?? 50;
@@ -123,8 +124,9 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, whole
     if (!el) return;
     el.scrollLeft = Math.max(0, ms * pxPerMs);
     put.current = el.scrollLeft;
-    useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
-  }, [pxPerMs, shown.id]);
+    // The whole has no place: the one the closer look was left at stays.
+    if (!whole) useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
+  }, [pxPerMs, shown.id, whole, scroller]);
   // Another try starts at its beginning; coming back to the tab, or another width, keeps the place.
   useLayoutEffect(() => {
     const { place: kept } = useTrialView.getState();
@@ -139,7 +141,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, whole
   }, [nowMs, whole, viewMs, scrollTo]);
   const onScroll = () => {
     const el = scroller.current!;
-    if (Math.abs(el.scrollLeft - put.current) < 2) return;
+    if (whole || Math.abs(el.scrollLeft - put.current) < 2) return;
     following.current = el.scrollLeft > put.current;
     useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
   };
@@ -162,7 +164,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, whole
   }, [items]);
 
   const blocksOf = (lane: LaneId) => (byLane.get(lane) ?? []).map(({ key, block, released }, i, all) => {
-    const moment = isMoment(block) || (lane === 'shown' && block.toMs === block.fromMs);
+    const moment = isArrival(block);
     const next = all[i + 1]?.block.fromMs ?? Infinity;
     const endMs = moment ? Math.min(block.fromMs + MOMENT_MS, next) : block.toMs;
     const px = (endMs - block.fromMs) * pxPerMs;
@@ -176,7 +178,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, whole
 
   return (
     <div className={`trial-timeline${narrow ? ' trial-timeline--narrow' : ''}`}>
-      {!whole && lengthMs > SPAN_MS && <Overview peaks={said} lengthMs={lengthMs} viewMs={viewMs} items={items} onGo={onGo} onPick={onPick} />}
+      {lengthMs > viewMs && <Overview peaks={said} lengthMs={lengthMs} viewMs={viewMs} items={items} onGo={onGo} onPick={onPick} />}
       <div ref={scroller} className="trial-scroll" data-testid="trial-scroll" role="group" aria-label={t('trial.timeline', 'Timeline')} onScroll={onScroll}>
         <div className="trial-grid" style={{ '--trial-ms': `${pxPerMs}px`, '--trial-drawn': `${drawnMs * pxPerMs}px` } as CSSProperties}>
           {timeline.lanes.map((lane) => (

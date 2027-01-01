@@ -22,7 +22,9 @@ import { useLineUpStore } from '../../stores/lineUpStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
+import { useSmartTurnStore } from '../../stores/smartTurnStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
+import type { Zoom } from './useTimelineScale';
 
 /** How often a running try is drawn again. */
 const LOOK_EVERY_MS = 500;
@@ -32,13 +34,15 @@ const LOOK_EVERY_MS = 500;
 interface TrialView {
   /** The side picked, when both can be tried. */
   side: LegName;
-  /** The whole recording at once, rather than 30 s of it. */
-  whole: boolean;
+  /** The zoom the user chose; null: as the length of the try suggests. */
+  zoom: Zoom | null;
   /** Where the timeline of one try was scrolled to. */
   place: { tryId: number | null; fromMs: number };
+  /** The block or cut picked on a try, by its item's key. */
+  picked: { tryId: number; key: string } | null;
 }
 
-const START: TrialView = { side: 'speaker', whole: false, place: { tryId: null, fromMs: 0 } };
+const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0 }, picked: null };
 
 /** Outside the tab, which is unmounted while another is open: the way to a setting and back loses nothing. */
 export const useTrialView = create<TrialView>(() => START);
@@ -53,7 +57,7 @@ export function useTrialState(): Omit<TrialState, 'live'> {
   return useStore(getAppTrial().state, useShallow(({ live: _live, ...rest }: TrialState) => rest));
 }
 
-/** What decides whether a side can be tried, and which sides there are. */
+/** What decides whether a side can be tried, which sides there are, and which settings are in effect. */
 function subscribeGates(listener: () => void): () => void {
   const session = getAppSession();
   const off = [
@@ -67,6 +71,7 @@ function subscribeGates(listener: () => void): () => void {
     useSettingsStore.subscribe(listener),
     useTurnModeStore.subscribe(listener),
     usePresetStore.subscribe(listener),
+    useSmartTurnStore.subscribe(listener),
   ];
   return () => { for (const stop of off) stop(); };
 }
@@ -156,14 +161,20 @@ export function tryBefore(t: Try, tries: readonly Try[]): Try | null {
 // ---- Settings ----
 
 /**
- * The setting behind a wait of `t`: the first to try of its kind, among those in effect now that the try ran with. Null
- * when the line-up was changed since, and the setting no longer changes this wait. `release`: a wait after the key was let go.
+ * The setting behind a wait of `t`, as the settings are now: the first to try of its kind, among those in effect that
+ * the try ran with. 'unused': none of them is in effect. 'unknown': what would run now is not known, or leaves this
+ * side out. `release`: a wait after the key was let go.
  */
-export function settingBehind(t: Try, governs: LatencyGoverns, release: boolean): TunableSetting | null {
+function settingBehind(t: Try, governs: LatencyGoverns, release: boolean): TunableSetting | 'unused' | 'unknown' {
   const shape = readShapeFromStores(currentAuth() ?? { signedIn: false, getToken: async () => null });
-  if (!shape?.legs.includes(t.side)) return null;
+  if (!shape?.legs.includes(t.side)) return 'unknown';
   const of = tunableSettings(shape, t.side).filter((s) => s.governs === governs && settingId(s) in t.plan.settings && (!release || s.whileHeld === 'release'));
-  return of.find((s) => s.suggest) ?? of[0] ?? null;
+  return of.find((s) => s.suggest) ?? of[0] ?? 'unused';
+}
+
+/** `settingBehind`, which follows every store that decides it. */
+export function useSettingBehind(t: Try, governs: LatencyGoverns, release: boolean): TunableSetting | 'unused' | 'unknown' {
+  return useGate(() => settingBehind(t, governs, release), `${t.id}:${governs}:${release}`);
 }
 
 // ---- Leaving ----

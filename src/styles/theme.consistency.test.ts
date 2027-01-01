@@ -83,6 +83,7 @@ const DARK_PINNED: Record<string, string> = {
   'toolbar-icon': '#8a8a8a',
   'waveform-speaker': '#0099ff', 'waveform-participant': '#f59e0b', 'waveform-output': '#ff9900',
   'window-edge': '#000000', 'window-edge-inner': 'rgba(255,255,255,0.15)',
+  'tunable-fill': '#f59e0b',
 };
 
 // Spec §7: the light block's floors, each role against the background it sits on.
@@ -128,7 +129,7 @@ describe('theme.scss', () => {
     expect(names(LIGHT)).toEqual(names(DARK));
     expect(names(TONE_DARK)).toEqual(names(DARK));
     expect(names(TONE_LIGHT)).toEqual(names(DARK));
-    expect(names(DARK)).toHaveLength(56);
+    expect(names(DARK)).toHaveLength(57);
   });
 
   it('sets color-scheme on the two root blocks only', () => {

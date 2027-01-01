@@ -231,6 +231,30 @@ describe('the session and audio page', () => {
       expect(abandon).not.toHaveBeenCalled();
     });
 
+    it('a category on screen that nobody picked, and the tab open in it, outlive a narrower window', async () => {
+      render(<SettingsPage onClose={vi.fn()} />);
+      during('trial');
+      fireEvent.click(tab('Trial'));
+      const body = document.getElementById('trial-section');
+      act(() => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await later();
+      expect(tab('Trial')).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('trial-section')).toBe(body);
+      expect(abandon).not.toHaveBeenCalled();
+    });
+
+    it('what is locked is said to be locked by the trial', () => {
+      env.locked = true;
+      during('trial');
+      open();
+      expect(screen.getByText('Mode is locked while a trial runs.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^Session and audio/ })).toHaveTextContent('Partly locked while a trial runs');
+      expect(document.body.textContent).not.toMatch(/(during a|this) session/);
+    });
+
     it('the line about what is locked names the trial, and the session while one runs', () => {
       env.locked = true;
       during('trial');

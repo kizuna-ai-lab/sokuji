@@ -12,6 +12,7 @@ const env = vi.hoisted(() => ({
   sides: ['speaker'] as string[],
   settings: [] as unknown[],
   trial: null as unknown,
+  legs: ['speaker', 'participant'] as string[] | null,
 }));
 vi.mock('../../app/trial', () => ({
   getAppTrial: () => env.trial,
@@ -24,7 +25,13 @@ vi.mock('../../app/session', () => ({
     subtitle: { get: () => ({}), subscribe: () => () => {} },
   }),
 }));
-vi.mock('../../lib/session/appShape', () => ({ readShapeFromStores: () => ({ legs: ['speaker', 'participant'] }) }));
+vi.mock('../../lib/session/appShape', () => ({ readShapeFromStores: () => (env.legs ? { legs: env.legs } : null) }));
+const track = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: track }) }));
+vi.mock('../../lib/auth/openSitePage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/auth/openSitePage')>()),
+  openSitePage: vi.fn(async () => 'opened'),
+}));
 vi.mock('../../lib/trial/sharedSettings', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/trial/sharedSettings')>()),
   tunableSettings: () => env.settings,
@@ -35,7 +42,8 @@ import useAudioStore from '../../stores/audioStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { TrialTab } from './TrialTab';
-import { resetTrialView } from './useTrial';
+import { openSitePage } from '../../lib/auth/openSitePage';
+import { resetTrialView, useTrialView } from './useTrial';
 
 const IDLE: TrialState = { phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null };
 
@@ -43,6 +51,7 @@ interface FakeTrial {
   state: StoreApi<TrialState>;
   runner: { state: StoreApi<RunState> };
   soFar: Recording | null;
+  tried: { side: LegName; replay: boolean } | null;
   [method: string]: unknown;
 }
 let trial: FakeTrial;
@@ -51,11 +60,14 @@ const refuse = (side: LegName, why: TrialRefusal | null) => { env.refusal[side] 
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(100_000);
+  env.legs = ['speaker', 'participant'];
   env.refusal = {}; env.sides = ['speaker']; env.settings = [];
   trial = {
     state: createStore<TrialState>(() => IDLE),
     runner: { state: createStore<RunState>(() => ({ phase: 'idle', participantSpeech: false }) as RunState) },
     soFar: null,
+    tried: null,
+    attempt: () => trial.tried,
     recordingSoFar: () => trial.soFar,
     record: vi.fn(async () => {}), again: vi.fn(async () => {}), stop: vi.fn(async () => {}),
     finishRecording: vi.fn(), press: vi.fn(), release: vi.fn(), abandon: vi.fn(), clear: vi.fn(),
@@ -159,6 +171,61 @@ describe('which side', () => {
   });
 });
 
+describe('the words for each side, and for a replay', () => {
+  const MINE = /\b(you|your)\b/i;
+  /** The same try with the other side speaking. */
+  const theirs = (t: Try): Partial<Try> => ({
+    side: 'participant',
+    trace: t.trace.map((e) => ({ ...e, leg: 'participant' })),
+    heard: t.heard.map((h) => ({ ...h, leg: 'participant', voice: 'participant' })),
+  });
+  const inTab = () => document.getElementById('trial-section')!.textContent!;
+
+  it('recording the other side never says that I speak', () => {
+    env.sides = ['participant'];
+    render(<TrialTab />);
+    expect(screen.getByText(/Up to 5 minutes/)).toHaveTextContent(/a call, or a video in that language/);
+    expect(screen.getByText(/Up to 5 minutes/)).not.toHaveTextContent(/Say it/);
+    trial.tried = { side: 'participant', replay: false };
+    set({ phase: 'connecting' });
+    expect(screen.getByText(/^Connecting\. Get a call, or a video in that language/)).toBeTruthy();
+    set({ phase: 'recording' });
+    expect(screen.getByText(/^Recording the other side\. Something has to be playing/)).toBeTruthy();
+    fireEvent.click(button('Stop recording'));
+    expect(trial.finishRecording).toHaveBeenCalled();
+    // The last line is about the app the meeting is in.
+    expect(inTab().replace(/Nobody in a meeting.*$/, '')).not.toMatch(MINE);
+    for (const problem of ['nothing-heard', 'too-short'] as const) {
+      set({ phase: 'idle', problem });
+      expect(screen.getByText(problem === 'too-short' ? /Let the other side say/ : /did not hear the other side/)).toBeTruthy();
+    }
+  });
+
+  it('a replay that connects does not ask anyone to speak', () => {
+    shown('soniox-cut');
+    trial.tried = { side: 'speaker', replay: true };
+    set({ phase: 'connecting' });
+    expect(screen.getByText('Connecting, to run the recording again.')).toBeTruthy();
+  });
+
+  it('with a key to hold, recording says to hold it', () => {
+    useTurnModeStore.setState({ turnMode: 'push-to-talk' });
+    trial.tried = { side: 'speaker', replay: false };
+    render(<TrialTab />);
+    set({ phase: 'recording' });
+    expect(screen.getByText(/Hold the button or the key while you speak/)).toBeTruthy();
+  });
+
+  it.each(['soniox-cut', 'separate-stages', 'service-speaks', 'stream', 'text-only'] as const)('%s of the other side: no block, cut or answer speaks of me', (name) => {
+    shown(name, (t) => theirs(t));
+    for (const b of within(screen.getByRole('group', { name: 'Timeline' })).getAllByRole('button')) {
+      fireEvent.click(b);
+      expect(b.getAttribute('aria-label')).not.toMatch(MINE);
+      expect(screen.getByTestId('trial-detail').textContent).not.toMatch(MINE);
+    }
+  });
+});
+
 describe('recording and running', () => {
   /** The fixture as it stands while it runs. */
   const live = (name: FixtureName, phase: TrialState['phase']) => {
@@ -245,6 +312,43 @@ describe('recording and running', () => {
   it.each([['late', /computer was busy/], ['reconnect', /connection dropped/]] as const)('a try disturbed by %s says its times are doubtful', (disturbed, words) => {
     shown('soniox-cut', () => ({ disturbed }));
     expect(screen.getByText(words)).toBeTruthy();
+  });
+
+  it('the focus goes with the buttons: to the one that ends the recording, and back', () => {
+    shown('soniox-cut');
+    const again = button('Try again, same recording');
+    again.focus();
+    set({ phase: 'connecting' });
+    expect(button('Cancel')).toHaveFocus();
+    set({ phase: 'idle' });
+    expect(button('Try again, same recording')).toHaveFocus();
+  });
+
+  it('the focus somewhere else stays there', () => {
+    shown('soniox-cut');
+    const block = screen.getAllByRole('button', { name: /^The service cut here/ })[0];
+    block.focus();
+    set({ phase: 'connecting' });
+    expect(block).toHaveFocus();
+  });
+
+  it.each(['button', 'key'] as const)('opening another tab lets go of a hold on the %s', (by) => {
+    useTurnModeStore.setState({ turnMode: 'push-to-talk' });
+    const { unmount } = render(<TrialTab />);
+    live('push-to-talk', 'recording');
+    if (by === 'button') fireEvent.pointerDown(button(/^Hold to speak/), { button: 0 });
+    else act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+    expect(trial.press).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(trial.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("a notice's Top up opens the billing page and is counted, as on the conversation page", () => {
+    trial.runner.state.setState({ phase: 'idle', lastEnd: { reason: 'refused', notice: { code: 'insufficient_balance', message: 'm' } } } as never);
+    render(<TrialTab />);
+    fireEvent.click(button('Top up'));
+    expect(track).toHaveBeenCalledWith('top_up_clicked', { source: 'notice' });
+    expect(openSitePage).toHaveBeenCalledTimes(1);
   });
 
   it('hold button and push key drive press and release', () => {
@@ -348,6 +452,14 @@ describe('the timeline', () => {
     expect(lanes()).not.toContain('Last try');
   });
 
+  it('a finished try fills the width up to its last sound, without the quiet it waited for', () => {
+    shown('soniox-cut', (t) => ({ ranMs: t.ranMs + 7000 }));
+    const last = Math.max(...fixture('soniox-cut').try.heard.map((h) => h.endAt)) - fixture('soniox-cut').try.startedAt;
+    const numbers = [...document.querySelectorAll('.trial-axis .trial-lane__track span')].map((s) => parseInt(s.textContent!, 10));
+    expect(Math.max(...numbers) * 1000).toBeLessThan(last + 1500);
+    expect(Math.max(...numbers) * 1000).toBeGreaterThan(last - 2000);
+  });
+
   it('over 30 s the overview scrolls the timeline', () => {
     const long = { ...recordingWith([[500, 2500], [3200, 5000], [50_000, 58_000]], 60_000), id: 1 };
     shown('soniox-cut', (t) => ({ ranMs: 62_000, recordingId: long.id, id: t.id }), long);
@@ -359,9 +471,45 @@ describe('the timeline', () => {
     expect(marks).toHaveLength(3);
     fireEvent.click(marks[0]);
     expect(screen.getByTestId('trial-detail')).toHaveTextContent(/ s/);
+    fireEvent.change(screen.getByRole('slider', { name: 'Place in the recording' }), { target: { value: '50000' } });
+    const { fromMs } = useTrialView.getState().place;
+    expect(fromMs).toBeGreaterThan(0);
     fireEvent.click(button('Zoom out'));
     expect(screen.queryByRole('slider', { name: 'Place in the recording' })).toBeNull();
-    expect(button('Zoom in')).toBeTruthy();
+    // The closer look comes back to where it was.
+    expect(useTrialView.getState().place.fromMs).toBe(fromMs);
+    fireEvent.click(button('Zoom in'));
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+  });
+
+  it('what was picked is still picked after a visit to another tab', () => {
+    shown('soniox-cut');
+    fireEvent.click(screen.getAllByRole('button', { name: /^Waiting for more words/ })[0]);
+    cleanup();
+    render(<TrialTab />);
+    expect(screen.getAllByRole('button', { name: /^Waiting for more words/ })[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('trial-detail')).toHaveTextContent(/^Waiting for more words/);
+  });
+
+  it('the answer comes into a live region that was there before', () => {
+    shown('soniox-cut');
+    const region = screen.getByTestId('trial-detail');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    fireEvent.click(screen.getAllByRole('button', { name: /^The service cut here/ })[0]);
+    expect(screen.getByTestId('trial-detail')).toBe(region);
+  });
+
+  it('says of a setting only what is known, and follows the stores', () => {
+    shown('soniox-cut');
+    fireEvent.click(screen.getAllByRole('button', { name: /^The service cut here/ })[0]);
+    const detail = screen.getByTestId('trial-detail');
+    expect(detail).toHaveTextContent(/It is not in use with the settings as they are now/);
+    env.legs = null;
+    act(() => { useAudioStore.setState({ isMicMuted: false }); });
+    expect(detail).toHaveTextContent(/A setting changed this in that try\.$/);
+    env.legs = ['participant'];
+    act(() => { useAudioStore.setState({ isMicMuted: false }); });
+    expect(detail).not.toHaveTextContent(/not in use/);
   });
 
   it('a short recording needs no overview', () => {

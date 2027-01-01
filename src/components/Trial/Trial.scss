@@ -8,7 +8,8 @@
 $said: tk.$color-waveform-speaker;
 $heard: vars.$color-primary;
 $work: color-mix(in srgb, vars.$text-muted 60%, vars.$bg-surface);
-$tunable: vars.$color-recommended;
+$tunable: tk.$color-tunable-fill;
+$on-tunable: vars.$overlay-bg;
 // The column of names; NAME_WIDTH in useTimelineScale.ts.
 $lane-name: 140px;
 
@@ -58,14 +59,14 @@ $lane-name: 140px;
 
 .trial-status {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
+  align-items: flex-start;
+  gap: 8px;
   margin: 0;
   font-size: 13px;
-  &__recording { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: vars.$color-error; }
-  &__busy { flex: none; color: vars.$text-muted; animation: trial-spin 1.2s linear infinite; }
-  &__time { color: vars.$text-tertiary; font-variant-numeric: tabular-nums; }
+  line-height: 18px;
+  &__recording { flex: none; width: 8px; height: 8px; margin: 5px 3px; border-radius: 50%; background: vars.$color-error; }
+  &__busy { flex: none; margin-top: 2px; color: vars.$text-muted; animation: trial-spin 1.2s linear infinite; }
+  &__time { flex: none; color: vars.$text-tertiary; font-variant-numeric: tabular-nums; }
   &__time--soon { color: vars.$color-warning; }
 }
 @keyframes trial-spin { to { transform: rotate(360deg); } }
@@ -114,7 +115,13 @@ $lane-name: 140px;
 
 // Time runs from left to right in every language.
 .trial-timeline { display: flex; flex-direction: column; gap: 8px; min-width: 0; direction: ltr; }
-.trial-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.trial-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  // A block the focus goes to does not stop under the column of names.
+  scroll-padding-left: $lane-name;
+}
 .trial-grid { display: flex; flex-direction: column; gap: 4px; width: calc(#{$lane-name} + var(--trial-drawn)); }
 
 .trial-lane {
@@ -150,6 +157,7 @@ $lane-name: 140px;
 
 // Names above the lanes, staying in view while the lanes scroll under them.
 .trial-timeline--narrow {
+  .trial-scroll { scroll-padding-left: 0; }
   .trial-grid { width: var(--trial-drawn); gap: 6px; }
   .trial-lane { flex-direction: column; }
   .trial-lane__name { align-self: flex-start; width: auto; min-height: 16px; padding-bottom: 2px; }
@@ -191,7 +199,7 @@ $lane-name: 140px;
   color: vars.$bg-page;
   cursor: pointer;
   &--work { background: $work; color: vars.$text-primary; }
-  &--tunable { background: $tunable; }
+  &--tunable { background: $tunable; color: $on-tunable; }
   &--heard { background: $heard; }
   &--text { background: color-mix(in srgb, $heard 38%, vars.$bg-surface); color: vars.$text-primary; }
   &--original { background: color-mix(in srgb, $said 55%, vars.$bg-surface); }
@@ -285,7 +293,7 @@ $lane-name: 140px;
     }
     // Without a number it stays below the numbers of the others.
     &--plain { top: 0; }
-    &--tunable { background: $tunable; span { background: $tunable; color: vars.$bg-page; } }
+    &--tunable { background: $tunable; span { background: $tunable; color: $on-tunable; } }
     &:hover span { filter: brightness(1.12); }
     &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: 2px; }
   }

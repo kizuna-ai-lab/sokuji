@@ -1,5 +1,5 @@
 import { Check, CircleAlert, Loader, Mic, Repeat, Square } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { getAppTrial, type TrialRefusal } from '../../app/trial';
@@ -21,13 +21,41 @@ const COUNTDOWN_MS = 15_000;
 export function TrialControls() {
   const { phase, recording, problem } = useTrialState();
   const { side, choice, pick } = useTrialSide();
+  const focus = useKeptFocus();
   return (
     <div className="trial-controls">
       {phase === 'idle' && choice && <SideChoice side={side} onPick={pick} />}
-      {phase === 'idle' ? <Ready side={side} recordingMs={recording?.side === side ? (recording.pcm.length * 1000) / SAMPLE_RATE : null} /> : <Busy phase={phase} />}
+      {phase === 'idle' ? <Ready side={side} recordingMs={recording?.side === side ? (recording.pcm.length * 1000) / SAMPLE_RATE : null} focus={focus} /> : <Busy phase={phase} focus={focus} />}
       {problem && <Problem problem={problem} />}
     </div>
   );
+}
+
+interface KeptFocus {
+  arrive(actions: RefObject<HTMLElement | null>): void;
+  leave(actions: RefObject<HTMLElement | null>): void;
+}
+
+/** The buttons of a trial that runs replace those of one that does not, and back: the focus goes from the ones to the others. */
+function useKeptFocus(): KeptFocus {
+  const had = useRef(false);
+  const leave = useCallback((actions: RefObject<HTMLElement | null>) => { had.current = actions.current?.contains(document.activeElement) ?? false; }, []);
+  const arrive = useCallback((actions: RefObject<HTMLElement | null>) => {
+    if (!had.current) return;
+    had.current = false;
+    (actions.current?.querySelector<HTMLElement>('.trial-btn--main:enabled') ?? actions.current?.querySelector<HTMLElement>('button:enabled'))?.focus({ preventScroll: true });
+  }, []);
+  return useMemo(() => ({ arrive, leave }), [arrive, leave]);
+}
+
+function Actions({ focus, children }: { focus: KeptFocus; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    focus.arrive(ref);
+    // Runs before the buttons are taken out.
+    return () => focus.leave(ref);
+  }, [focus]);
+  return <div ref={ref} className="trial-actions">{children}</div>;
 }
 
 function SideChoice({ side, onPick }: { side: LegName; onPick(side: LegName): void }) {
@@ -48,7 +76,7 @@ function SideChoice({ side, onPick }: { side: LegName; onPick(side: LegName): vo
 }
 
 /** Nothing runs: the two ways to begin. `recordingMs`: how long the recording to run again is; null: there is none of this side. */
-function Ready({ side, recordingMs }: { side: LegName; recordingMs: number | null }) {
+function Ready({ side, recordingMs, focus }: { side: LegName; recordingMs: number | null; focus: KeptFocus }) {
   const { t, i18n } = useTranslation();
   const trial = getAppTrial();
   const refusal = useTrialRefusal(side);
@@ -57,7 +85,7 @@ function Ready({ side, recordingMs }: { side: LegName; recordingMs: number | nul
   const held = useTurnModeStore((s) => s.turnMode !== 'auto') && side === 'speaker';
   return (
     <>
-      <div className="trial-actions">
+      <Actions focus={focus}>
         {recordingMs !== null && (
           <button type="button" className="trial-btn trial-btn--main" disabled={refusal !== null} onClick={() => void trial.again()}>
             <Repeat size={14} aria-hidden="true" />{t('trial.again', 'Try again, same recording')}
@@ -66,13 +94,13 @@ function Ready({ side, recordingMs }: { side: LegName; recordingMs: number | nul
         <button type="button" className={`trial-btn${recordingMs === null ? ' trial-btn--main' : ''}`} disabled={refusal !== null && !onlyAgain} onClick={() => void trial.record(side)}>
           <Mic size={14} aria-hidden="true" />{recordingMs === null ? t('trial.record', 'Record') : t('trial.recordAgain', 'Record again')}
         </button>
-      </div>
+      </Actions>
       {refusal && <Refusal refusal={refusal} side={side} />}
       {(!refusal || onlyAgain) && (
         <p className="trial-hint">
-          {recordingMs !== null && !refusal && `${t('trial.hint.again', 'Trying again takes about {{n}} s: your recording is run at the speed you spoke, and then the rest of the translation is waited for.', { n: seconds(recordingMs, i18n.language, 0) })} `}
-          {(recordingMs === null || onlyAgain) && `${t('trial.hint.record', 'Up to 5 minutes. One is usually enough. Say it the way you would in a meeting.')} `}
-          {side === 'participant' && t('trial.hint.theirs', 'Something has to be playing on the other side: a call, or a video in that language.')}
+          {recordingMs !== null && !refusal && `${t('trial.hint.again', 'Trying again takes about {{n}} s: the recording runs at its own speed, and then the rest of the translation is waited for.', { n: seconds(recordingMs, i18n.language, 0) })} `}
+          {(recordingMs === null || onlyAgain) && `${t('trial.hint.record', 'Up to 5 minutes. One is usually enough.')} ${side === 'speaker' ? t('trial.hint.mine', 'Say it the way you would in a meeting.') : ''} `}
+          {side === 'participant' && (recordingMs === null || onlyAgain) && t('trial.hint.theirs', 'Something has to be playing on the other side: a call, or a video in that language.')}
           {held && (recordingMs === null || onlyAgain) && t('trial.hint.held', 'You hold a key or a button while you speak, as in a session.')}
         </p>
       )}
@@ -82,11 +110,12 @@ function Ready({ side, recordingMs }: { side: LegName; recordingMs: number | nul
 
 function Refusal({ refusal, side }: { refusal: TrialRefusal; side: LegName }) {
   const { t } = useTranslation();
+  const { tries } = useTrialState();
   if (refusal.code === 'start') return <TrialNotice notice={refusal.notice} tone="reason" />;
   const mine = side === 'speaker';
   const words = (): string => {
     switch (refusal.code) {
-      case 'session': return t('trial.refusal.session', 'A session is running. End it to try something here. Earlier tries can still be looked at.');
+      case 'session': return `${t('trial.refusal.session', 'A session is running. End it to try something here.')}${tries.length > 0 ? ` ${t('trial.refusal.sessionTries', 'Earlier tries can still be looked at.')}` : ''}`;
       case 'muted': return mine
         ? t('trial.refusal.mutedMine', 'Your microphone is muted in this app. Turn it on to record.')
         : t('trial.refusal.mutedTheirs', "The other side's audio is muted in this app. Turn it on to record.");
@@ -108,9 +137,14 @@ function Refusal({ refusal, side }: { refusal: TrialRefusal; side: LegName }) {
 
 function Problem({ problem }: { problem: 'nothing-heard' | 'too-short' | 'no-press' }) {
   const { t } = useTranslation();
+  const mine = getAppTrial().attempt()?.side !== 'participant';
   const words = {
-    'nothing-heard': t('trial.problem.nothingHeard', 'We did not hear anything, so there is nothing to show. Check the sound source and record again.'),
-    'too-short': t('trial.problem.tooShort', 'The recording was shorter than 2 seconds. Say a sentence or two.'),
+    'nothing-heard': mine
+      ? t('trial.problem.nothingHeardMine', 'We did not hear anything, so there is nothing to show. Check your microphone and record again.')
+      : t('trial.problem.nothingHeardTheirs', 'We did not hear the other side, so there is nothing to show. Something has to be playing: a call, or a video in that language.'),
+    'too-short': mine
+      ? t('trial.problem.tooShortMine', 'The recording was shorter than 2 seconds. Say a sentence or two.')
+      : t('trial.problem.tooShortTheirs', 'The recording was shorter than 2 seconds. Let the other side say a sentence or two.'),
     'no-press': t('trial.problem.noPress', 'You did not hold the button or the key while you spoke, so nothing was sent. Hold it and speak.'),
   };
   return <Note tone="error">{words[problem]}</Note>;
@@ -121,24 +155,31 @@ export function Note({ tone, children }: { tone: 'error' | 'reason'; children: R
 }
 
 /** A try runs: what it does now, how long it still takes, and the ways to end it. */
-function Busy({ phase }: { phase: 'connecting' | 'recording' | 'replaying' | 'finishing' }) {
+function Busy({ phase, focus }: { phase: 'connecting' | 'recording' | 'replaying' | 'finishing'; focus: KeptFocus }) {
   const { t } = useTranslation();
   const trial = getAppTrial();
   const closing = useStore(trial.runner.state, (s) => s.phase === 'stopping');
+  const attempt = trial.attempt();
+  const mine = attempt?.side !== 'participant';
+  const held = useTurnModeStore((s) => s.turnMode !== 'auto') && mine;
   return (
     <>
-      <div className="trial-actions">
+      <Actions focus={focus}>
         {phase === 'recording' && <HoldButton />}
         {phase === 'recording'
-          ? <button type="button" className="trial-btn trial-btn--main" onClick={() => trial.finishRecording()}><Check size={14} aria-hidden="true" />{t('trial.finish', 'I have finished speaking')}</button>
+          ? <button type="button" className="trial-btn trial-btn--main" onClick={() => trial.finishRecording()}><Check size={14} aria-hidden="true" />{mine ? t('trial.finish', 'I have finished speaking') : t('trial.finishTheirs', 'Stop recording')}</button>
           : <button type="button" className="trial-btn" disabled={closing} onClick={() => void trial.stop()}><Square size={14} aria-hidden="true" />{phase === 'connecting' ? t('trial.cancel', 'Cancel') : t('trial.stop', 'Stop here')}</button>}
-      </div>
+      </Actions>
       <p className="trial-status">
         {phase === 'recording' ? <i className="trial-status__recording" aria-hidden="true" /> : <Loader size={14} className="trial-status__busy" aria-hidden="true" />}
         <span role="status">
-          {phase === 'connecting' && t('trial.status.connecting', 'Connecting. Wait a moment before you speak.')}
-          {phase === 'recording' && t('trial.status.recording', 'Recording. Speak now.')}
-          {phase === 'replaying' && t('trial.status.replaying', 'Running your recording again.')}
+          {phase === 'connecting' && (attempt?.replay ? t('trial.status.connectingReplay', 'Connecting, to run the recording again.')
+            : mine ? t('trial.status.connectingMine', 'Connecting. Wait a moment before you speak.')
+            : t('trial.status.connectingTheirs', 'Connecting. Get a call, or a video in that language, ready to play.'))}
+          {phase === 'recording' && (held ? t('trial.status.recordingHeld', 'Recording. Hold the button or the key while you speak.')
+            : mine ? t('trial.status.recordingMine', 'Recording. Speak now.')
+            : t('trial.status.recordingTheirs', 'Recording the other side. Something has to be playing: a call, or a video in that language.'))}
+          {phase === 'replaying' && t('trial.status.replaying', 'Running the recording again.')}
           {phase === 'finishing' && (closing ? t('trial.status.closing', 'Closing the connection.') : t('trial.status.finishing', 'The recording is over. Waiting for the rest of the translation.'))}
         </span>
         {(phase === 'recording' || phase === 'replaying') && <Left phase={phase} />}

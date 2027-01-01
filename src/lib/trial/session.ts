@@ -59,6 +59,8 @@ export interface TrialSession {
   /** Runs the line-up while `side` is recorded. Resolves once it runs, or did not start. Does nothing while a try runs, or for a side the line-up does not run. */
   record(side: LegName): Promise<void>;
   finishRecording(): void;
+  /** Whose sound the running try is about, and whether it runs a recording again; once it is over, the last one's. Null before the first. */
+  attempt(): { side: LegName; replay: boolean } | null;
   /** The recording of the live try: while it records, what there is so far, without a copy of the sound; then the finished one. Null without a live try. */
   recordingSoFar(): Recording | null;
   /** Runs the line-up on the recording. Does nothing while a try runs, or when the recording no longer fits the settings. */
@@ -130,6 +132,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
   const state = createStore<TrialState>(() => ({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null }));
   let current: Attempt | null = null;
   let lastId = 0;
+  let attempt: ReturnType<TrialSession['attempt']> = null;
   /** A recording's chunk, samples: a replay sends what the microphone sent at a time. */
   const chunks = new WeakMap<Recording, number>();
 
@@ -510,6 +513,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     const done = new Promise<void>((resolve) => { a.done = resolve; });
     a.playback.onClipReport((r) => onClip(a, r));
     current = a;
+    attempt = { side, replay: replays !== null };
     set({ phase: 'connecting', live: null, problem: null });
     if (current !== a || a.over) return;
     try {
@@ -560,6 +564,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       const a = current;
       if (a && a.live && !a.over && !a.replays) a.source?.finish();
     },
+    attempt: () => attempt,
     recordingSoFar: () => {
       const a = current;
       if (!a?.shape || !state.getState().live) return null;

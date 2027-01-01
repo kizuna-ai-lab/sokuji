@@ -51,13 +51,18 @@ export function blockName(t: TFunction, { lane, part, original }: Pick<Block, 'l
 }
 
 /** Why a block is there, in one sentence; null where its name says it all. */
-export function blockReason(t: TFunction, { lane, part }: Pick<Block, 'lane' | 'part'>, released: boolean): string | null {
-  if (part === 'cut-wait') return released ? t('trial.why.releaseWait', 'You had let go, and the service took this long to close the sentence.') : t('trial.why.cutWait', 'You had stopped, and the service was waiting to see whether you would go on.');
+export function blockReason(t: TFunction, { lane, part }: Pick<Block, 'lane' | 'part'>, released: boolean, side: LegName): string | null {
+  if (part === 'cut-wait') {
+    if (released) return t('trial.why.releaseWait', 'You had let go, and the service took this long to close the sentence.');
+    return side === 'speaker'
+      ? t('trial.why.cutWaitMine', 'You had stopped, and the service was waiting to see whether you would go on.')
+      : t('trial.why.cutWaitTheirs', 'They had stopped, and the service was waiting to see whether they would go on.');
+  }
   if (part === 'before-voice') return t('trial.why.beforeVoice', 'The translation was there, and the voice was still busy with the one before.');
   if (part === 'before-playing') return t('trial.why.beforePlaying', 'The speech was ready, and the one before was still being played.');
   switch (lane) {
     case 'wait': return t('trial.why.wait', 'The translation was there, and the voice waited for more of it so that the speech does not break up.');
-    case 'voice': return t('trial.why.voice', 'The voice service was preparing the speech.');
+    case 'voice': return t('trial.why.voice', 'The voice needed this long to start speaking.');
     case 'service': return t('trial.why.service', 'The service does all of this by itself. What happens inside cannot be seen from here.');
     default: return null;
   }
@@ -82,10 +87,13 @@ export function cutTitle(t: TFunction, language: string, { atMs, about, kind }: 
   return t('trial.cut.here', 'The service cut here, at {{at}} s', { at });
 }
 
-export function cutReason(t: TFunction, { about, kind, midSentence }: Pick<Cut, 'about' | 'kind' | 'midSentence'>): string {
+export function cutReason(t: TFunction, { about, kind, midSentence }: Pick<Cut, 'about' | 'kind' | 'midSentence'>, side: LegName): string {
   if (kind === 'release') return t('trial.why.release', 'Letting go ends the sentence.');
   const why = about
     ? t('trial.why.cutAbout', 'The service decided that a sentence ended, and does not say exactly where.')
     : t('trial.why.cut', 'The service decided that a sentence ended here.');
-  return midSentence ? `${why} ${t('trial.why.midSentence', 'You were still in the middle of it, so the translation may be broken in two.')}` : why;
+  if (!midSentence) return why;
+  return `${why} ${side === 'speaker'
+    ? t('trial.why.midSentenceMine', 'You were still in the middle of it, so the translation may be broken in two.')
+    : t('trial.why.midSentenceTheirs', 'They were still in the middle of it, so the translation may be broken in two.')}`;
 }

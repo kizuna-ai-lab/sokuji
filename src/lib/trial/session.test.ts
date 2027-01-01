@@ -194,6 +194,19 @@ describe('trial session — recording and replaying', () => {
     expect(h.virtual.pending()).toBe(0);
   });
 
+  it('says from its start whose sound a try is about, and whether it is run again', async () => {
+    const h = setup();
+    expect(h.trial.attempt()).toBeNull();
+    await h.record(2500);
+    expect(h.trial.attempt()).toEqual({ side: 'speaker', replay: false });
+    await h.rest();
+    const connecting: unknown[] = [];
+    h.trial.state.subscribe((now) => { if (now.phase === 'connecting') connecting.push(h.trial.attempt()); });
+    await h.trial.again();
+    expect(connecting).toEqual([{ side: 'speaker', replay: true }]);
+    h.trial.abandon();
+  });
+
   it('again() replays the same samples', async () => {
     const h = setup();
     await h.record(2500);

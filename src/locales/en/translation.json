@@ -2768,7 +2768,7 @@
   },
   "trial": {
     "title": "Trial",
-    "intro": "Say something once and see where the delay comes from. Then change a setting and run the same recording again.",
+    "intro": "Record something once and see where the delay comes from. Then change a setting and run the same recording again.",
     "foot": "Nobody in a meeting hears a trial. The recording stays in memory and is gone when the app closes. The delay your meeting app adds is not measured here.",
     "numbers": {
       "soFar": "So far:",
@@ -2816,13 +2816,15 @@
     "record": "Record",
     "recordAgain": "Record again",
     "hint": {
-      "again": "Trying again takes about {{n}} s: your recording is run at the speed you spoke, and then the rest of the translation is waited for.",
-      "record": "Up to 5 minutes. One is usually enough. Say it the way you would in a meeting.",
+      "again": "Trying again takes about {{n}} s: the recording runs at its own speed, and then the rest of the translation is waited for.",
+      "record": "Up to 5 minutes. One is usually enough.",
+      "mine": "Say it the way you would in a meeting.",
       "theirs": "Something has to be playing on the other side: a call, or a video in that language.",
       "held": "You hold a key or a button while you speak, as in a session."
     },
     "refusal": {
-      "session": "A session is running. End it to try something here. Earlier tries can still be looked at.",
+      "session": "A session is running. End it to try something here.",
+      "sessionTries": "Earlier tries can still be looked at.",
       "mutedMine": "Your microphone is muted in this app. Turn it on to record.",
       "mutedTheirs": "The other side's audio is muted in this app. Turn it on to record.",
       "transcribesOnly": "This side is only transcribed. Turn Translate on to measure its delay.",
@@ -2835,17 +2837,24 @@
       "staleEcho": "You changed echo cancellation since this recording. Record again to try with it."
     },
     "problem": {
-      "nothingHeard": "We did not hear anything, so there is nothing to show. Check the sound source and record again.",
-      "tooShort": "The recording was shorter than 2 seconds. Say a sentence or two.",
+      "nothingHeardMine": "We did not hear anything, so there is nothing to show. Check your microphone and record again.",
+      "nothingHeardTheirs": "We did not hear the other side, so there is nothing to show. Something has to be playing: a call, or a video in that language.",
+      "tooShortMine": "The recording was shorter than 2 seconds. Say a sentence or two.",
+      "tooShortTheirs": "The recording was shorter than 2 seconds. Let the other side say a sentence or two.",
       "noPress": "You did not hold the button or the key while you spoke, so nothing was sent. Hold it and speak."
     },
     "finish": "I have finished speaking",
+    "finishTheirs": "Stop recording",
     "cancel": "Cancel",
     "stop": "Stop here",
     "status": {
-      "connecting": "Connecting. Wait a moment before you speak.",
-      "recording": "Recording. Speak now.",
-      "replaying": "Running your recording again.",
+      "connectingReplay": "Connecting, to run the recording again.",
+      "connectingMine": "Connecting. Wait a moment before you speak.",
+      "connectingTheirs": "Connecting. Get a call, or a video in that language, ready to play.",
+      "recordingHeld": "Recording. Hold the button or the key while you speak.",
+      "recordingMine": "Recording. Speak now.",
+      "recordingTheirs": "Recording the other side. Something has to be playing: a call, or a video in that language.",
+      "replaying": "Running the recording again.",
       "closing": "Closing the connection.",
       "finishing": "The recording is over. Waiting for the rest of the translation.",
       "left": "About {{n}} s left.",
@@ -2863,10 +2872,12 @@
     },
     "timeline": "Timeline",
     "detail": {
-      "stream": "This service translates while you speak and never cuts, so there are no cut lines and no queue.",
+      "streamMine": "This service translates while you speak and never cuts, so there are no cut lines and no queue.",
+      "streamTheirs": "This service translates while they speak and never cuts, so there are no cut lines and no queue.",
       "none": "Click a block or a line to see what it is, and whether a setting changes it.",
       "fixed": "No setting changes this. Another model or service may be faster.",
-      "settingGone": "A setting changed this in that try. The services chosen now do not use it.",
+      "settingThen": "A setting changed this in that try.",
+      "settingUnused": "It is not in use with the settings as they are now.",
       "openSetting": "Open the setting: {{setting}}"
     },
     "lane": {
@@ -2908,16 +2919,18 @@
     },
     "why": {
       "releaseWait": "You had let go, and the service took this long to close the sentence.",
-      "cutWait": "You had stopped, and the service was waiting to see whether you would go on.",
+      "cutWaitMine": "You had stopped, and the service was waiting to see whether you would go on.",
+      "cutWaitTheirs": "They had stopped, and the service was waiting to see whether they would go on.",
       "beforeVoice": "The translation was there, and the voice was still busy with the one before.",
       "beforePlaying": "The speech was ready, and the one before was still being played.",
       "wait": "The translation was there, and the voice waited for more of it so that the speech does not break up.",
-      "voice": "The voice service was preparing the speech.",
+      "voice": "The voice needed this long to start speaking.",
       "service": "The service does all of this by itself. What happens inside cannot be seen from here.",
       "release": "Letting go ends the sentence.",
       "cutAbout": "The service decided that a sentence ended, and does not say exactly where.",
       "cut": "The service decided that a sentence ended here.",
-      "midSentence": "You were still in the middle of it, so the translation may be broken in two."
+      "midSentenceMine": "You were still in the middle of it, so the translation may be broken in two.",
+      "midSentenceTheirs": "They were still in the middle of it, so the translation may be broken in two."
     },
     "momentTitle": "{{name}} at {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, from {{at}} s",
@@ -2926,6 +2939,14 @@
       "about": "The service cut about here, at {{at}} s",
       "here": "The service cut here, at {{at}} s"
     },
-    "lockedLine": "A trial is running. Languages, the line-up, the word list, models and keys are locked until it ends. Leaving Session and audio stops it."
+    "lockedLine": "A trial is running. Languages, the line-up, the word list, models and keys are locked until it ends. Leaving Session and audio stops it.",
+    "locked": {
+      "fixed": "Fixed while a trial runs.",
+      "mode": "Mode is locked while a trial runs.",
+      "presets": "Presets can't be switched while a trial runs.",
+      "open": "Changeable while a trial runs",
+      "all": "Locked while a trial runs",
+      "partly": "Partly locked while a trial runs"
+    }
   }
 }

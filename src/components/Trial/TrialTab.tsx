@@ -3,7 +3,7 @@
  * the page's trial holds (`useTrial.ts`) and keeps nothing itself, so another tab can be opened meanwhile.
  */
 import { ZoomIn, ZoomOut } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useStore } from 'zustand';
 import { getAppTrial } from '../../app/trial';
@@ -13,12 +13,12 @@ import type { Timeline as TrialTimeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { BlockDetail } from './BlockDetail';
 import { Timeline } from './Timeline';
-import { peaksOf } from './peaks';
-import { itemsOf } from './timelineItems';
+import { BAR_MS, peaksOf } from './peaks';
+import { endOf, itemsOf } from './timelineItems';
 import { Note, TrialControls } from './TrialControls';
 import { TrialNotice } from './TrialNotice';
 import { timelineOf, tryBefore, useShownTry, useTrialState, useTrialView } from './useTrial';
-import { SPAN_MS } from './useTimelineScale';
+import { useTimelineScale } from './useTimelineScale';
 import { seconds } from './words';
 import './Trial.scss';
 
@@ -30,7 +30,7 @@ export function TrialTab() {
   const failed = lastEnd && lastEnd.reason !== 'user' && lastEnd.notice !== shown?.t.notice ? lastEnd.notice : undefined;
   return (
     <div className="config-section trial-tab" id="trial-section">
-      <p className="settings-page__intro">{t('trial.intro', 'Say something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
+      <p className="settings-page__intro">{t('trial.intro', 'Record something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
       <TrialControls />
       {failed && <TrialNotice notice={failed} />}
       {/* No component is given the recording itself: React's development build reads every sample of a changed prop. */}
@@ -44,17 +44,18 @@ export function TrialTab() {
 function TryView({ t: shown, running, timeline, said }: { t: Try; running: boolean; timeline: TrialTimeline; said: readonly number[] }) {
   const { t } = useTranslation();
   const { tries, recordings } = useTrialState();
-  const whole = useTrialView((s) => s.whole);
-  const [picked, setPicked] = useState<{ tryId: number; key: string } | null>(null);
+  const picked = useTrialView((s) => s.picked);
+  const scroller = useRef<HTMLDivElement>(null);
   const items = useMemo(() => itemsOf(timeline), [timeline]);
   const last = tryBefore(shown, tries);
   const lastRecording = last && recordings.find((r) => r.id === last.recordingId);
   const before = useMemo(() => (last && lastRecording ? { t: last, timeline: timelineOf(last, lastRecording) } : null), [last, lastRecording]);
-  // The other scale: the whole of a short try is drawn larger than 30 s of it, the whole of a long one smaller.
-  const closer = whole === (Math.max(timeline.lengthMs, before?.timeline.lengthMs ?? 0) > SPAN_MS);
+  const recordingMs = said.length * BAR_MS;
+  const lengthMs = Math.max(running ? timeline.lengthMs : endOf(timeline, recordingMs), before ? endOf(before.timeline, recordingMs) : 0);
+  const scale = useTimelineScale(scroller, lengthMs, running, useTrialView((s) => s.zoom));
   const key = picked?.tryId === shown.id ? picked.key : null;
   const item = items.find((i) => i.key === key) ?? null;
-  const pick = useMemo(() => (next: string) => setPicked({ tryId: shown.id, key: next }), [shown.id]);
+  const pick = useMemo(() => (next: string) => useTrialView.setState({ picked: { tryId: shown.id, key: next } }), [shown.id]);
   return (
     <section className="trial-try">
       <div className="trial-head">
@@ -62,13 +63,16 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
           <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
           <NumbersLine timeline={timeline} t={shown} running={running} />
         </p>
-        <button type="button" className="trial-btn" onClick={() => useTrialView.setState({ whole: !whole })}>
-          {closer ? <ZoomIn size={14} aria-hidden="true" /> : <ZoomOut size={14} aria-hidden="true" />}
-          {closer ? t('trial.zoomIn', 'Zoom in') : t('trial.zoomOut', 'Zoom out')}
-        </button>
+        {scale.other && (
+          <button type="button" className="trial-btn" onClick={() => useTrialView.setState({ zoom: scale.other })}>
+            {scale.other === 'near' ? <ZoomIn size={14} aria-hidden="true" /> : <ZoomOut size={14} aria-hidden="true" />}
+            {scale.other === 'near' ? t('trial.zoomIn', 'Zoom in') : t('trial.zoomOut', 'Zoom out')}
+          </button>
+        )}
       </div>
       {!running && <Doubts t={shown} />}
-      <Timeline t={shown} said={said} timeline={timeline} items={items} before={before} whole={whole}
+      <Timeline t={shown} said={said} timeline={timeline} items={items} before={before}
+        lengthMs={lengthMs} scale={scale} scroller={scroller}
         nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs : null} picked={key} onPick={pick} />
       <Legend timeline={timeline} t={shown} />
       <BlockDetail t={shown} timeline={timeline} item={item} />
