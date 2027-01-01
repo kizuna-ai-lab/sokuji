@@ -63,6 +63,38 @@ function createFinish() {
   };
 }
 
+/**
+ * Calls `send` for chunk 0, 1, 2… until the returned cancel: chunk `n` is due
+ * at `firstAt + n * chunkMs`, and each tick sends every chunk that is due, so
+ * a late timer catches up instead of stretching the sound.
+ */
+function pace(clock: Clock, chunkMs: number, firstAt: number, send: (n: number, lateMs: number) => void): () => void {
+  let start = firstAt;
+  let next = 0;
+  let lastTick = clock.now();
+  let stopped = false;
+  let cancel = () => {};
+  const due = () => start + next * chunkMs;
+  const arm = () => { cancel = clock.setTimeout(tick, due() - clock.now()); };
+  const tick = () => {
+    const now = clock.now();
+    // The system set its clock back: go on from here, not after the size of the jump.
+    if (now < lastTick) start -= lastTick - now;
+    lastTick = now;
+    while (!stopped && due() <= now) {
+      const late = now - due();
+      next += 1;
+      send(next - 1, late);
+    }
+    if (!stopped) arm();
+  };
+  arm();
+  return () => {
+    stopped = true;
+    cancel();
+  };
+}
+
 /** The core's listeners and stop, with `begin` run once, at the first `onPcm` listener. */
 function sourceOf(core: SourceCore, begin: () => void): Source {
   let begun = false;
@@ -89,25 +121,51 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
   const kept: Int16Array[] = [];
   let length = 0;
   let startedAt: number | null = null;
+  /** The source's last chunk: the silence takes its size, and goes on from its time. */
+  let chunk = samplesIn(DEFAULT_CHUNK_MS);
+  let chunkAt: number | null = null;
+  let begun = false;
+  let stopSilence = () => {};
   const unsubscribe: (() => void)[] = [];
 
   const core = createSourceCore({
     // The inner source applies its own mute.
     muted: () => false,
     release: () => {
+      stopSilence();
       for (const off of unsubscribe.splice(0)) off();
       return inner.stop();
     },
   });
   // Before the run listens: what the inner source says while the leg opens is held by the core.
-  unsubscribe.push(inner.onEnded((reason) => core.end(reason)), inner.onDegraded((notice) => core.degrade(notice)));
+  unsubscribe.push(inner.onEnded((reason) => {
+    stopSilence();
+    core.end(reason);
+  }), inner.onDegraded((notice) => core.degrade(notice)));
+
+  /** On the clock, not for each chunk of the source: a muted microphone or a device switch gives none. */
+  const sendSilence = () => {
+    if (core.stopped || core.ended) return;
+    const chunkMs = (chunk * 1000) / SAMPLE_RATE;
+    const now = clock.now();
+    // Never in the past: a source that was quiet before the end is not made up for.
+    // Nor more than a chunk away, should the system have set its clock back since.
+    const firstAt = chunkAt === null ? now : Math.min(now + chunkMs, Math.max(now, chunkAt + chunkMs));
+    stopSilence = pace(clock, chunkMs, firstAt, () => core.deliver(new Int16Array(chunk)));
+  };
+
+  const end = () => {
+    if (finish.done) return;
+    // Before the listeners: one of them may stop the source.
+    if (begun) sendSilence();
+    finish.finish();
+  };
 
   const hear = (pcm: Int16Array) => {
-    if (finish.done) {
-      core.deliver(new Int16Array(pcm.length));
-      return;
-    }
-    startedAt ??= clock.now();
+    if (finish.done || pcm.length === 0) return;
+    chunk = pcm.length;
+    chunkAt = clock.now();
+    startedAt ??= chunkAt;
     // A copy: an adapter may transfer the chunk's buffer to a worker.
     const part = pcm.slice(0, max - length);
     kept.push(part);
@@ -120,13 +178,18 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
       cut.set(part);
       core.deliver(cut);
     }
-    if (length >= max) finish.finish();
+    if (length >= max) end();
   };
 
   return {
-    ...sourceOf(core, () => unsubscribe.push(inner.onPcm(hear))),
+    ...sourceOf(core, () => {
+      begun = true;
+      // Finished before the run listened: only silence is left to send.
+      if (finish.done) sendSilence();
+      else unsubscribe.push(inner.onPcm(hear));
+    }),
     startedAt: () => startedAt,
-    finish: finish.finish,
+    finish: end,
     onFinished: finish.onFinished,
     lateMs: () => 0,
     take() {
@@ -141,57 +204,39 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
   };
 }
 
-/**
- * `pcm` at real speed. Chunk `n` is due at `start + n * chunkMs` and each tick
- * sends every chunk that is due, so a late timer catches up instead of
- * stretching the recording. The last chunk is filled up with silence.
- */
+/** `pcm` at real speed, paced by the clock. The last chunk is filled up with silence. */
 export function replaySource(pcm: Int16Array, clock: Clock, o: { chunkMs?: number } = {}): TrialSource {
   const chunkMs = o.chunkMs ?? DEFAULT_CHUNK_MS;
   // Zero would send for ever in one tick.
   if (!(chunkMs > 0)) throw new RangeError(`replaySource() needs a positive chunkMs, not ${chunkMs}`);
   const size = samplesIn(chunkMs);
   const finish = createFinish();
-  let start = 0;
   let startedAt: number | null = null;
-  let next = 0;
   let late = 0;
-  let lastTick = 0;
-  let cancel = () => {};
+  let stopPacing = () => {};
 
   const core = createSourceCore({
     muted: () => false,
     release: () => {
-      cancel();
+      stopPacing();
       return Promise.resolve();
     },
   });
 
-  const tick = () => {
-    const now = clock.now();
-    // The system set its clock back: go on from here, not after the size of the jump.
-    if (now < lastTick) start -= lastTick - now;
-    lastTick = now;
-    startedAt ??= start;
-    while (!core.stopped && start + next * chunkMs <= now) {
-      late = Math.max(late, now - (start + next * chunkMs));
-      // A new buffer per chunk: an adapter may transfer it to a worker.
-      const chunk = new Int16Array(size);
-      chunk.set(pcm.subarray(next * size, (next + 1) * size));
-      next += 1;
-      core.deliver(chunk);
-      if (!core.stopped && next * size >= pcm.length) finish.finish();
-    }
-    if (!core.stopped) cancel = clock.setTimeout(tick, start + next * chunkMs - clock.now());
+  const send = (n: number, lateMs: number) => {
+    // When it was due, not when a late timer sent it: the other chunks are counted from there.
+    startedAt ??= clock.now() - lateMs;
+    late = Math.max(late, lateMs);
+    // A new buffer per chunk: an adapter may transfer it to a worker.
+    const chunk = new Int16Array(size);
+    chunk.set(pcm.subarray(n * size, (n + 1) * size));
+    core.deliver(chunk);
+    if (!core.stopped && (n + 1) * size >= pcm.length) finish.finish();
   };
 
   return {
-    ...sourceOf(core, () => {
-      start = clock.now();
-      lastTick = start;
-      // Not inside `onPcm`: the run has not finished connecting its leg yet.
-      cancel = clock.setTimeout(tick, 0);
-    }),
+    // The first chunk comes from a timer, not inside `onPcm`: the run has not finished connecting its leg yet.
+    ...sourceOf(core, () => { stopPacing = pace(clock, chunkMs, clock.now(), send); }),
     startedAt: () => startedAt,
     finish: () => {},
     onFinished: finish.onFinished,

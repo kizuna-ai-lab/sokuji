@@ -5,8 +5,13 @@ const FRAME_MS = 20;
 const FRAME = (SAMPLE_RATE * FRAME_MS) / 1000;
 /** -45 dBFS, as the RMS of 16-bit samples: nothing below it is speech, however quiet the room. */
 const MIN_LEVEL = 32768 * 10 ** (-45 / 20);
-/** The recording's own background: the level its quietest fifth stays under, and how far above it sound begins. */
-const BACKGROUND_PERCENTILE = 0.2;
+/**
+ * The recording's own background: the level its quietest tenth stays under,
+ * and how far above it sound begins. Not a larger share: dense speech has
+ * little background, and the level would come from the speech itself and
+ * lose its quieter words.
+ */
+const BACKGROUND_PERCENTILE = 0.1;
 const ABOVE_BACKGROUND = 3;
 /** A shorter gap is inside a word or between two. */
 const MIN_GAP_MS = 200;

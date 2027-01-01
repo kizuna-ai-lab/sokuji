@@ -183,25 +183,103 @@ describe('liveSource', () => {
   });
 
   it('finish() drops later sound and sends silence at the same pace', () => {
-    const { mic, source } = live();
-    const got: Int16Array[] = [];
+    const { clock, mic, source } = live();
+    const got: { at: number; pcm: Int16Array }[] = [];
     const finished = vi.fn();
-    source.onPcm((chunk) => got.push(chunk));
+    source.onPcm((pcm) => got.push({ at: clock.now(), pcm }));
     source.onFinished(finished);
-    mic.deliver(ramp(CHUNK));
+    // 50 ms chunks: the silence takes the source's own size, not the default.
+    mic.deliver(ramp(1200));
+    clock.advance(20);
     source.finish();
     source.finish();
     expect(finished).toHaveBeenCalledTimes(1);
+    // What the source still gives is ignored, and does not add to the silence.
+    mic.deliver(ramp(1200));
+    clock.advance(130);
+    mic.deliver(ramp(1200));
+    expect(got.map((g) => g.at)).toEqual([1000, 1050, 1100, 1150]);
+    expect(got.every((g) => g.pcm.length === 1200)).toBe(true);
+    expect(got.slice(1).every((g) => isSilent(g.pcm))).toBe(true);
+    expect(source.take()).toEqual(ramp(1200));
+  });
+
+  it('silence goes on when the inner source falls quiet, without making up for a quiet before finish()', () => {
+    const { clock, mic, source } = live();
+    const got: Int16Array[] = [];
+    source.onPcm((chunk) => got.push(chunk));
     mic.deliver(ramp(CHUNK));
-    mic.deliver(ramp(500));
-    expect(got.map((c) => c.length)).toEqual([CHUNK, CHUNK, 500]);
-    expect(got.slice(1).every(isSilent)).toBe(true);
-    expect(source.take()).toEqual(ramp(CHUNK));
+    clock.advance(60_000);
+    source.finish();
+    clock.advance(0);
+    expect(got).toHaveLength(2);
+    clock.advance(1000);
+    expect(got).toHaveLength(12);
+    expect(got.slice(1).every((c) => c.length === CHUNK && isSilent(c))).toBe(true);
+  });
+
+  it('sends silence in 100 ms chunks when no chunk ever came', () => {
+    const { clock, source } = live();
+    const got: Int16Array[] = [];
+    source.onPcm((chunk) => got.push(chunk));
+    source.finish();
+    clock.advance(1000);
+    expect(got).toHaveLength(11);
+    expect(got.every((c) => c.length === CHUNK && isSilent(c))).toBe(true);
+    expect(source.startedAt()).toBeNull();
+  });
+
+  it('silence starts within a chunk when the clock was set back before finish()', () => {
+    const clock = jumpyClock();
+    const mic = createSourceCore({ muted: () => false, release: async () => {} });
+    const source = liveSource(mic, clock);
+    const pcm = vi.fn();
+    source.onPcm(pcm);
+    mic.deliver(ramp(CHUNK));
+    clock.jump(-60_000);
+    source.finish();
+    clock.advance(100);
+    expect(pcm).toHaveBeenCalledTimes(2);
+  });
+
+  it('silence catches up after a late timer', () => {
+    const clock = jumpyClock();
+    const mic = createSourceCore({ muted: () => false, release: async () => {} });
+    const source = liveSource(mic, clock);
+    const pcm = vi.fn();
+    source.onPcm(pcm);
+    mic.deliver(ramp(CHUNK));
+    source.finish();
+    clock.jump(900);
+    clock.advance(100);
+    expect(pcm).toHaveBeenCalledTimes(11);
+    expect(source.lateMs()).toBe(0);
+  });
+
+  it("no timer is left after stop() or the inner source's end, or started by a finish() after them", async () => {
+    for (const over of ['stop', 'end'] as const) {
+      for (const finishFirst of [true, false]) {
+        const { clock, mic, source } = live();
+        const pcm = vi.fn();
+        source.onPcm(pcm);
+        mic.deliver(ramp(CHUNK));
+        if (finishFirst) {
+          source.finish();
+          expect(clock.pending()).toBe(1);
+        }
+        if (over === 'stop') await source.stop();
+        else mic.end('unplugged');
+        if (!finishFirst) source.finish();
+        expect(clock.pending()).toBe(0);
+        clock.advance(1000);
+        expect(pcm).toHaveBeenCalledTimes(1);
+      }
+    }
   });
 
   it('stops by itself at 300 s', () => {
     expect(MAX_RECORDING_MS).toBe(300_000);
-    const { mic, source } = live();
+    const { clock, mic, source } = live();
     const finished = vi.fn();
     let last: Int16Array = new Int16Array(0);
     source.onPcm((chunk) => { last = chunk; });
@@ -220,7 +298,9 @@ describe('liveSource', () => {
     expect(last).toHaveLength(size);
     expect(last.slice(0, kept).every((s) => s === 7)).toBe(true);
     expect(isSilent(last.slice(kept))).toBe(true);
-    mic.deliver(chunk);
+    // No chunk of the source follows: the silence comes by itself, 70 ms on.
+    clock.advance(70);
+    expect(last).toHaveLength(size);
     expect(isSilent(last)).toBe(true);
     const pcm = source.take();
     expect(pcm).toHaveLength(limit);

@@ -45,6 +45,16 @@ describe('soundSpans', () => {
     expect(soundSpans(pcm)).toEqual([{ startMs: 1000, endMs: 1500 }]);
   });
 
+  it('finds the quieter words of dense speech, with little background in it', () => {
+    // 15 % background, and a fifth of it all at a quarter of the loud words.
+    const pcm = tones([1300, 8000], [300, 30], [800, 2000], [300, 30], [1300, 8000]);
+    expect(soundSpans(pcm)).toEqual([
+      { startMs: 0, endMs: 1300 },
+      { startMs: 1600, endMs: 2400 },
+      { startMs: 2700, endMs: 4000 },
+    ]);
+  });
+
   it('closes gaps under 200 ms and keeps one of 200 ms', () => {
     expect(soundSpans(tones([500, 0], [200, 8000], [180, 0], [200, 8000], [500, 0]))).toEqual([{ startMs: 500, endMs: 1080 }]);
     expect(soundSpans(tones([500, 0], [200, 8000], [200, 0], [200, 8000], [500, 0]))).toHaveLength(2);
