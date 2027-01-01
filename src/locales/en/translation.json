@@ -2817,7 +2817,7 @@
     "recordAgain": "Record again",
     "hint": {
       "again": "Trying again takes about {{n}} s: the recording runs at its own speed, and then the rest of the translation is waited for.",
-      "record": "Up to 5 minutes. One is usually enough.",
+      "record": "Up to 5 minutes. One minute is usually enough.",
       "mine": "Say it the way you would in a meeting.",
       "theirs": "Something has to be playing on the other side: a call, or a video in that language.",
       "held": "You hold a key or a button while you speak, as in a session."
@@ -3005,7 +3005,7 @@
       "recording": "Recording",
       "changed": "What changed",
       "cuts": "Cuts",
-      "first": "First",
+      "first": "First translation",
       "average": "Average",
       "gap": "Longest silence",
       "afterRelease": "After you let go",

@@ -316,7 +316,7 @@ describe('the tries beside each other', () => {
     expect(cells(3)['What changed']).toBe('Push-to-Talk, Maximum speed: 1.8×');
     expect(cells(4)['What changed']).toBe('Service: Google Gemini, Auto');
     expect(cells(5)['What changed']).toBe('Nothing');
-    expect(cells(2)).toMatchObject({ Recording: 'A', Cuts: expect.stringMatching(/^\d+$/), First: expect.stringMatching(/^\d+\.\d s$/), Average: expect.stringMatching(/\d s$/), 'After you stop': expect.stringMatching(/\d s$/) });
+    expect(cells(2)).toMatchObject({ Recording: 'A', Cuts: expect.stringMatching(/^\d+$/), 'First translation': expect.stringMatching(/^\d+\.\d s$/), Average: expect.stringMatching(/\d s$/), 'After you stop': expect.stringMatching(/\d s$/) });
     // Newest first.
     expect(within(screen.getByRole('table')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Try 5', 'Try 4', 'Try 3', 'Try 2', 'Try 1']);
   });
@@ -362,7 +362,7 @@ describe('the tries beside each other', () => {
     expect(cells(1)).toMatchObject({ Cuts: '2', 'After you stop': expect.stringMatching(/\d s$/) });
     expect(cells(2)).toMatchObject({ ...cells(1), Try: 'Try 2', 'What changed': 'Nothing' });
     expect(cells(3)).toMatchObject({ Cuts: '1', 'After you stop': '–' });
-    expect(beside()).toEqual([['Try 2 over the same first 2.6 s', '', '1', cells(3).First, cells(3).Average, '–']]);
+    expect(beside()).toEqual([['Try 2 over the same first 2.6 s', '', '1', cells(3)['First translation'], cells(3).Average, '–']]);
   });
 
   it('a try that finished after one cut short keeps its full numbers', () => {

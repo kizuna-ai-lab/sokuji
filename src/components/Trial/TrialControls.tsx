@@ -112,7 +112,7 @@ function Ready({ side, recordingMs, focus, main }: { side: LegName; recordingMs:
       {(!refusal || onlyAgain) && (
         <p className="trial-hint">
           {recordingMs !== null && !refusal && `${t('trial.hint.again', 'Trying again takes about {{n}} s: the recording runs at its own speed, and then the rest of the translation is waited for.', { n: seconds(recordingMs, i18n.language, 0) })} `}
-          {(recordingMs === null || onlyAgain) && `${t('trial.hint.record', 'Up to 5 minutes. One is usually enough.')} ${side === 'speaker' ? t('trial.hint.mine', 'Say it the way you would in a meeting.') : ''} `}
+          {(recordingMs === null || onlyAgain) && `${t('trial.hint.record', 'Up to 5 minutes. One minute is usually enough.')} ${side === 'speaker' ? t('trial.hint.mine', 'Say it the way you would in a meeting.') : ''} `}
           {side === 'participant' && (recordingMs === null || onlyAgain) && t('trial.hint.theirs', 'Something has to be playing on the other side: a call, or a video in that language.')}
           {held && (recordingMs === null || onlyAgain) && t('trial.hint.held', 'You hold a key or a button while you speak, as in a session.')}
         </p>

@@ -129,7 +129,7 @@ export function TriesTable({ shownId, onShow, focus }: { shownId: number | null;
                 <th scope="col">{t('trial.tries.recording', 'Recording')}</th>
                 <th scope="col" className="trial-tries__changed">{t('trial.tries.changed', 'What changed')}</th>
                 {some.cuts && <th scope="col">{t('trial.tries.cuts', 'Cuts')}</th>}
-                <th scope="col">{t('trial.tries.first', 'First')}</th>
+                <th scope="col">{t('trial.tries.first', 'First translation')}</th>
                 <th scope="col">{some.cuts ? t('trial.tries.average', 'Average') : t('trial.tries.gap', 'Longest silence')}</th>
                 {some.held && <th scope="col">{t('trial.tries.afterRelease', 'After you let go')}</th>}
                 <th scope="col">{sides.size > 1 ? t('trial.tries.afterStop', 'After the speech') : sides.has('participant') ? t('trial.tries.afterStopTheirs', 'After they stop') : t('trial.tries.afterStopMine', 'After you stop')}</th>
