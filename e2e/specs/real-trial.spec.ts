@@ -93,9 +93,18 @@ async function expectTrueLines(page: Page) {
   for (const ms of at) expect(Math.min(...ends.map((end) => Math.abs(end - ms))), `a line at ${ms} ms, the sentences ended at ${ends.join(', ')}`).toBeLessThanOrEqual(NEAR_MS);
 }
 
+/** The page logged nothing but what the step just done is expected to, which is forgotten: later, the same lines are errors. */
+function onlyErrors(sokuji: Sokuji, expected: RegExp) {
+  expect(sokuji.errors.filter((e) => !expected.test(e))).toEqual([]);
+  sokuji.errors.length = 0;
+}
+
 /** What a trial must leave behind: no sound on any output, no record. */
 async function expectNoTrace(sokuji: Sokuji, recordsBefore: number) {
-  for (const { sink, peak } of await outputs(sokuji.page)) expect(peak, `sound on ${sink}`).toBe(0);
+  const made = await outputs(sokuji.page);
+  // With none listened to, silence would prove nothing.
+  expect(made.length, 'outputs listened to').toBeGreaterThan(0);
+  for (const { sink, peak } of made) expect(peak, `sound on ${sink}`).toBe(0);
   await sokuji.close();
   expect(readHistory(sokuji.userData)).toHaveLength(recordsBefore);
 }
@@ -113,6 +122,8 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     await page.getByRole('button', { name: 'Save and find its region' }).click();
     await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
     await page.keyboard.press('Escape');
+    // Finding the key's region asks every region, and those it does not belong to refuse it.
+    onlyErrors(sokuji, /status of 401/);
 
     await openTrial(page);
     expect((await firstTry(page)).end).toBe('quiet');
@@ -123,7 +134,12 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     await expectTrueLines(page);
     expect(Math.abs(await inTable(page, 2, 'Average') - await inTable(page, 1, 'Average'))).toBeLessThanOrEqual(AGREES_MS);
 
+    onlyErrors(sokuji, /^$/);
     await page.getByRole('tab', { name: 'Line-up' }).click();
+    // The options measure how far each region is, with requests for no page in particular: over once each shows its time.
+    await page.getByRole('button', { name: 'Soniox options' }).first().click();
+    await expect.poll(() => page.locator('option', { hasText: / — (\d+ ms|unreachable)$/ }).count(), { timeout: 30_000 }).toBeGreaterThan(0);
+    onlyErrors(sokuji, /status of 404|net::ERR_ABORTED/);
     await page.getByRole('button', { name: 'Soniox options' }).last().click();
     await page.getByRole('slider', { name: 'Wait before speaking' }).fill('200');
     await page.getByRole('tab', { name: 'Trial' }).click();
@@ -132,9 +148,7 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     test.info().annotations.push({ type: 'waiting for more words', description: `${longWait} ms at 2.0 s, ${shortWait} ms at 0.2 s` });
     expect(shortWait, 'the lane follows the setting').toBeLessThan(longWait);
 
-    // Expected: finding the key's region asks every region, and those the key does not belong to refuse it (401); the
-    // service's options measure how far each region is with a request for no page in particular (404).
-    expect(sokuji.errors.filter((e) => !/status of 40[14]/.test(e))).toEqual([]);
+    expect(sokuji.errors).toEqual([]);
     await expectNoTrace(sokuji, 0);
   } finally {
     await sokuji.kill();
