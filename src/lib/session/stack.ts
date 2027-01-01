@@ -22,7 +22,7 @@ export class ResourceStack {
   private readonly entries: Entry[] = [];
   private unwinding: Promise<void> | null = null;
   private abandoned = false;
-  /** The releases `abandon()` started that have not finished. */
+  /** The releases that were started and have not finished, one that an unwind gave up on among them. */
   private readonly fired = new Set<Promise<void>>();
 
   constructor(
@@ -108,12 +108,14 @@ export class ResourceStack {
         () => finish({ name: entry.name, message: `timed out after ${this.timeoutMs} ms` }),
         this.timeoutMs,
       );
-      Promise.resolve()
+      const release: Promise<void> = Promise.resolve()
         .then(entry.release)
         .then(
           () => finish(null),
           (error) => finish({ name: entry.name, message: describeCause(error) }),
-        );
+        )
+        .then(() => { this.fired.delete(release); });
+      this.fired.add(release);
     });
   }
 }

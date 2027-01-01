@@ -76,6 +76,13 @@ describe('suggest — one change for each kind of wait', () => {
     expect(ask([block('queue', 800, { part: 'before-voice' })], [speed])).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: 800 });
   });
 
+  it('a wait for the voice to be made is no reason for a faster one', () => {
+    const made = block('queue', 5000, { part: 'before-voice' });
+    expect(ask([made, block('queue', 400, PLAYING), block('recognise', 1000, CUT)], [cut, speed])).toMatchObject({ setting: cut });
+    expect(ask([made, block('queue', 400, PLAYING)], [speed])).toEqual(sooner(speed, 1.8, 'queue', 400));
+    expect(ask([made, block('queue', 400, PLAYING)], [{ ...speed, value: 2 }])).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: 5400 });
+  });
+
   it('polish: turn it off', () => {
     expect(ask([block('polish', 800, { governs: 'polish' })], [polish])).toEqual(sooner(polish, '', 'polish', 800));
   });
@@ -320,6 +327,17 @@ describe('suggest — what is not hinted', () => {
     expect(ask([block('recognise', 2000, CUT)], [now, cut], {}, before)).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: null });
     // For another recording it may be.
     expect(ask([block('recognise', 2000, CUT)], [now], { try: { recordingId: 2 } }, before)).toMatchObject({ purpose: 'sooner' });
+  });
+
+  it('a hint taken only some tries later counts as taken', () => {
+    const between = (settings: readonly TunableSetting[]) => ({ ...ran([block('recognise', 200, CUT)], { settings, try: { id: 2 } }), hint: null });
+    const whole = { ...sensitivity, value: -0.5 };
+    const asked = { ...ran(slow, { settings: [sensitivity], timeline: { cuts: [inside()] } }), hint: hintOf(sensitivity, -0.5, 'whole-sentences') };
+    expect(ask([block('recognise', 2000, CUT)], [whole], {}, [asked, between([sensitivity])])).toMatchObject({ kind: 'speak' });
+    // It did not help, whatever a try without it showed meanwhile.
+    const now = { ...sensitivity, value: 0.5 };
+    const first = { ...ran([block('recognise', 1000, CUT)], { settings: [sensitivity] }), hint: hintOf(sensitivity, 0.5) };
+    expect(ask([block('recognise', 1000, CUT)], [now], {}, [first, between([sensitivity])])).toMatchObject({ kind: 'speak' });
   });
 
   it('whole sentences are judged by fewer cuts inside them, not by the delay', () => {

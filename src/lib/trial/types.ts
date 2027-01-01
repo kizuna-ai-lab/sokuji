@@ -12,6 +12,8 @@ import type { PlayedClip } from './silentGraph';
 export interface Press {
   downMs: number;
   upMs: number;
+  /** The recording ended while the key was down: all of its last chunk was held. */
+  toEnd?: boolean;
 }
 
 /** What the user said once, kept in memory so that later tries can hear it again. */
@@ -109,4 +111,6 @@ export interface TrialState {
   live: Try | null;
   /** Why a recording made no try: no sound in it, less than 2 s of it, or, with a key to hold, the key never held. */
   problem: 'nothing-heard' | 'too-short' | 'no-press' | null;
+  /** Why the last run failed, when it made no try to say so. Gone with the next start, and with `clear()`. */
+  failure?: RunNotice;
 }

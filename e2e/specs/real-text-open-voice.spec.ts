@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
-import { enterSecret } from '../support/keys';
+import { enterSecret, secretAccepted } from '../support/keys';
 import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -123,7 +123,7 @@ async function signIn(page: Page): Promise<boolean> {
   await enterSecret(page.locator('input[type="email"]'), EMAIL);
   await enterSecret(page.locator('input[type="password"]'), PASSWORD);
   await page.locator('button[type="submit"]').click();
-  await expect(button).toHaveCount(0, { timeout: 60_000 });
+  await secretAccepted(page, 'the account is signed in', async () => (await button.count()) === 0);
   return true;
 }
 

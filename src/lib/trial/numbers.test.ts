@@ -80,6 +80,18 @@ describe('numbersOf', () => {
     expect(numbersOf({ ...early, rows: t.rows.map((r, i) => (i === 0 ? { ...r, heardFromMs: null } : r)), blocks: early.blocks.filter((b) => b.row !== t.rows[0].ref) }).afterReleaseMs).toBe(second - t.cuts[1].atMs);
   });
 
+  it('push modes: a sound past the stretch does not hide the one of the same hold within it', () => {
+    const t = of('push-to-talk');
+    const [first] = t.rows;
+    const { atMs } = t.cuts.find((c) => c.kind === 'release' && c.row === first.ref)!;
+    const from = first.heardFromMs!;
+    // The hold ended with a second row, which is heard after the stretch.
+    const late = { ...first, ref: 99, heardFromMs: from + 3000, heardToMs: from + 4000 };
+    const rows = [first, late, ...t.rows.slice(1)];
+    const cuts = t.cuts.map((c) => (c.row === first.ref && c.kind === 'release' ? { ...c, row: 99 } : c));
+    expect(numbersOf({ ...t, rows, cuts }, from + 1000).afterReleaseMs).toBe(from - atMs);
+  });
+
   it('push modes: from each release to the sound of what was said last', () => {
     expect(numbersOf(of('push-to-talk'))).toMatchObject({ afterReleaseMs: 800, averageMs: 3150, afterStopMs: 2400 });
   });

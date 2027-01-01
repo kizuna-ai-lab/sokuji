@@ -60,10 +60,10 @@ export function numbersOf(timeline: Timeline, untilMs = Infinity): Numbers {
     if (by !== 'release') continue;
     // The hold's rows: those after the one the hold before ended with, up to its own last. That one may be a sound nobody translates.
     const end = timeline.rows.findIndex((r) => r.ref === row) + 1;
-    const fromMs = timeline.rows.slice(at, end).reduce<number | null>((ms, r) => (r.spokenToMs !== null || r.ref === row ? r.heardFromMs ?? ms : ms), null);
+    const fromMs = timeline.rows.slice(at, end).reduce<number | null>((ms, r) => ((r.spokenToMs !== null || r.ref === row) && r.heardFromMs !== null && r.heardFromMs < untilMs ? r.heardFromMs : ms), null);
     at = Math.max(at, end);
     // Heard while the key was still down: nothing was waited for.
-    if (atMs < untilMs && fromMs !== null && fromMs < untilMs) after.push(Math.max(0, fromMs - atMs));
+    if (atMs < untilMs && fromMs !== null) after.push(Math.max(0, fromMs - atMs));
   }
 
   return {

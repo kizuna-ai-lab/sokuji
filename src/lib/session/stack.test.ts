@@ -127,4 +127,23 @@ describe('ResourceStack', () => {
     await flush();
     expect(done).toHaveBeenCalledTimes(1);
   });
+
+  it('abandon also waits for a release that the unwind gave up on', async () => {
+    const clock = createVirtualClock(0);
+    const stack = new ResourceStack(clock, 1000, () => {});
+    let finish!: () => void;
+    stack.defer('slow', () => new Promise<void>((resolve) => { finish = resolve; }));
+    const unwound = vi.fn();
+    void stack.unwind().then(unwound);
+    await flush();
+    const done = vi.fn();
+    void stack.abandon().then(done);
+    clock.advance(1000);
+    await flush();
+    expect(unwound).toHaveBeenCalled();
+    expect(done).not.toHaveBeenCalled();
+    finish();
+    await flush();
+    expect(done).toHaveBeenCalledTimes(1);
+  });
 });

@@ -2781,7 +2781,7 @@
       "averageShownAbout": "keskimäärin noin {{n}} s näkymiseen",
       "averageShown": "keskimäärin {{n}} s näkymiseen",
       "gap": "pisin hiljaisuus välissä {{n}} s",
-      "afterRelease": "{{n}} s irrotuksen jälkeen",
+      "afterRelease": "{{n}} s vapautuksen jälkeen",
       "afterStopMine": "vielä {{n}} s sen jälkeen, kun lopetat",
       "afterStopTheirs": "vielä {{n}} s sen jälkeen, kun he lopettavat",
       "separator": ", ",
@@ -2803,7 +2803,7 @@
     "legend": {
       "cut": "Palvelu katkaisi tässä",
       "cutAbout": "Palvelu katkaisi suunnilleen tässä",
-      "release": "Irrotit",
+      "release": "Vapautit",
       "held": "Pidit painettuna",
       "original": "Oma äänesi, ei käännetty"
     },
@@ -2862,7 +2862,7 @@
     },
     "seconds": "{{n}} s",
     "hold": {
-      "release": "Irrota lähettääksesi",
+      "release": "Vapauta lähettääksesi",
       "hold": "Puhu pitämällä painettuna, tai pidä {{key}} painettuna"
     },
     "overview": {
@@ -2899,7 +2899,7 @@
       "before": "Edellinen yritys"
     },
     "block": {
-      "releaseWait": "Lauseen päättäminen irrotuksen jälkeen",
+      "releaseWait": "Lauseen päättäminen vapautuksen jälkeen",
       "cutWait": "Odotetaan, että lause päättyy",
       "beforeVoice": "Odotetaan, että ääni saa edellisen lauseen valmiiksi",
       "beforePlaying": "Odotetaan, että edellinen lause on toistettu",
@@ -2918,7 +2918,7 @@
       "queue": "Odottaa jonossa"
     },
     "why": {
-      "releaseWait": "Olit irrottanut, ja palvelulta kului näin kauan lauseen päättämiseen.",
+      "releaseWait": "Olit vapauttanut, ja palvelulta kului näin kauan lauseen päättämiseen.",
       "cutWaitMine": "Olit lopettanut, ja palvelu odotti nähdäkseen, jatkatko.",
       "cutWaitTheirs": "He olivat lopettaneet, ja palvelu odotti nähdäkseen, jatkavatko he.",
       "beforeVoice": "Käännös oli valmis, mutta ääni puhui vielä edellistä.",
@@ -2926,7 +2926,7 @@
       "wait": "Käännös oli valmis, ja ääni odotti siitä lisää, jottei puhe katkeilisi.",
       "voice": "Ääneltä kului näin kauan puhumisen aloittamiseen.",
       "service": "Palvelu tekee tämän kaiken itse. Sen sisäistä toimintaa ei näe täältä.",
-      "release": "Irrottaminen päättää lauseen.",
+      "release": "Vapauttaminen päättää lauseen.",
       "cutAbout": "Palvelu päätteli, että lause päättyi, mutta ei kerro tarkalleen missä.",
       "cut": "Palvelu päätteli, että lause päättyi tässä.",
       "midSentenceMine": "Saatoit olla vielä kesken, jolloin käännös on katkennut kahtia.",
@@ -2935,7 +2935,7 @@
     "momentTitle": "{{name}} kohdassa {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, alkaen {{at}} s",
     "cut": {
-      "release": "Irrotit tässä, kohdassa {{at}} s",
+      "release": "Vapautit tässä, kohdassa {{at}} s",
       "about": "Palvelu katkaisi suunnilleen tässä, kohdassa {{at}} s",
       "here": "Palvelu katkaisi tässä, kohdassa {{at}} s"
     },
@@ -2973,7 +2973,7 @@
       "polish": "Parannus kesti keskimäärin {{n}} s. Ilman sitä käännös tulee nopeammin, mutta voi lukea vähemmän luontevasti.",
       "cut": "Lauseen päättymisen toteaminen kesti keskimäärin {{n}} s. Nopeampi päätös lyhentää viivettä, mutta voi katkaista lauseen kahtia.",
       "service": "Tämä kesti keskimäärin {{n}} s. Toinen malli tai palvelu voi olla nopeampi. Valitse sellainen ja aja sama äänite uudelleen.",
-      "letGo": "Pidit painettuna keskimäärin vielä {{n}} s puhumisen lopettamisen jälkeen. Irrota heti, kun olet valmis.",
+      "letGo": "Pidit painettuna keskimäärin vielä {{n}} s puhumisen lopettamisen jälkeen. Vapauta heti, kun olet valmis.",
       "queueMine": "Lause odotti keskimäärin {{n}} s edellistä. Sano asia lyhyempinä lauseina ja äänitä uudelleen.",
       "queueTheirs": "Lause odotti keskimäärin {{n}} s edellistä. Jos toinen osapuoli voi puhua lyhyempinä lauseina, äänitä uudelleen.",
       "leftMine": "Mikään asetus tässä tuskin lyhentää viivettä enempää. Sano asia lyhyempinä lauseina ja äänitä uudelleen, tai kokeile toista mallia tai palvelua samalla äänitteellä.",
@@ -3008,7 +3008,7 @@
       "first": "Ensimmäinen käännös",
       "average": "Keskiarvo",
       "gap": "Pisin hiljaisuus",
-      "afterRelease": "Irrotuksesta",
+      "afterRelease": "Vapautuksesta",
       "afterStop": "Puheen jälkeen",
       "afterStopTheirs": "Heidän jälkeensä",
       "afterStopMine": "Lopetuksestasi",

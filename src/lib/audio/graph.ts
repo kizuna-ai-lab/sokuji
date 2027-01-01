@@ -554,7 +554,17 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
       const ended = new Promise<void>((r) => { resolve = r; });
       const from = ctx.currentTime;
       const stop = start(ctx, buffer, feeds.preview, from, resolve);
-      return { ended, playedS: () => Math.min(audio.length / sampleRate, Math.max(0, ctx.currentTime - from)), stop };
+      const playedS = () => Math.min(audio.length / sampleRate, Math.max(0, ctx.currentTime - from));
+      /** How much had played when it was stopped. */
+      let stoppedS: number | null = null;
+      return {
+        ended,
+        playedS: () => stoppedS ?? playedS(),
+        stop: () => {
+          stoppedS ??= playedS();
+          stop();
+        },
+      };
     },
 
     route(next) {

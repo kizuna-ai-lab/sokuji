@@ -2,6 +2,7 @@ import { GeminiIcon } from '../../components/Icons/ProviderIcons';
 import { GEMINI_KEY_STORED_AT } from '../geminiKey';
 import { wholeUnitOf } from '../../lib/plan/wholeUnit';
 import type { Provider } from '../../lib/provider/types';
+import type { ModelOption } from '../../lib/run/types';
 import { createGeminiAdapter } from './adapter';
 import { checkGemini } from './check';
 import { buildGemini, describeGemini, type GeminiConfig } from './config';
@@ -15,12 +16,16 @@ import {
   geminiCredentials,
   geminiLanguages,
   migrateGeminiSettings,
+  effectiveGeminiModel,
   offersTranslate,
   type GeminiCredentials,
   type GeminiSettings,
 } from './settings';
 
 const adapter = createGeminiAdapter();
+
+/** Whether the model that would run is Live Translate: a saved one that the key does not list runs as the default. */
+const runsTranslate = (s: GeminiSettings, models: readonly ModelOption[]) => offersTranslate({ model: effectiveGeminiModel(s, models) });
 
 /**
  * Google Gemini with the user's own key (Stage 2 Gemini): the Live API's
@@ -67,10 +72,10 @@ export const geminiProvider: Provider<GeminiSettings, GeminiCredentials, GeminiC
     // Parity with the old offer (pause, not Auto): a dialogue turn ends at turnComplete, Live Translate on our own timers.
     boundaries: () => 'silence',
     // `boundaries` answers alike for every model; only Live Translate really never cuts.
-    streams: offersTranslate,
+    streams: runsTranslate,
     turns: () => ['auto', 'manual'],
     // Live Translate is sent the same knobs, but ends no turn by them.
-    latencySettings: (s) => (offersTranslate(s) ? [] : [
+    latencySettings: (s, models) => (runsTranslate(s, models) ? [] : [
       {
         key: 'vadSilenceDurationMs', governs: 'cut', faster: 'lower', values: { kind: 'range', ...GEMINI_VAD_SILENCE_RANGE, unit: 'ms' },
         suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.vadSilenceDuration',
