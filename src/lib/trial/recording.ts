@@ -209,12 +209,15 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
   };
 }
 
-/** `pcm` at real speed, paced by the clock. The last chunk is filled up with silence. */
-export function replaySource(pcm: Int16Array, clock: Clock, o: { chunkMs?: number } = {}): TrialSource {
+/** `pcm` at real speed, paced by the clock. `first`: the samples of the first chunk, when it is shorter than the rest. The last chunk is filled up with silence. */
+export function replaySource(pcm: Int16Array, clock: Clock, o: { chunkMs?: number; first?: number } = {}): TrialSource {
   const chunkMs = o.chunkMs ?? DEFAULT_CHUNK_MS;
   // Zero would send for ever in one tick.
   if (!(chunkMs > 0)) throw new RangeError(`replaySource() needs a positive chunkMs, not ${chunkMs}`);
   const size = samplesIn(chunkMs);
+  const first = o.first ?? size;
+  /** Where chunk `n` begins. */
+  const from = (n: number) => (n === 0 ? 0 : first + (n - 1) * size);
   const finish = createFinish();
   let startedAt: number | null = null;
   let late = 0;
@@ -233,10 +236,10 @@ export function replaySource(pcm: Int16Array, clock: Clock, o: { chunkMs?: numbe
     startedAt ??= clock.now() - lateMs;
     late = Math.max(late, lateMs);
     // A new buffer per chunk: an adapter may transfer it to a worker.
-    const chunk = new Int16Array(size);
-    chunk.set(pcm.subarray(n * size, (n + 1) * size));
+    const chunk = new Int16Array(n === 0 ? first : size);
+    chunk.set(pcm.subarray(from(n), from(n + 1)));
     core.deliver(chunk);
-    if (!core.stopped && (n + 1) * size >= pcm.length) finish.finish();
+    if (!core.stopped && from(n + 1) >= pcm.length) finish.finish();
   };
 
   return {

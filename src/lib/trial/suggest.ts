@@ -29,11 +29,12 @@ type WaitId = Exclude<LatencyGoverns, 'translate' | 'speed'> | 'release' | 'queu
 const WAITS: readonly WaitId[] = ['release', 'cut', 'wait', 'queue', 'polish', 'transcription', 'translation', 'speech', 'all'];
 
 interface Wait { id: WaitId; lane: LaneId; sumMs: number; meanMs: number }
+const longestFirst = (a: Wait, b: Wait) => b.sumMs - a.sumMs || WAITS.indexOf(a.id) - WAITS.indexOf(b.id);
 interface Waits {
   /** Longest first. */
   waits: readonly Wait[];
-  /** How long a finished translation waited to be played, per row: the part of the queue a faster voice shortens. */
-  playingMs: number;
+  /** How long a finished translation waited to be played: the part of the queue a faster voice shortens. */
+  playing: Wait | null;
 }
 
 /** Whose work a lane is. */
@@ -73,7 +74,7 @@ function waitsOf(t: Timeline): Waits {
   }
   const rows = Math.max(1, rowsOf(t));
   const waits = [...sums].map(([id, { lane, sumMs }]): Wait => ({ id, lane, sumMs, meanMs: sumMs / (id === 'release' ? Math.max(1, releases.size) : rows) }));
-  return { waits: waits.sort((a, b) => b.sumMs - a.sumMs || WAITS.indexOf(a.id) - WAITS.indexOf(b.id)), playingMs: playing / rows };
+  return { waits: waits.sort(longestFirst), playing: playing > 0 ? { id: 'queue', lane: 'queue', sumMs: playing, meanMs: playing / rows } : null };
 }
 
 const cutsInside = (t: Timeline): number => t.cuts.filter((c) => c.kind === 'service' && c.midSentence).length;
@@ -150,11 +151,16 @@ function learned(tried: readonly Tried[]): { spent: ReadonlySet<string>; wholeSe
     // A hint on how to speak is for the next recording, any other for the same one.
     if (!hint || after.length === 0 || (hint.kind === 'speak' ? tried[i + 1] !== after[0] : t.recordingId !== recordingId)) return;
     const whole = hint.kind === 'setting' && hint.purpose === 'whole-sentences';
-    if (whole && took(hint, t, after[0].try)) wholeSentences = true;
-    const judge = after.find(({ try: then, timeline: its }) => !then.disturbed && then.end !== 'failed' && rowsOf(its) > 0);
+    // It may have been taken only some tries later.
+    if (whole && after.some((e) => took(hint, t, e.try))) wholeSentences = true;
+    const judge = after.find(({ try: then, timeline: its }) => took(hint, t, then) && !then.disturbed && then.end !== 'failed' && rowsOf(its) > 0);
     const aim = aimOf(hint);
-    if (!judge || aim === null || !took(hint, t, judge.try)) return;
-    const meanMs = (its: Timeline) => waitsOf(its).waits.find((w) => w.id === aim)?.meanMs ?? 0;
+    if (!judge || aim === null) return;
+    const speed = hint.kind === 'setting' && hint.setting.governs === 'speed';
+    const meanMs = (its: Timeline) => {
+      const { waits, playing } = waitsOf(its);
+      return (speed ? playing : waits.find((w) => w.id === aim))?.meanMs ?? 0;
+    };
     const helped = whole ? cutsInside(judge.timeline) < cutsInside(timeline) : meanMs(timeline) - meanMs(judge.timeline) >= SHRANK_MS;
     if (!helped) spent.add(hintKey(hint));
   });
@@ -171,7 +177,7 @@ export function ranWith({ plan }: Try, settings: readonly TunableSetting[]): boo
 /**
  * What to change after `current`. `earlier`: the tries before it, oldest first, each with the hint that followed it.
  * `settings`: those in effect now (`tunableSettings`). Null: the try says nothing of them, for its times are doubtful,
- * nothing was understood, or the line-up or a setting has changed since.
+ * nothing was understood, or a setting has changed since. Whether the line-up has is the caller's to see: it has the plan.
  */
 export function suggest({ current, timeline, earlier, settings }: {
   current: Try; timeline: Timeline; earlier: readonly Tried[]; settings: readonly TunableSetting[];
@@ -181,7 +187,7 @@ export function suggest({ current, timeline, earlier, settings }: {
 
   const { spent, wholeSentences } = learned([...earlier, { try: current, timeline, hint: null }]);
   const unspent = (hint: Hint): Hint | null => (spent.has(hintKey(hint)) ? null : hint);
-  const { waits, playingMs } = waitsOf(timeline);
+  const { waits, playing } = waitsOf(timeline);
 
   /** The first setting of a kind, in the order its unit lists them, that can still move. */
   const change = (governs: LatencyGoverns, lane: LaneId, meanMs: number, purpose: 'sooner' | 'whole-sentences' = 'sooner'): Hint | null => {
@@ -209,7 +215,7 @@ export function suggest({ current, timeline, earlier, settings }: {
       // Sooner would break sentences again.
       case 'cut': return broken || wholeSentences ? null : change('cut', lane, meanMs);
       case 'wait': case 'polish': return change(id, lane, meanMs);
-      case 'queue': return playingMs > WORTH_MS ? change('speed', lane, meanMs) : null;
+      case 'queue': return change('speed', lane, meanMs);
       default: return null;
     }
   };
@@ -222,11 +228,12 @@ export function suggest({ current, timeline, earlier, settings }: {
     }
   };
 
-  const worth = waits.filter((w) => w.meanMs > WORTH_MS);
+  // Of the queue the user can shorten what waited to be played, not what waited for the voice to be made.
+  const ownWaits = [...waits.filter((w) => w.id !== 'queue'), ...(playing ? [playing] : [])].sort(longestFirst);
   // A longer wait that only another service would shorten comes after every one the user can change here.
-  for (const hintFor of [own, rest]) {
-    for (const wait of worth) {
-      const hint = hintFor(wait);
+  for (const [hintFor, of] of [[own, ownWaits], [rest, waits]] as const) {
+    for (const wait of of) {
+      const hint = wait.meanMs > WORTH_MS ? hintFor(wait) : null;
       if (hint) return hint;
     }
   }
