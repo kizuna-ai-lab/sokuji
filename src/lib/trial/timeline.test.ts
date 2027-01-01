@@ -319,6 +319,18 @@ describe('buildTimeline — waits', () => {
     expect(lane(t, 'queue')).toEqual([]);
   });
 
+  it('the silence before a voice’s first word is no queue: nothing was being played', () => {
+    const later = (own: Try, ms: number) => ({ heard: own.heard.map((c, i) => (i === 0 ? { ...c, startAt: c.startAt + ms } : c)) });
+    const t = build('soniox-cut', (own) => later(own, 250));
+    expect(lane(t, 'heard')[0]).toEqual([4100, 6600]);
+    expect(lane(t, 'queue')).toEqual([[6100, 6600]]);
+  });
+
+  it('a sentence waits until the one before it ended, and not for its own silence after that', () => {
+    const t = build('soniox-cut', (own) => ({ heard: own.heard.map((c, i) => (i === own.heard.length - 1 ? { ...c, startAt: c.startAt + 250 } : c)) }));
+    expect(lane(t, 'queue')).toEqual([[6100, 6600]]);
+  });
+
   it('two pieces of one row are two sounds, each with its own queue', () => {
     const piece = (firstAudioAt: number, range: [number, number]) => entry(firstAudioAt - 10_000, 'speechPiece', { ref: 2, range, receivedAt: 13_400, freeAt: 13_400, completeAt: 13_400, firstAudioAt });
     const t = build('soniox-cut', (own) => ({ trace: [...own.trace.filter((e) => e.kind !== 'speechPiece'), piece(13_700, [0, 3]), piece(13_800, [3, 7])], heard: own.heard.slice(0, 2) }));

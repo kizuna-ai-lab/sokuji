@@ -399,9 +399,12 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     if (soundMs !== null) wait('voice', askedMs, soundMs, facts);
   }
 
+  let playedToMs = -Infinity;
   for (const { work, startMs, endMs, arrivedMs, goesOn } of sounds) {
     const facts = work ? factsOf(work) : {};
-    if (!goesOn) wait('queue', arrivedMs, startMs, facts, { part: 'before-playing', ...governs('speed') });
+    // What is left until it is heard is silence of its own, which a voice may begin with.
+    if (!goesOn) wait('queue', arrivedMs, Math.min(startMs, playedToMs), facts, { part: 'before-playing', ...governs('speed') });
+    playedToMs = Math.max(playedToMs, endMs);
     blocks.push({ lane: 'heard', fromMs: startMs, toMs: endMs, ...facts });
   }
   if (plan.speaks) blocks.push(...originalsOf(t));

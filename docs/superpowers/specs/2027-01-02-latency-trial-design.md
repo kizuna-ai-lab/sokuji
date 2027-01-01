@@ -304,7 +304,7 @@ number.
 | Queue, part 1 | `receivedAt` | `freeAt` |
 | Wait for words | `freeAt` | `completeAt` or `firstAudioAt`, the earlier |
 | Make the voice | the end of the wait | `firstAudioAt` |
-| Queue, part 2 | the clip arrived | its scheduled start |
+| Queue, part 2 | the clip arrived | the sound before it ended; what is left until its first word is its own silence |
 | The other side hears | the clip's scheduled start | its end |
 
 **A word's place** is the sound in it: a recogniser may place a whole segment at once, with the silence around it and the
