@@ -1,15 +1,18 @@
 /**
  * A try's trace as one timeline: what was said, where it was cut, and who had it until it was heard. Times are ms from
- * the recording's first sample. Nothing here knows a service by name, and nothing is drawn that the client cannot see:
+ * the recording's first sample as it was spoken (`msIn`). Nothing here knows a service by name, and nothing is drawn that the client cannot see:
  * what one service does unseen is one lane, and a cut it never placed is said to be about there.
  *
  * It is made again and again while a try runs: one pass over the trace, and no list searched from its start.
  */
-import { SAMPLE_RATE, type Heard, type Ref, type SpeechPiece, type TextRange } from '../contract/adapter';
+import { SAMPLE_RATE, type Ref, type SpeechPiece, type TextRange } from '../contract/adapter';
 import type { LatencyGoverns } from '../run/types';
 import { sentenceEnds } from '../segmentation/sentenceEnd';
+import { first, last, msIn, pairRows, readTrace, type Arrival, type Row, type Source, type Work } from './rows';
 import { soundSpans, type Span } from './speech';
-import type { Recording, Try, TryPlan } from './types';
+import type { Press, Recording, Try, TryPlan } from './types';
+
+export type { Row };
 
 export type LaneId = 'speech' | 'understand' | 'recognise' | 'translate' | 'service' | 'polish' | 'queue' | 'wait' | 'voice' | 'heard' | 'shown' | 'source-text' | 'target-text';
 
@@ -40,22 +43,6 @@ export interface Cut {
   row: Ref;
   /** The original does not end a sentence, and the user went on within a second. */
   midSentence: boolean;
-}
-
-/** A source segment and its translations; or a translation nothing was paired with. */
-export interface Row {
-  /** The source segment's, else the translation's. */
-  ref: Ref;
-  source: string;
-  target: string;
-  /** Null: not known, or not yet. */
-  spokenFromMs: number | null;
-  spokenToMs: number | null;
-  /** Where its original was is estimated. */
-  about: boolean;
-  /** With the translation as text only: when it was shown. */
-  heardFromMs: number | null;
-  heardToMs: number | null;
 }
 
 export interface Timeline {
@@ -131,167 +118,6 @@ function nextSoundAfter(speech: readonly Span[], ms: number): number | null {
   return speech[n]?.startMs ?? null;
 }
 
-// ---- The trace, by row ----
-
-interface Source {
-  ref: Ref;
-  origin?: string;
-  text: string;
-  heard?: Heard;
-  openedMs: number;
-  closedMs: number | null;
-}
-
-interface Translation {
-  ref: Ref;
-  origin?: string;
-  text: string;
-  stableLen: number;
-  closed: boolean;
-  /** When its first words came, and when it last changed, polish apart. */
-  firstMs: number | null;
-  lastMs: number | null;
-  polishing: number | null;
-  polished: Span[];
-  /** When its first sound came. */
-  soundMs: number | null;
-}
-
-interface Arrival { side: 'source' | 'translation'; ref: Ref; atMs: number; text: string }
-
-interface Reading {
-  sources: Map<Ref, Source>;
-  translations: Map<Ref, Translation>;
-  /** Segments of both sides in the order they opened. */
-  order: Ref[];
-  pieces: SpeechPiece[];
-  arrivals: Arrival[];
-  voiceFailed: boolean;
-}
-
-/** What `text` has that `before` had not. */
-function added(before: string, text: string): string {
-  if (text.startsWith(before)) return text.slice(before.length);
-  let i = 0;
-  while (i < before.length && before[i] === text[i]) i++;
-  return text.slice(i);
-}
-
-function read(t: Try): Reading {
-  const out: Reading = { sources: new Map(), translations: new Map(), order: [], pieces: [], arrivals: [], voiceFailed: false };
-  const sounds = new Map<Ref, number>();
-  const endPolish = (tr: Translation, atMs: number) => {
-    if (tr.polishing !== null) tr.polished.push({ startMs: tr.polishing, endMs: atMs });
-    tr.polishing = null;
-  };
-  for (const e of t.trace) {
-    if (e.leg !== t.side) continue;
-    const atMs = e.at - t.startedAt;
-    switch (e.kind) {
-      case 'segmentOpened': {
-        const { ref, side, origin } = e.payload;
-        out.order.push(ref);
-        if (side === 'source') out.sources.set(ref, { ref, origin, text: '', openedMs: atMs, closedMs: null });
-        else out.translations.set(ref, { ref, origin, text: '', stableLen: 0, closed: false, firstMs: null, lastMs: null, polishing: null, polished: [], soundMs: null });
-        break;
-      }
-      case 'segmentText': {
-        const { ref, text, heard, stableLen = 0, polishing, polishedFrom } = e.payload;
-        const source = out.sources.get(ref);
-        const tr = out.translations.get(ref);
-        const row = source ?? tr;
-        if (!row) break;
-        const words = polishedFrom === undefined ? added(row.text, text) : '';
-        if (words) out.arrivals.push({ side: source ? 'source' : 'translation', ref, atMs, text: words });
-        if (source && heard) source.heard = heard;
-        if (tr) {
-          // A translation is complete when its last words came and will stay: a local session closes it only once it was spoken.
-          if (polishedFrom === undefined && (text !== tr.text || stableLen > tr.stableLen)) tr.lastMs = atMs;
-          tr.stableLen = Math.max(tr.stableLen, stableLen);
-          if (text.trim()) tr.firstMs ??= atMs;
-          if (polishing === true) tr.polishing ??= atMs;
-          else if (polishing === false) endPolish(tr, atMs);
-        }
-        row.text = text;
-        break;
-      }
-      case 'segmentClosed': {
-        const { ref, origin } = e.payload;
-        const source = out.sources.get(ref);
-        const tr = out.translations.get(ref);
-        // Some say which original a translation is of only now.
-        if (source) { source.closedMs ??= atMs; source.origin ??= origin; }
-        if (tr) { tr.closed = true; tr.origin ??= origin; endPolish(tr, atMs); }
-        break;
-      }
-      case 'audio':
-        // It may come before its segment opens.
-        if (!e.silent && e.ref !== undefined && !sounds.has(e.ref)) sounds.set(e.ref, atMs);
-        break;
-      case 'speechPiece':
-        out.pieces.push(e.payload);
-        if (e.payload.firstAudioAt === undefined) out.voiceFailed = true;
-        break;
-      case 'degraded':
-        if (e.payload.runStage === 'speech' || e.payload.code === 'tts_degraded') out.voiceFailed = true;
-        break;
-      default:
-    }
-  }
-  for (const [ref, atMs] of sounds) {
-    const tr = out.translations.get(ref);
-    if (tr) tr.soundMs = atMs;
-  }
-  return out;
-}
-
-/** A row while it is worked out. */
-interface Work {
-  row: Row;
-  source: Source | null;
-  translations: Translation[];
-  /** When the cut that ended it was first known: its close or, where the cut is estimated, what came of it before. */
-  cutKnownMs: number | null;
-}
-
-const first = (times: (number | null)[]): number | null => times.reduce((a, b) => (a === null ? b : b === null ? a : Math.min(a, b)), null);
-const last = (times: (number | null)[]): number | null => times.reduce((a, b) => (a === null ? b : b === null ? a : Math.max(a, b)), null);
-
-/** The rows in the order their first segment opened, and the row of each segment. */
-function pair({ sources, translations, order }: Reading): { rows: Work[]; byRef: Map<Ref, Work> } {
-  const works = new Map<Ref, Work>();
-  const byRef = new Map<Ref, Work>();
-  const byOrigin = new Map<string, Work>();
-  const nameless: Work[] = [];
-  const make = (ref: Ref, source: Source | null): Work => {
-    const work: Work = {
-      row: { ref, source: source?.text ?? '', target: '', spokenFromMs: null, spokenToMs: null, about: false, heardFromMs: null, heardToMs: null },
-      source, translations: [], cutKnownMs: source?.closedMs ?? null,
-    };
-    works.set(ref, work);
-    byRef.set(ref, work);
-    return work;
-  };
-  for (const source of sources.values()) {
-    // Taken back: what a cancelled press had shown.
-    if (source.heard && source.text === '') continue;
-    const work = make(source.ref, source);
-    if (source.origin === undefined) nameless.push(work);
-    else if (!byOrigin.has(source.origin)) byOrigin.set(source.origin, work);
-  }
-  let next = 0;
-  for (const tr of translations.values()) {
-    const work = (tr.origin === undefined ? nameless[next++] : byOrigin.get(tr.origin)) ?? make(tr.ref, null);
-    work.translations.push(tr);
-    byRef.set(tr.ref, work);
-  }
-  const rows = order.flatMap((ref) => works.get(ref) ?? []).filter(({ row, source, translations: trs }) =>
-    // A segment that closed without a word, or has none yet, is no row by itself. An open source is: its words come.
-    row.source.trim() !== '' || (source !== null && source.closedMs === null) || trs.some((tr) => tr.text.trim() !== '' || tr.soundMs !== null));
-  for (const { row, translations: trs } of rows) row.target = trs.map((tr) => tr.text).join(' ').trim();
-  return { rows, byRef };
-}
-
 // ---- Where each row was said, and the cuts ----
 
 /** Where the words of a source were heard, in the recording; null unless the last of them was placed. */
@@ -299,7 +125,8 @@ function placed(source: Source, t: Try): { fromMs: number; toMs: number; whole: 
   const pieces = source.heard?.pieces ?? [];
   if (pieces.length === 0) return null;
   const end = pieces[pieces.length - 1];
-  const position = (at: number) => Math.max(0, at - t.startedAt + t.chunkMs);
+  const msOf = msIn(t);
+  const position = (at: number) => Math.max(0, msOf(at));
   // A mark after the last word may come without a place.
   return { fromMs: position(pieces[0].startAt), toMs: position(end.endAt), whole: !/[\p{L}\p{N}]/u.test(source.text.slice(end.at + end.len)) };
 }
@@ -383,6 +210,7 @@ interface Sound extends Span {
 
 /** The clips as they were heard: those of one piece that follow each other are one sound, which waited as its first did. */
 function soundsOf(t: Try, byRef: ReadonlyMap<Ref, Work>, pieces: readonly SpeechPiece[]): Sound[] {
+  const msOf = msIn(t);
   const starts = new Map<Ref, number[]>();
   for (const { ref, firstAudioAt } of pieces) {
     if (firstAudioAt === undefined) continue;
@@ -400,11 +228,11 @@ function soundsOf(t: Try, byRef: ReadonlyMap<Ref, Work>, pieces: readonly Speech
     const own = ref === undefined ? [] : starts.get(ref) ?? [];
     while (piece < own.length && own[piece] <= clip.arrivedAt) piece++;
     if (ref !== undefined) begun.set(ref, piece);
-    const startMs = clip.startAt - t.startedAt;
-    const endMs = clip.endAt - t.startedAt;
+    const startMs = msOf(clip.startAt);
+    const endMs = msOf(clip.endAt);
     const open = out[out.length - 1];
     if (open && before && before.ref === ref && before.piece === piece && startMs - open.endMs < MIN_BLOCK_MS) open.endMs = Math.max(open.endMs, endMs);
-    else out.push({ startMs, endMs, arrivedMs: clip.arrivedAt - t.startedAt, work: ref === undefined ? undefined : byRef.get(ref) });
+    else out.push({ startMs, endMs, arrivedMs: msOf(clip.arrivedAt), work: ref === undefined ? undefined : byRef.get(ref) });
     before = { ref, piece };
   }
   return out;
@@ -412,10 +240,11 @@ function soundsOf(t: Try, byRef: ReadonlyMap<Ref, Work>, pieces: readonly Speech
 
 /** The user's own voice between the holds, as push-to-translate sent it. Gone once the try's sound was let go. */
 function originalsOf(t: Try): Block[] {
+  const msOf = msIn(t);
   const out: Block[] = [];
   for (const { feed, atMs, pcm } of t.played ?? []) {
     if (feed !== 'passthrough') continue;
-    const fromMs = atMs - t.startedAt;
+    const fromMs = msOf(atMs);
     const toMs = fromMs + (pcm.length * 1000) / SAMPLE_RATE;
     const open = out[out.length - 1];
     if (open && fromMs - open.toMs < MIN_BLOCK_MS) open.toMs = Math.max(open.toMs, toMs);
@@ -444,14 +273,18 @@ type Facts = Pick<Block, 'row' | 'source' | 'target'>;
 const factsOf = ({ row }: Work): Facts => ({ row: row.ref, source: row.source, target: row.target });
 
 export function buildTimeline(t: Try, recording: Recording): Timeline {
-  const { plan, ranMs } = t;
-  const said = [{ startMs: 0, endMs: ranMs }];
+  const { plan } = t;
+  const msOf = msIn(t);
+  const nowMs = msOf(t.startedAt + t.ranMs);
+  const said = [{ startMs: 0, endMs: nowMs }];
+  // A key that was down before the first chunk was sent held all of it.
+  const holdIn = ({ downMs, upMs }: Press): Span => ({ startMs: downMs === 0 ? 0 : msOf(t.startedAt + downMs), endMs: msOf(t.startedAt + upMs) });
   const manual = t.side === 'speaker' && plan.turnMode !== 'auto';
-  const held = manual ? sharedSpans(recording.presses.map((p) => ({ startMs: p.downMs, endMs: p.upMs })), said) : [];
+  const held = manual ? sharedSpans(recording.presses.map(holdIn), said) : [];
   const speech = sharedSpans(spansOf(recording.pcm), manual ? held : said);
 
-  const reading = read(t);
-  const { rows, byRef } = pair(reading);
+  const reading = readTrace(t);
+  const { rows, byRef } = pairRows(reading);
   const blocks: Block[] = [];
   const governs = (kind: LatencyGoverns): Pick<Block, 'governs'> => (plan.tunes.includes(kind) ? { governs: kind } : {});
   const wait = (lane: LaneId, fromMs: number, toMs: number, facts: Facts, more: Omit<Block, 'lane' | 'fromMs' | 'toMs'> = {}) => {
@@ -477,7 +310,7 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
   } else {
     placeRows(rows, speech, t);
     // A key that is still down is held up to now in the recording so far, which may be a chunk ahead of the try.
-    const found = cutsOf(rows, speech, held, ranMs - t.chunkMs);
+    const found = cutsOf(rows, speech, held, nowMs - t.chunkMs);
     cuts = found.cuts;
     for (const work of rows) textBlocks(work, found.released.has(work));
     for (const piece of reading.pieces) pieceBlocks(piece);
@@ -509,7 +342,7 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     if (closedMs !== null && doneMs !== null) wait('translate', closedMs, doneMs, facts, governs('translate'));
     for (const tr of translations) {
       for (const { startMs, endMs } of tr.polished) wait('polish', startMs, endMs, facts);
-      if (tr.polishing !== null) wait('polish', tr.polishing, ranMs, facts);
+      if (tr.polishing !== null) wait('polish', tr.polishing, nowMs, facts);
     }
     if (firstMs === null || doneMs === null) return;
     const silent = plan.speaks && row.heardFromMs === null && translations.every((tr) => tr.closed && tr.soundMs === null);
@@ -519,8 +352,8 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
   function pieceBlocks({ ref, range, ...at }: SpeechPiece): void {
     const work = byRef.get(ref);
     const facts: Facts = work ? { ...factsOf(work), ...(range ? { target: textIn(reading.translations.get(ref)?.text ?? '', range) } : {}) } : {};
-    const [receivedMs, freeMs, completeMs] = [at.receivedAt, at.freeAt, at.completeAt].map((ms) => ms - t.startedAt);
-    const soundMs = at.firstAudioAt === undefined ? null : at.firstAudioAt - t.startedAt;
+    const [receivedMs, freeMs, completeMs] = [at.receivedAt, at.freeAt, at.completeAt].map(msOf);
+    const soundMs = at.firstAudioAt === undefined ? null : msOf(at.firstAudioAt);
     let askedMs = freeMs;
     if (completeMs < freeMs) {
       // It gathers the sentence first, then waits for the engine.
@@ -550,7 +383,7 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     cuts,
     held,
     speech,
-    lengthMs: drawn.reduce((ms, b) => Math.max(ms, b.toMs), Math.max(ranMs, (recording.pcm.length * 1000) / SAMPLE_RATE)),
+    lengthMs: drawn.reduce((ms, b) => Math.max(ms, b.toMs), Math.max(nowMs, (recording.pcm.length * 1000) / SAMPLE_RATE)),
     rows: rows.map(({ row }) => row),
   };
 }

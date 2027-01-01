@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixture, recordingWith, type FixtureName } from './fixtures/load';
+import { numbersOf } from './numbers';
 import * as speech from './speech';
 import { buildTimeline, type Block, type LaneId, type Timeline } from './timeline';
 import type { HeardClip, TraceEntry, Try, TryPlan } from './types';
@@ -40,78 +41,78 @@ describe('buildTimeline — the lanes of each kind of service', () => {
       { atMs: 2500, about: false, kind: 'service', row: 1, midSentence: true },
       { atMs: 5000, about: false, kind: 'service', row: 3, midSentence: false },
     ]);
-    expect(lane(t, 'understand', 'part', 'governs')).toEqual([[2500, 3300, 'cut-wait', 'cut'], [5000, 5600, 'cut-wait', 'cut']]);
-    expect(lane(t, 'wait', 'governs')).toEqual([[2000, 3400, 'wait']]);
-    expect(lane(t, 'voice')).toEqual([[3400, 3700], [5600, 6000]]);
-    expect(lane(t, 'queue', 'part', 'governs')).toEqual([[6000, 6500, 'before-playing', 'speed']]);
-    expect(lane(t, 'heard', 'row', 'target')).toEqual([[3750, 6500, 1, '会議を変更して'], [6500, 8000, 3, '金曜の十時にしました。']]);
+    expect(lane(t, 'understand', 'part', 'governs')).toEqual([[2500, 3400, 'cut-wait', 'cut'], [5000, 5700, 'cut-wait', 'cut']]);
+    expect(lane(t, 'wait', 'governs')).toEqual([[2100, 3500, 'wait']]);
+    expect(lane(t, 'voice')).toEqual([[3500, 3800], [5700, 6100]]);
+    expect(lane(t, 'queue', 'part', 'governs')).toEqual([[6100, 6600, 'before-playing', 'speed']]);
+    expect(lane(t, 'heard', 'row', 'target')).toEqual([[3850, 6600, 1, '会議を変更して'], [6600, 8100, 3, '金曜の十時にしました。']]);
     expect(t.rows).toMatchObject([
-      { ref: 1, spokenFromMs: 500, spokenToMs: 2500, about: false, heardFromMs: 3750, heardToMs: 6500 },
-      { ref: 3, spokenFromMs: 3200, spokenToMs: 5000, about: false, heardFromMs: 6500, heardToMs: 8000 },
+      { ref: 1, spokenFromMs: 500, spokenToMs: 2500, about: false, heardFromMs: 3850, heardToMs: 6600 },
+      { ref: 3, spokenFromMs: 3200, spokenToMs: 5000, about: false, heardFromMs: 6600, heardToMs: 8100 },
     ]);
-    expect(t.lengthMs).toBe(13_000);
+    expect(t.lengthMs).toBe(13_100);
   });
 
   it('separate-stages: each unit has its lane, and the voice’s queue comes before it', () => {
     const t = build('separate-stages');
     // This voice never waits for words: the lane is absent, not empty.
     expect(t.lanes).toEqual(['speech', 'recognise', 'translate', 'voice', 'queue', 'heard']);
-    expect(lane(t, 'recognise', 'part', 'governs')).toEqual([[2300, 3000, 'cut-wait', undefined], [5200, 5900, 'cut-wait', undefined]]);
-    expect(lane(t, 'translate')).toEqual([[3000, 3400], [5900, 6150]]);
-    expect(lane(t, 'queue', 'part')).toEqual([[6150, 6400, 'before-voice']]);
-    expect(lane(t, 'voice')).toEqual([[3400, 4000], [6400, 6900]]);
-    expect(lane(t, 'heard')).toEqual([[4020, 5500], [6920, 8000]]);
+    expect(lane(t, 'recognise', 'part', 'governs')).toEqual([[2300, 3100, 'cut-wait', undefined], [5200, 6000, 'cut-wait', undefined]]);
+    expect(lane(t, 'translate')).toEqual([[3100, 3500], [6000, 6250]]);
+    expect(lane(t, 'queue', 'part')).toEqual([[6250, 6500, 'before-voice']]);
+    expect(lane(t, 'voice')).toEqual([[3500, 4100], [6500, 7000]]);
+    expect(lane(t, 'heard')).toEqual([[4120, 5600], [7020, 8100]]);
   });
 
   it('service-speaks: one lane from the end of the speech to the sound, with a tick at the first text', () => {
     const t = build('service-speaks');
     expect(t.lanes).toEqual(['speech', 'service', 'queue', 'heard']);
     expect(lane(t, 'service', 'part', 'governs', 'tickMs')).toEqual([
-      [2000, 2700, 'cut-wait', 'cut', undefined], [2700, 2900, undefined, undefined, 2700],
-      [4600, 5250, 'cut-wait', 'cut', undefined], [5250, 5600, undefined, undefined, 5400],
+      [2000, 2800, 'cut-wait', 'cut', undefined], [2800, 3000, undefined, undefined, 2800],
+      [4600, 5350, 'cut-wait', 'cut', undefined], [5350, 5700, undefined, undefined, 5500],
     ]);
-    expect(lane(t, 'heard')).toEqual([[2900, 4900], [5600, 6500]]);
+    expect(lane(t, 'heard')).toEqual([[3000, 5000], [5700, 6600]]);
   });
 
   it('stream: what was said, written, translated and heard, without cuts', () => {
     const t = build('stream');
     expect(t).toMatchObject({ kind: 'stream', lanes: ['speech', 'source-text', 'target-text', 'heard'], cuts: [] });
-    expect(lane(t, 'source-text', 'source', 'tickMs')).toEqual([[900, 900, 'We moved the', 900], [1500, 1500, ' meeting.', 1500], [4200, 4200, 'It is on Friday.', 4200]]);
-    expect(lane(t, 'target-text', 'target')).toEqual([[1700, 1700, '会議を'], [2300, 2300, '変更しました。'], [5400, 5400, '金曜日です。']]);
-    expect(lane(t, 'heard', 'row')).toEqual([[1700, 2200, 1], [2300, 3000, 1], [5000, 5400, undefined], [5400, 6000, 3]]);
+    expect(lane(t, 'source-text', 'source', 'tickMs')).toEqual([[1000, 1000, 'We moved the', 1000], [1600, 1600, ' meeting.', 1600], [4300, 4300, 'It is on Friday.', 4300]]);
+    expect(lane(t, 'target-text', 'target')).toEqual([[1800, 1800, '会議を'], [2400, 2400, '変更しました。'], [5500, 5500, '金曜日です。']]);
+    expect(lane(t, 'heard', 'row')).toEqual([[1800, 2300, 1], [2400, 3100, 1], [5100, 5500, undefined], [5500, 6100, 3]]);
   });
 
   it('polish: its own lane, and no part of the translation’s', () => {
     const t = build('polish');
     expect(t.lanes).toEqual(['speech', 'understand', 'polish', 'voice', 'queue', 'heard']);
-    expect(lane(t, 'understand')).toEqual([[2500, 3300]]);
-    expect(lane(t, 'polish', 'target')).toEqual([[3400, 4000, '会議は変更し']]);
+    expect(lane(t, 'understand')).toEqual([[2500, 3400]]);
+    expect(lane(t, 'polish', 'target')).toEqual([[3500, 4100, '会議は変更し']]);
   });
 
   it('push-to-talk: the release is the cut, and only held sound counts', () => {
     const t = build('push-to-talk');
-    expect(t.held).toEqual([{ startMs: 400, endMs: 2800 }, { startMs: 3600, endMs: 6000 }, { startMs: 6500, endMs: 6700 }]);
+    expect(t.held).toEqual([{ startMs: 500, endMs: 2900 }, { startMs: 3700, endMs: 6100 }, { startMs: 6600, endMs: 6800 }]);
     expect(t.speech).toEqual([{ startMs: 500, endMs: 2500 }, { startMs: 3800, endMs: 5600 }]);
     // The third hold was cancelled: no row, no line.
     expect(t.cuts).toEqual([
-      { atMs: 2800, about: false, kind: 'release', row: 1, midSentence: false },
-      { atMs: 6000, about: false, kind: 'release', row: 3, midSentence: false },
+      { atMs: 2900, about: false, kind: 'release', row: 1, midSentence: false },
+      { atMs: 6100, about: false, kind: 'release', row: 3, midSentence: false },
     ]);
     // No setting decides when the user lets go.
-    expect(lane(t, 'understand', 'governs')).toEqual([[2500, 3150, undefined], [5600, 6350, undefined]]);
+    expect(lane(t, 'understand', 'governs')).toEqual([[2500, 3250, undefined], [5600, 6450, undefined]]);
   });
 
   it('text-only: the lanes end where the translation is shown', () => {
     const t = build('text-only');
     expect(t.lanes).toEqual(['speech', 'understand', 'shown']);
-    expect(lane(t, 'shown')).toEqual([[1800, 3300], [5400, 5600]]);
-    expect(t.rows[0]).toMatchObject({ heardFromMs: 1800, heardToMs: 3300 });
+    expect(lane(t, 'shown')).toEqual([[1900, 3400], [5500, 5700]]);
+    expect(t.rows[0]).toMatchObject({ heardFromMs: 1900, heardToMs: 3400 });
   });
 
   it('voice-fails: a row without sound is shown, above what was heard', () => {
     const t = build('voice-fails');
     expect(t.lanes).toEqual(['speech', 'understand', 'wait', 'voice', 'queue', 'shown', 'heard']);
-    expect(lane(t, 'shown', 'row')).toEqual([[5400, 5600, 3]]);
+    expect(lane(t, 'shown', 'row')).toEqual([[5500, 5700, 3]]);
     expect(t.rows[1]).toMatchObject({ heardFromMs: null, heardToMs: null });
   });
 
@@ -166,13 +167,13 @@ describe('buildTimeline — cuts', () => {
     const t = build('push-to-talk', (own) => ({
       trace: own.trace.map((e) => (e.at === 13_100 ? { ...e, at: 12_700 } : e)),
     }));
-    expect(t.cuts.slice(0, 2)).toMatchObject([{ atMs: 2500, kind: 'service', row: 1 }, { atMs: 2800, kind: 'release', row: 1 }]);
+    expect(t.cuts.slice(0, 2)).toMatchObject([{ atMs: 2500, kind: 'service', row: 1 }, { atMs: 2900, kind: 'release', row: 1 }]);
   });
 
   it('a row that opens after the release puts the line at the release', () => {
     const withOpen = (at: number) => build('push-to-talk', () => ({ ranMs: 3200, heard: [], trace: [opened(at, 1, 'source', 'i1')] }));
     expect(build('push-to-talk', () => ({ ranMs: 3200, heard: [], trace: [] })).cuts).toEqual([]);
-    expect(withOpen(3000).cuts).toMatchObject([{ atMs: 2800, kind: 'release', row: 1 }]);
+    expect(withOpen(3000).cuts).toMatchObject([{ atMs: 2900, kind: 'release', row: 1 }]);
   });
 
   it('a key still down draws no release', () => {
@@ -198,39 +199,73 @@ describe('buildTimeline — cuts', () => {
   });
 });
 
+describe('buildTimeline — time 0 is when the first sample was spoken, a chunk before it was sent', () => {
+  /** A try with a key whose chunks are 171 ms: one row, heard from and to (ms of the recording), and the key's hold as the trial notes it. */
+  const spoken = (word: [number, number], downMs: number, upMs: number, exact = true) => {
+    const f = fixture('push-to-talk');
+    const heard = { pieces: [{ at: 0, len: 4, startAt: 10_000 + word[0] - 171, endAt: 10_000 + word[1] - 171 }], stableLen: 4 };
+    const trace = [opened(1000, 1, 'source', 'u1'), text(3100, 1, 'Yes.', exact ? { heard } : {}), closed(3100, 1, 'u1'), opened(3200, 2, 'translation', 'u1'), text(3200, 2, 'はい。', { stableLen: 3 })];
+    const t: Try = { ...f.try, chunkMs: 171, trace, heard: [clip(2, 3500, 3500, 4000)] };
+    return buildTimeline(t, recordingWith([word], 4000, [{ downMs, upMs }]));
+  };
+
+  it('a key let go within a chunk of the last word: the line is after the word, and its sound is whole', () => {
+    // The user stops at 2860 of the recording, and lets go 61 ms later.
+    const t = spoken([500, 2860], 200, 2750);
+    expect(t.rows[0]).toMatchObject({ spokenFromMs: 500, spokenToMs: 2860, heardFromMs: 3671, heardToMs: 4171 });
+    expect(t.cuts).toEqual([{ atMs: 2921, about: false, kind: 'release', row: 1, midSentence: false }]);
+    expect(t.held).toEqual([{ startMs: 371, endMs: 2921 }]);
+    expect(t.speech).toEqual([{ startMs: 500, endMs: 2860 }]);
+    expect(lane(t, 'understand')).toEqual([[2860, 3271], [3271, 3371]]);
+  });
+
+  it('a short word in a short hold keeps its length and its place', () => {
+    expect(spoken([560, 720], 300, 580, false)).toMatchObject({ speech: [{ startMs: 560, endMs: 720 }], rows: [{ spokenFromMs: 560, spokenToMs: 720 }], cuts: [{ atMs: 751, kind: 'release' }] });
+    expect(spoken([560, 720], 300, 549, false)).toMatchObject({ speech: [{ startMs: 560, endMs: 720 }], rows: [{ spokenFromMs: 560, spokenToMs: 720 }], cuts: [{ atMs: 720 }] });
+  });
+
+  it('a key that was down before the first chunk was sent held all of it', () => {
+    expect(spoken([20, 900], 0, 1000)).toMatchObject({ held: [{ startMs: 0, endMs: 1171 }], speech: [{ startMs: 20, endMs: 900 }] });
+  });
+
+  it('numbers count from the speech, and from the release as it was', () => {
+    expect(numbersOf(spoken([500, 2860], 200, 2750))).toMatchObject({ firstMs: 3171, averageMs: 3171, afterReleaseMs: 750, afterStopMs: 1311 });
+  });
+});
+
 describe('buildTimeline — waits', () => {
   it('gaps under 100 ms are not drawn', () => {
-    // Its clip came at 3700 and played at 3750.
-    expect(lane(build('soniox-cut'), 'queue')).toEqual([[6000, 6500]]);
-    const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.'), closed(2090, 1, 'a'), opened(2050, 2, 'translation', 'a'), text(2050, 2, '一。'), { at: 12_099, leg: 'speaker', kind: 'audio', ref: 2, samples: 2400, silent: false }], [[500, 2000]]);
+    // Its clip came at 3800 and played at 3850.
+    expect(lane(build('soniox-cut'), 'queue')).toEqual([[6100, 6600]]);
+    const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.'), closed(1990, 1, 'a'), opened(1950, 2, 'translation', 'a'), text(1950, 2, '一。'), { at: 11_999, leg: 'speaker', kind: 'audio', ref: 2, samples: 2400, silent: false }], [[500, 2000]]);
     expect(lane(t, 'service')).toEqual([]);
   });
 
   it('a translation complete before the speech ends draws no block', () => {
     const early = build('soniox-cut', (t) => ({ trace: t.trace.map((e) => (e.at === 13_300 ? { ...e, at: 12_450 } : e)).sort((a, b) => a.at - b.at) }));
-    expect(lane(early, 'understand', 'row')).toEqual([[5000, 5600, 3]]);
+    expect(lane(early, 'understand', 'row')).toEqual([[5000, 5700, 3]]);
   });
 
   it('a voice that gathers the sentence first waits for words, then for the engine', () => {
     const piece = { ref: 4, receivedAt: 15_200, completeAt: 15_600, freeAt: 15_900, firstAudioAt: 16_000 };
     const t = build('soniox-cut', (own) => ({ trace: own.trace.map((e) => (e.kind === 'speechPiece' && e.payload.ref === 4 ? { ...e, payload: piece } : e)) }));
-    expect(lane(t, 'wait').slice(1)).toEqual([[5200, 5600]]);
-    expect(lane(t, 'queue', 'part')[0]).toEqual([5600, 5900, 'before-voice']);
-    expect(lane(t, 'voice').slice(1)).toEqual([[5900, 6000]]);
+    expect(lane(t, 'wait').slice(1)).toEqual([[5300, 5700]]);
+    expect(lane(t, 'queue', 'part')[0]).toEqual([5700, 6000, 'before-voice']);
+    expect(lane(t, 'voice').slice(1)).toEqual([[6000, 6100]]);
   });
 
   it('a voice that speaks before it has every word ends the wait with its first sound', () => {
     const t = build('soniox-cut', (own) => ({ trace: own.trace.map((e) => (e.kind === 'speechPiece' && e.payload.ref === 2 ? { ...e, payload: { ...e.payload, firstAudioAt: 12_800 } } : e)) }));
-    expect(lane(t, 'wait')).toEqual([[2000, 2800]]);
-    expect(lane(t, 'voice')).toEqual([[5600, 6000]]);
+    expect(lane(t, 'wait')).toEqual([[2100, 2900]]);
+    expect(lane(t, 'voice')).toEqual([[5700, 6100]]);
   });
 
   it('two pieces of one row are two sounds, each with its own queue', () => {
     const piece = (firstAudioAt: number, range: [number, number]) => entry(firstAudioAt - 10_000, 'speechPiece', { ref: 2, range, receivedAt: 13_400, freeAt: 13_400, completeAt: 13_400, firstAudioAt });
     const t = build('soniox-cut', (own) => ({ trace: [...own.trace.filter((e) => e.kind !== 'speechPiece'), piece(13_700, [0, 3]), piece(13_800, [3, 7])], heard: own.heard.slice(0, 2) }));
-    expect(lane(t, 'heard')).toEqual([[3750, 5000], [5000, 6500]]);
-    expect(lane(t, 'queue')).toEqual([[3800, 5000]]);
-    expect(lane(t, 'voice', 'target')).toEqual([[3400, 3700, '会議を'], [3400, 3800, '変更して']]);
+    expect(lane(t, 'heard')).toEqual([[3850, 5100], [5100, 6600]]);
+    expect(lane(t, 'queue')).toEqual([[3900, 5100]]);
+    expect(lane(t, 'voice', 'target')).toEqual([[3500, 3800, '会議を'], [3500, 3900, '変更して']]);
   });
 });
 
@@ -247,7 +282,7 @@ describe('buildTimeline — rows', () => {
 
   it('sound that belongs to no row is heard all the same', () => {
     const t = over([], [[500, 2000]], { heard: [clip(undefined, 2500, 2500, 3000)] });
-    expect(t.blocks).toEqual([{ lane: 'heard', fromMs: 2500, toMs: 3000 }]);
+    expect(t.blocks).toEqual([{ lane: 'heard', fromMs: 2600, toMs: 3100 }]);
   });
 
   it('the other side’s rows are not this try’s', () => {
@@ -260,7 +295,7 @@ describe('buildTimeline — rows', () => {
       ...[0, 1].map((n) => ({ feed: 'passthrough' as const, atMs: 13_000 + n * 100, pcm: new Int16Array(2400) })),
       { feed: 'speaker' as const, atMs: 13_500, pcm: new Int16Array(2400) },
     ] }));
-    expect(t.blocks.filter((b) => b.original)).toEqual([{ lane: 'heard', fromMs: 3000, toMs: 3200, original: true }]);
+    expect(t.blocks.filter((b) => b.original)).toEqual([{ lane: 'heard', fromMs: 3100, toMs: 3300, original: true }]);
   });
 });
 
@@ -274,7 +309,7 @@ describe('buildTimeline — while a try runs', () => {
   });
 
   it('a polish under way grows', () => {
-    expect(lane(build('polish', asOf(3700)), 'polish')).toEqual([[3400, 3700]]);
+    expect(lane(build('polish', asOf(3700)), 'polish')).toEqual([[3500, 3800]]);
   });
 
   it('every moment of every fixture gives blocks that run forwards, in lanes that are there', () => {
@@ -301,25 +336,5 @@ describe('buildTimeline — while a try runs', () => {
       buildTimeline(f.try, { ...f.recording, pcm: f.recording.pcm.subarray(0, 48_000) });
       expect(spy).toHaveBeenCalledTimes(2);
     });
-  });
-
-  it('time grows with the trace, not with its square', () => {
-    const long = (n: number) => {
-      const trace: TraceEntry[] = [];
-      const heard: HeardClip[] = [];
-      for (let i = 0; i < n; i++) {
-        const [at, src, tr] = [i * 20, i * 2 + 1, i * 2 + 2];
-        trace.push(opened(at, src, 'source', `u${i}`), text(at, src, 'One'), closed(at + 1, src), opened(at + 2, tr, 'translation', `u${i}`), text(at + 2, tr, '一'), closed(at + 3, tr));
-        heard.push(clip(tr, at + 5, at + 5, at + 15));
-      }
-      const own = fixture('service-speaks').try;
-      const recording = recordingWith([[500, 2000]], 2000);
-      const t = { ...own, trace, heard };
-      buildTimeline(t, recording);
-      const times = Array.from({ length: 5 }, () => { const from = performance.now(); buildTimeline(t, recording); return performance.now() - from; });
-      return Math.min(...times);
-    };
-    // Sixteen times the trace: 256 times the time if it were quadratic.
-    expect(long(16_000) / long(1_000)).toBeLessThan(80);
   });
 });

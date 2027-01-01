@@ -5,7 +5,10 @@ import type { RunStage } from '../lineup/types';
 import type { LatencyGoverns, RunNotice, TurnMode } from '../run/types';
 import type { PlayedClip } from './silentGraph';
 
-/** One hold of the key, in ms from the recording's start. */
+/**
+ * One hold of the key, in ms from when the first chunk was sent (`Try.startedAt`), not from the first sample: that was
+ * spoken a chunk earlier. `downMs` 0: it was down before.
+ */
 export interface Press {
   downMs: number;
   upMs: number;
@@ -61,13 +64,13 @@ export interface Try {
   id: number;
   recordingId: number;
   side: LegName;
-  /** The recording's first sample. */
+  /** When the recording's first chunk was sent. Its first sample was spoken `chunkMs` earlier. */
   startedAt: number;
   /** How long it ran from there. */
   ranMs: number;
   /**
-   * How much sound this run's source sent at a time. Time 0 is when the first chunk was sent, but words are placed
-   * (`heard`) by when they were said, which is a chunk earlier.
+   * How long the first chunk this run sent was. `startedAt - chunkMs` is when the recording's first sample was spoken,
+   * in a replay as if spoken then: the 0 of a timeline, and of places in the recording.
    */
   chunkMs: number;
   trace: readonly TraceEntry[];

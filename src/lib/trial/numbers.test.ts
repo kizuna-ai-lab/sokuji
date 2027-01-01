@@ -12,16 +12,16 @@ const of = (name: FixtureName, change: (t: Try) => Partial<Try> = () => ({})) =>
 describe('numbersOf', () => {
   it('a service that cuts', () => {
     expect(numbersOf(of('soniox-cut'))).toEqual({
-      firstMs: 3250, averageMs: 3275, about: false, longestGapMs: null, afterReleaseMs: null, afterStopMs: 3000, cuts: 2,
+      firstMs: 3350, averageMs: 3375, about: false, longestGapMs: null, afterReleaseMs: null, afterStopMs: 3100, cuts: 2,
     });
   });
 
   it('estimated cuts make the average about', () => {
-    expect(numbersOf(of('separate-stages'))).toMatchObject({ averageMs: 3520, about: true });
+    expect(numbersOf(of('separate-stages'))).toMatchObject({ averageMs: 3620, about: true });
   });
 
   it('a row without sound is left out of the average', () => {
-    expect(numbersOf(of('voice-fails'))).toMatchObject({ firstMs: 3250, averageMs: 3250, cuts: 2 });
+    expect(numbersOf(of('voice-fails'))).toMatchObject({ firstMs: 3350, averageMs: 3350, cuts: 2 });
   });
 
   it('no heard sound gives null numbers', () => {
@@ -36,8 +36,8 @@ describe('numbersOf', () => {
   });
 
   it('the longest gap leaves out the speaker’s own pauses', () => {
-    // No sound from 3000 to 5000, of which the user spoke from 3600 on.
-    expect(numbersOf(of('stream'))).toMatchObject({ longestGapMs: 1400, averageMs: null, cuts: 0 });
+    // No sound from 3100 to 5100, of which the user spoke from 3600 on.
+    expect(numbersOf(of('stream'))).toMatchObject({ longestGapMs: 1500, averageMs: null, cuts: 0 });
   });
 
   it('speech on both sides of a pause adds up within one gap, and not across two', () => {
@@ -51,18 +51,25 @@ describe('numbersOf', () => {
 
   it('numbers up to a shared stretch', () => {
     expect(numbersOf(of('soniox-cut'), 4500)).toEqual({
-      firstMs: 3250, averageMs: 3250, about: false, longestGapMs: null, afterReleaseMs: null, afterStopMs: 0, cuts: 1,
+      firstMs: 3350, averageMs: 3350, about: false, longestGapMs: null, afterReleaseMs: null, afterStopMs: 0, cuts: 1,
     });
     expect(numbersOf(of('soniox-cut'), 3000)).toMatchObject({ firstMs: null, averageMs: null });
   });
 
+  it('a row without a place counts in the stretch it began in', () => {
+    const t = of('soniox-cut');
+    const rows = t.rows.map((r) => ({ ...r, spokenToMs: null }));
+    expect(rows.map((r) => r.openedMs)).toEqual([1100, 3900]);
+    expect([3000, 3900, Infinity].map((ms) => numbersOf({ ...t, rows }, ms).cuts)).toEqual([1, 2, 2]);
+  });
+
   it('a sound without a row counts for first and after-you-stop, not the average', () => {
     const alone = of('service-speaks', (t) => ({ heard: [{ ...t.heard[0], ref: undefined }, t.heard[2], { ...t.heard[2], ref: undefined, startAt: 17_000, endAt: 18_000 }] }));
-    expect(numbersOf(alone)).toMatchObject({ firstMs: 2500, averageMs: 2800, afterStopMs: 3400 });
+    expect(numbersOf(alone)).toMatchObject({ firstMs: 2600, averageMs: 2900, afterStopMs: 3500 });
   });
 
   it('push modes: from each release to the next sound', () => {
-    expect(numbersOf(of('push-to-talk'))).toMatchObject({ afterReleaseMs: 800, averageMs: 3050, afterStopMs: 2300 });
+    expect(numbersOf(of('push-to-talk'))).toMatchObject({ afterReleaseMs: 800, averageMs: 3150, afterStopMs: 2400 });
   });
 
   it('the user’s own voice is no translated sound', () => {
@@ -71,6 +78,6 @@ describe('numbersOf', () => {
   });
 
   it('text only: shown in place of heard', () => {
-    expect(numbersOf(of('text-only'))).toMatchObject({ firstMs: 1300, averageMs: 1750, afterStopMs: 600 });
+    expect(numbersOf(of('text-only'))).toMatchObject({ firstMs: 1400, averageMs: 1850, afterStopMs: 700 });
   });
 });

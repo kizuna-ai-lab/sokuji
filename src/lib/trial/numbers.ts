@@ -42,7 +42,7 @@ function longestGap(sounds: readonly Span[], speech: readonly Span[]): number {
   return longest;
 }
 
-/** `untilMs`: the stretch two tries both ran; nothing after it counts. */
+/** `untilMs`: where on the timeline the stretch two tries both ran ends; nothing after it counts. */
 export function numbersOf(timeline: Timeline, untilMs = Infinity): Numbers {
   const { kind, lanes } = timeline;
   // With the translation as text only, shown takes the place of heard. A voice that failed does not: its rows were not heard.
@@ -69,6 +69,6 @@ export function numbersOf(timeline: Timeline, untilMs = Infinity): Numbers {
     longestGapMs: kind === 'stream' && any ? longestGap(sounds, speech) : null,
     afterReleaseMs: mean(after),
     afterStopMs: any ? Math.max(0, sounds.reduce((ms, s) => Math.max(ms, s.endMs), 0) - speech[speech.length - 1].endMs) : null,
-    cuts: kind === 'cut' ? timeline.rows.filter((r) => (r.source.trim() !== '' || r.spokenToMs !== null) && (r.spokenToMs ?? 0) <= untilMs).length : 0,
+    cuts: kind === 'cut' ? timeline.rows.filter((r) => (r.source.trim() !== '' || r.spokenToMs !== null) && (r.spokenToMs ?? r.openedMs) <= untilMs).length : 0,
   };
 }
