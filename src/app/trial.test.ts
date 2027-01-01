@@ -925,6 +925,9 @@ describe('trialNow', () => {
       stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' }, turnMode: 'auto',
       settings: [{ key: 'autoMaxSpeed', value: 1.8 }],
     });
+    expect(trialNow('speaker')!.speaks).toBe(true);
+    useSettingsStore.setState({ textOnly: true });
+    try { expect(trialNow('speaker')!.speaks).toBe(false); } finally { useSettingsStore.setState({ textOnly: false }); }
     expect(trialNow('participant')).toBeNull();
     runsOn(null);
     useProviderStore.setState({ entries: {} });

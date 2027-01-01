@@ -32,6 +32,7 @@ import { buildTimeline } from '../lib/trial/timeline';
 import type { Recording, Try, TryPlan } from '../lib/trial/types';
 import { onThisComputer } from '../lib/textModel/address';
 import useAudioStore from '../stores/audioStore';
+import { useProviderStore } from '../stores/providerStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
 import { useSettingsStore } from '../stores/settingsStore';
@@ -112,11 +113,16 @@ function storedIn(shape: RunShape, side: LegName): Required<Pick<TryPlan, 'store
   return { stored, described };
 }
 
+/** Whether a try of this side would be heard. A voice that no route carries is made and never heard: waiting for it would only make the try longer. */
+function speaksIn(shape: RunShape, side: LegName, routing: RoutingSource): boolean {
+  return legTranslates(shape, side) && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape)
+    && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0);
+}
+
 function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) => TryPlan {
   return (shape, side) => {
     const plan = planForLeg(shape, side);
-    const transcriber = capabilitiesOf(shape, 'transcription', side);
-    const translates = legTranslates(shape, side);
+    const transcriber = capabilitiesOf(shape, 'transcription', side, useProviderStore.getState().models);
     const here = Object.fromEntries(RUN_STAGES.map((stage) => [stage, unitFor(plan, stage)?.provider.kind === 'local'])) as Record<RunStage, boolean>;
     const tunable = tunableSettings(shape, side);
     const settings: Record<string, string | number | boolean> = { playbackSpeedMode: appSpeed.read().mode };
@@ -127,8 +133,7 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
       tunes: [...new Set(tunable.map((t) => t.governs))],
       tunesRelease: tunable.some((t) => t.whileHeld === 'release'),
       streams: transcriber.streams ?? transcriber.boundaries === 'silence',
-      // A voice that no route carries is made and never heard: waiting for it would only make the try longer.
-      speaks: translates && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape) && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0),
+      speaks: speaksIn(shape, side, routing),
       polish: polishes(shape, side),
       turnMode: shape.turnMode,
       settings,
@@ -322,7 +327,7 @@ export function trialSides(): readonly LegName[] {
 }
 
 /** What a try of one side would run with now. */
-export interface TrialNow extends Required<Pick<TryPlan, 'stages' | 'turnMode' | 'stored' | 'described'>> {
+export interface TrialNow extends Required<Pick<TryPlan, 'stages' | 'turnMode' | 'speaks' | 'stored' | 'described'>> {
   settings: readonly TunableSetting[];
   /** 'twice': both sides are open, each on a connection of its own. */
   billed: 'no' | 'once' | 'twice';
@@ -349,6 +354,7 @@ export function trialNow(side: LegName): TrialNow | null {
   return {
     stages: stagesIn(shape, side),
     turnMode: shape.turnMode,
+    speaks: speaksIn(shape, side, createAppRouting(getEnvironment())),
     settings: tunableSettings(shape, side),
     ...storedIn(shape, side),
     billed: paid === 0 ? 'no' : paid === 1 || oneConnection(shape) ? 'once' : 'twice',
