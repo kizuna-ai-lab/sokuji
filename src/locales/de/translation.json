@@ -2929,8 +2929,8 @@
       "release": "Das Loslassen beendet den Satz.",
       "cutAbout": "Der Dienst hat entschieden, dass ein Satz endet, und sagt nicht genau wo.",
       "cut": "Der Dienst hat entschieden, dass hier ein Satz endet.",
-      "midSentenceMine": "Sie waren noch mitten drin, daher ist die Übersetzung vielleicht zweigeteilt.",
-      "midSentenceTheirs": "Die Gegenseite war noch mitten drin, daher ist die Übersetzung vielleicht zweigeteilt."
+      "midSentenceMine": "Vielleicht waren Sie noch mitten drin, dann ist die Übersetzung zweigeteilt.",
+      "midSentenceTheirs": "Vielleicht war die Gegenseite noch mitten drin, dann ist die Übersetzung zweigeteilt."
     },
     "momentTitle": "{{name}} bei {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, ab {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Einstellung öffnen",
       "turnOff": "Ausschalten",
       "change": "Auf {{value}} ändern",
-      "whole": "Ein Satz wurde mitten durchgetrennt, seine Übersetzung ist vielleicht zweigeteilt. Weniger schnelles Trennen hält Sätze ganz, kann aber die Verzögerung erhöhen.",
+      "whole": "Vielleicht wurde ein Satz mitten durchgetrennt und seine Übersetzung zweigeteilt. Klingt sie gut, ändern Sie nichts. Weniger schnelles Trennen hält Sätze ganz, kann aber die Verzögerung erhöhen.",
       "wait": "Die Übersetzung war da und wartete im Schnitt {{n}} s auf mehr Wörter. Eine kürzere Wartezeit spricht früher, klingt aber vielleicht abgehackter.",
       "speed": "Ein Satz wartete im Schnitt {{n}} s auf den vorigen. Schnelleres Abspielen verkürzt das, klingt aber gehetzter.",
       "polish": "Die Verbesserung dauerte im Schnitt {{n}} s. Ohne sie kommt die Übersetzung früher, liest sich aber vielleicht weniger natürlich.",

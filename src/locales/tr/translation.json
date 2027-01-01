@@ -2929,8 +2929,8 @@
       "release": "Bırakmak cümleyi bitirir.",
       "cutAbout": "Hizmet bir cümlenin bittiğine karar verdi, tam olarak nerede olduğunu söylemiyor.",
       "cut": "Hizmet bir cümlenin burada bittiğine karar verdi.",
-      "midSentenceMine": "Henüz cümlenin ortasındaydınız, çeviri ikiye bölünmüş olabilir.",
-      "midSentenceTheirs": "Karşı taraf henüz cümlenin ortasındaydı, çeviri ikiye bölünmüş olabilir."
+      "midSentenceMine": "Henüz cümlenin ortasında olabilirsiniz; bu durumda çeviri ikiye bölünür.",
+      "midSentenceTheirs": "Karşı taraf henüz cümlenin ortasında olabilir; bu durumda çeviri ikiye bölünür."
     },
     "momentTitle": "{{name}}, {{at}} sn anında",
     "blockTitle": "{{name}}, {{long}} sn, başlangıç {{at}} sn",
@@ -2967,7 +2967,7 @@
       "open": "Ayarı aç",
       "turnOff": "Kapat",
       "change": "{{value}} yap",
-      "whole": "Bir cümle ortasından kesildi, çevirisi ikiye bölünmüş olabilir. Daha geç kesmek cümleleri bütün tutar ama gecikme artabilir.",
+      "whole": "Bir cümle ortasından kesilmiş ve çevirisi ikiye bölünmüş olabilir. Kulağa iyi geliyorsa hiçbir şeyi değiştirmeyin. Daha geç kesmek cümleleri bütün tutar ama gecikme artabilir.",
       "wait": "Çeviri hazırdı ve daha fazla kelime için ortalama {{n}} sn bekledi. Daha kısa bekleme daha erken konuşur ama daha kesik duyulabilir.",
       "speed": "Bir cümle öncekini ortalama {{n}} sn bekledi. Daha hızlı oynatmak bunu kısaltır ama daha aceleci duyulur.",
       "polish": "İyileştirme ortalama {{n}} sn sürdü. O olmadan çeviri daha erken gelir ama daha az doğal okunabilir.",

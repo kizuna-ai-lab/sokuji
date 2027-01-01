@@ -2929,8 +2929,8 @@
       "release": "Melepaskan butang menamatkan ayat.",
       "cutAbout": "Perkhidmatan memutuskan bahawa satu ayat telah tamat, dan tidak menyatakan di mana tepatnya.",
       "cut": "Perkhidmatan memutuskan bahawa satu ayat tamat di sini.",
-      "midSentenceMine": "Anda masih di tengah ayat, jadi terjemahan mungkin terbahagi dua.",
-      "midSentenceTheirs": "Mereka masih di tengah ayat, jadi terjemahan mungkin terbahagi dua."
+      "midSentenceMine": "Mungkin anda masih di tengah ayat; jika begitu, terjemahan terbahagi dua.",
+      "midSentenceTheirs": "Mungkin mereka masih di tengah ayat; jika begitu, terjemahan terbahagi dua."
     },
     "momentTitle": "{{name}} pada {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, dari {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Buka tetapan",
       "turnOff": "Matikan",
       "change": "Tukar kepada {{value}}",
-      "whole": "Satu ayat dipotong di tengah, jadi terjemahannya mungkin terbahagi dua. Memotong kurang kerap mengekalkan ayat utuh, tetapi kelewatan mungkin bertambah.",
+      "whole": "Mungkin satu ayat dipotong di tengah dan terjemahannya terbahagi dua. Jika bunyinya elok, jangan ubah apa-apa. Memotong kurang kerap mengekalkan ayat utuh, tetapi kelewatan mungkin bertambah.",
       "wait": "Terjemahan sudah ada dan menunggu purata {{n}} s untuk perkataan seterusnya. Menunggu lebih singkat membolehkan suara bermula lebih awal, tetapi mungkin kedengaran lebih tersekat-sekat.",
       "speed": "Satu ayat menunggu purata {{n}} s untuk ayat sebelumnya. Memainkan lebih laju memendekkan masa ini, tetapi kedengaran lebih tergesa-gesa.",
       "polish": "Pembaikan mengambil purata {{n}} s. Tanpanya terjemahan sampai lebih awal, tetapi mungkin kurang semula jadi.",

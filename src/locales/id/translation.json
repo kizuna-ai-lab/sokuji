@@ -2929,8 +2929,8 @@
       "release": "Melepas tombol mengakhiri kalimat.",
       "cutAbout": "Layanan memutuskan sebuah kalimat berakhir, dan tidak mengatakan tepatnya di mana.",
       "cut": "Layanan memutuskan sebuah kalimat berakhir di sini.",
-      "midSentenceMine": "Anda masih di tengah kalimat, jadi terjemahannya bisa terbelah dua.",
-      "midSentenceTheirs": "Mereka masih di tengah kalimat, jadi terjemahannya bisa terbelah dua."
+      "midSentenceMine": "Mungkin Anda masih di tengah kalimat; jika begitu, terjemahannya terbelah dua.",
+      "midSentenceTheirs": "Mungkin mereka masih di tengah kalimat; jika begitu, terjemahannya terbelah dua."
     },
     "momentTitle": "{{name}} pada {{at}} dtk",
     "blockTitle": "{{name}}, {{long}} dtk, mulai {{at}} dtk",
@@ -2967,7 +2967,7 @@
       "open": "Buka pengaturan",
       "turnOff": "Matikan",
       "change": "Ubah ke {{value}}",
-      "whole": "Sebuah kalimat terpotong di tengah, jadi terjemahannya bisa terbelah dua. Memotong lebih jarang menjaga kalimat tetap utuh, tetapi jedanya bisa bertambah.",
+      "whole": "Mungkin ada kalimat yang terpotong di tengah sehingga terjemahannya terbelah dua. Jika terdengar baik, jangan ubah apa pun. Memotong lebih jarang menjaga kalimat tetap utuh, tetapi jedanya bisa bertambah.",
       "wait": "Terjemahannya sudah ada dan menunggu rata-rata {{n}} dtk untuk kata berikutnya. Tunggu yang lebih pendek membuat suara lebih cepat mulai, tetapi bisa terdengar lebih terputus-putus.",
       "speed": "Sebuah kalimat menunggu rata-rata {{n}} dtk untuk kalimat sebelumnya. Memutar lebih cepat memangkas waktu ini, tetapi terdengar lebih terburu-buru.",
       "polish": "Penyempurnaan butuh rata-rata {{n}} dtk. Tanpanya terjemahan datang lebih cepat, tetapi mungkin kurang natural.",

@@ -2929,8 +2929,8 @@
       "release": "Att släppa avslutar meningen.",
       "cutAbout": "Tjänsten bedömde att en mening tog slut, men säger inte exakt var.",
       "cut": "Tjänsten bedömde att en mening tog slut här.",
-      "midSentenceMine": "Du var fortfarande mitt i den, så översättningen kan vara delad i två.",
-      "midSentenceTheirs": "Den andra var fortfarande mitt i den, så översättningen kan vara delad i två."
+      "midSentenceMine": "Du kan ha varit mitt i den, och då är översättningen delad i två.",
+      "midSentenceTheirs": "Den andra kan ha varit mitt i den, och då är översättningen delad i två."
     },
     "momentTitle": "{{name}} vid {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, från {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Öppna inställningen",
       "turnOff": "Stäng av",
       "change": "Ändra till {{value}}",
-      "whole": "En mening delades mitt i, så översättningen kan vara delad i två. Att dela mindre ivrigt håller meningar hela, men fördröjningen kan öka.",
+      "whole": "En mening kan ha delats mitt i och översättningen blivit tudelad. Låter den bra behöver du inte ändra något. Att dela mindre ivrigt håller meningar hela, men fördröjningen kan öka.",
       "wait": "Översättningen fanns och väntade i snitt {{n}} s på fler ord. Kortare väntan ger tal tidigare, men kan låta hackigare.",
       "speed": "En mening väntade i snitt {{n}} s på den före. Snabbare uppspelning kortar detta, men låter mer stressat.",
       "polish": "Förbättringen tog i snitt {{n}} s. Utan den kommer översättningen tidigare, men kan läsas mindre naturligt.",

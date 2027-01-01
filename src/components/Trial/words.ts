@@ -116,6 +116,6 @@ export function cutReason(t: TFunction, { about, kind, midSentence }: Pick<Cut, 
     : t('trial.why.cut', 'The service decided that a sentence ended here.');
   if (!midSentence) return why;
   return `${why} ${side === 'speaker'
-    ? t('trial.why.midSentenceMine', 'You were still in the middle of it, so the translation may be broken in two.')
-    : t('trial.why.midSentenceTheirs', 'They were still in the middle of it, so the translation may be broken in two.')}`;
+    ? t('trial.why.midSentenceMine', 'You may still have been in the middle of it, and then the translation is broken in two.')
+    : t('trial.why.midSentenceTheirs', 'They may still have been in the middle of it, and then the translation is broken in two.')}`;
 }

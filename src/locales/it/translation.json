@@ -2929,8 +2929,8 @@
       "release": "Il rilascio termina la frase.",
       "cutAbout": "Il servizio ha deciso che una frase era finita, senza dire esattamente dove.",
       "cut": "Il servizio ha deciso che qui finiva una frase.",
-      "midSentenceMine": "Eri ancora a metà, quindi la traduzione potrebbe essere spezzata in due.",
-      "midSentenceTheirs": "L'altro era ancora a metà, quindi la traduzione potrebbe essere spezzata in due."
+      "midSentenceMine": "Forse eri ancora a metà; in tal caso la traduzione è spezzata in due.",
+      "midSentenceTheirs": "Forse l'altro era ancora a metà; in tal caso la traduzione è spezzata in due."
     },
     "momentTitle": "{{name}} a {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, da {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Apri l'impostazione",
       "turnOff": "Disattiva",
       "change": "Cambia in {{value}}",
-      "whole": "Una frase è stata tagliata a metà, quindi la traduzione potrebbe essere spezzata. Tagliare meno prontamente mantiene intere le frasi, ma il ritardo può aumentare.",
+      "whole": "Forse una frase è stata tagliata a metà e la sua traduzione spezzata in due. Se suona bene, non cambiare nulla. Tagliare meno prontamente mantiene intere le frasi, ma il ritardo può aumentare.",
       "wait": "La traduzione c'era e ha aspettato in media {{n}} s altre parole. Un'attesa più breve fa parlare prima, ma può suonare più spezzettato.",
       "speed": "Una frase ha aspettato in media {{n}} s quella precedente. Una riproduzione più veloce accorcia l'attesa, ma suona più affrettata.",
       "polish": "Il miglioramento ha richiesto in media {{n}} s. Senza, la traduzione arriva prima, ma può risultare meno naturale.",

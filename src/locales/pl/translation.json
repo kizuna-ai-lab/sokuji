@@ -2929,8 +2929,8 @@
       "release": "Puszczenie kończy zdanie.",
       "cutAbout": "Usługa uznała, że zdanie się skończyło, i nie podaje dokładnie gdzie.",
       "cut": "Usługa uznała, że zdanie skończyło się tutaj.",
-      "midSentenceMine": "To był jeszcze środek wypowiedzi, więc tłumaczenie może być rozbite na dwie części.",
-      "midSentenceTheirs": "Rozmówca był jeszcze w środku wypowiedzi, więc tłumaczenie może być rozbite na dwie części."
+      "midSentenceMine": "Być może był to jeszcze środek wypowiedzi; wtedy tłumaczenie jest rozbite na dwie części.",
+      "midSentenceTheirs": "Być może rozmówca był jeszcze w środku wypowiedzi; wtedy tłumaczenie jest rozbite na dwie części."
     },
     "momentTitle": "{{name}} w {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, od {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Otwórz ustawienie",
       "turnOff": "Wyłącz",
       "change": "Zmień na {{value}}",
-      "whole": "Zdanie zostało przecięte w środku, więc tłumaczenie może być rozbite na dwie części. Mniej pochopne cięcie zachowuje całe zdania, ale opóźnienie może wzrosnąć.",
+      "whole": "Być może zdanie zostało przecięte w środku, a tłumaczenie rozbite na dwie części. Jeśli brzmi dobrze, niczego nie zmieniaj. Mniej pochopne cięcie zachowuje całe zdania, ale opóźnienie może wzrosnąć.",
       "wait": "Tłumaczenie było gotowe i czekało średnio {{n}} s na więcej słów. Krótsze czekanie przyspiesza mowę, ale może brzmieć bardziej urywanie.",
       "speed": "Zdanie czekało średnio {{n}} s na poprzednie. Szybsze odtwarzanie to skraca, ale brzmi bardziej pospiesznie.",
       "polish": "Poprawianie trwało średnio {{n}} s. Bez niego tłumaczenie pojawia się wcześniej, ale może brzmieć mniej naturalnie.",

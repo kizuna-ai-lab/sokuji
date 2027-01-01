@@ -2929,8 +2929,8 @@
       "release": "Irrottaminen päättää lauseen.",
       "cutAbout": "Palvelu päätteli, että lause päättyi, mutta ei kerro tarkalleen missä.",
       "cut": "Palvelu päätteli, että lause päättyi tässä.",
-      "midSentenceMine": "Olit vielä kesken, joten käännös voi olla katkennut kahtia.",
-      "midSentenceTheirs": "He olivat vielä kesken, joten käännös voi olla katkennut kahtia."
+      "midSentenceMine": "Saatoit olla vielä kesken, jolloin käännös on katkennut kahtia.",
+      "midSentenceTheirs": "He saattoivat olla vielä kesken, jolloin käännös on katkennut kahtia."
     },
     "momentTitle": "{{name}} kohdassa {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, alkaen {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Avaa asetus",
       "turnOff": "Poista käytöstä",
       "change": "Vaihda arvoon {{value}}",
-      "whole": "Lause katkaistiin keskeltä, joten sen käännös voi olla katkennut kahtia. Harvempi katkaisu pitää lauseet ehjinä, mutta viive voi kasvaa.",
+      "whole": "Lause on voinut katketa keskeltä ja sen käännös jakautua kahtia. Jos se kuulostaa hyvältä, älä muuta mitään. Harvempi katkaisu pitää lauseet ehjinä, mutta viive voi kasvaa.",
       "wait": "Käännös oli valmis ja odotti keskimäärin {{n}} s lisää sanoja. Lyhyempi odotus puhuu aiemmin, mutta voi kuulostaa katkonaisemmalta.",
       "speed": "Lause odotti keskimäärin {{n}} s edellistä. Nopeampi toisto lyhentää tätä, mutta kuulostaa kiireisemmältä.",
       "polish": "Parannus kesti keskimäärin {{n}} s. Ilman sitä käännös tulee nopeammin, mutta voi lukea vähemmän luontevasti.",

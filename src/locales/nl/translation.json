@@ -2929,8 +2929,8 @@
       "release": "Loslaten beëindigt de zin.",
       "cutAbout": "De dienst besloot dat een zin afgelopen was, en zegt niet precies waar.",
       "cut": "De dienst besloot dat hier een zin eindigde.",
-      "midSentenceMine": "Je was er nog middenin, dus de vertaling is misschien in tweeën gebroken.",
-      "midSentenceTheirs": "De ander was er nog middenin, dus de vertaling is misschien in tweeën gebroken."
+      "midSentenceMine": "Misschien was je er nog middenin; dan is de vertaling in tweeën gebroken.",
+      "midSentenceTheirs": "Misschien was de ander er nog middenin; dan is de vertaling in tweeën gebroken."
     },
     "momentTitle": "{{name}} op {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, vanaf {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Instelling openen",
       "turnOff": "Uitschakelen",
       "change": "Wijzigen naar {{value}}",
-      "whole": "Een zin is middenin geknipt, dus de vertaling is misschien in tweeën gebroken. Minder snel knippen houdt zinnen heel, maar de vertraging kan toenemen.",
+      "whole": "Misschien is een zin middenin geknipt en de vertaling in tweeën gebroken. Klinkt die goed, verander dan niets. Minder snel knippen houdt zinnen heel, maar de vertraging kan toenemen.",
       "wait": "De vertaling was er en wachtte gemiddeld {{n}} s op meer woorden. Korter wachten spreekt eerder, maar kan haperiger klinken.",
       "speed": "Een zin wachtte gemiddeld {{n}} s op de zin ervoor. Sneller afspelen verkort dit, maar klinkt gehaaster.",
       "polish": "Verbeteren duurde gemiddeld {{n}} s. Zonder komt de vertaling sneller, maar leest die misschien minder natuurlijk.",

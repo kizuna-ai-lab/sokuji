@@ -2929,8 +2929,8 @@
       "release": "Ang pagbitaw ang tumatapos sa pangungusap.",
       "cutAbout": "Nagpasya ang serbisyo na tapos na ang isang pangungusap, at hindi sinasabi kung saan mismo.",
       "cut": "Nagpasya ang serbisyo na dito natapos ang isang pangungusap.",
-      "midSentenceMine": "Nasa gitna ka pa noon, kaya maaaring nahati sa dalawa ang salin.",
-      "midSentenceTheirs": "Nasa gitna pa sila noon, kaya maaaring nahati sa dalawa ang salin."
+      "midSentenceMine": "Maaaring nasa gitna ka pa noon, at kung ganoon ay nahati sa dalawa ang salin.",
+      "midSentenceTheirs": "Maaaring nasa gitna pa sila noon, at kung ganoon ay nahati sa dalawa ang salin."
     },
     "momentTitle": "{{name}} sa {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, mula {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Buksan ang setting",
       "turnOff": "I-off",
       "change": "Palitan ng {{value}}",
-      "whole": "May pangungusap na naputol sa gitna, kaya maaaring nahati sa dalawa ang salin nito. Buo ang mga pangungusap kung mas madalang pumutol, pero maaaring humaba ang pagkaantala.",
+      "whole": "Maaaring may pangungusap na naputol sa gitna at nahati sa dalawa ang salin nito. Kung maayos naman ang dinig, huwag nang baguhin. Buo ang mga pangungusap kung mas madalang pumutol, pero maaaring humaba ang pagkaantala.",
       "wait": "Nandoon na ang salin at naghintay nang {{n}} s sa average para sa dagdag na salita. Mas maagang magsasalita kung mas maikli ang hintay, pero maaaring mas putol-putol pakinggan.",
       "speed": "Naghintay ang isang pangungusap nang {{n}} s sa average para sa nauna. Iikli ito kung bibilisan ang pag-play, pero tunog-nagmamadali.",
       "polish": "Umabot nang {{n}} s sa average ang pagpapaganda. Kung wala ito, mas maagang darating ang salin, pero maaaring hindi gaanong natural basahin.",

@@ -2929,8 +2929,8 @@
       "release": "Thả ra là kết thúc câu.",
       "cutAbout": "Dịch vụ quyết định một câu đã kết thúc, và không cho biết chính xác ở đâu.",
       "cut": "Dịch vụ quyết định một câu đã kết thúc ở đây.",
-      "midSentenceMine": "Bạn vẫn đang nói dở, nên bản dịch có thể bị tách làm đôi.",
-      "midSentenceTheirs": "Họ vẫn đang nói dở, nên bản dịch có thể bị tách làm đôi."
+      "midSentenceMine": "Có thể bạn vẫn đang nói dở; khi đó bản dịch bị tách làm đôi.",
+      "midSentenceTheirs": "Có thể họ vẫn đang nói dở; khi đó bản dịch bị tách làm đôi."
     },
     "momentTitle": "{{name}} tại {{at}} giây",
     "blockTitle": "{{name}}, {{long}} giây, từ {{at}} giây",
@@ -2967,7 +2967,7 @@
       "open": "Mở cài đặt",
       "turnOff": "Tắt",
       "change": "Đổi thành {{value}}",
-      "whole": "Một câu bị ngắt giữa chừng nên bản dịch có thể bị tách làm đôi. Ngắt ít hơn giữ câu trọn vẹn, nhưng độ trễ có thể tăng.",
+      "whole": "Có thể một câu đã bị ngắt giữa chừng và bản dịch bị tách làm đôi. Nếu nghe vẫn ổn thì không cần đổi gì. Ngắt ít hơn giữ câu trọn vẹn, nhưng độ trễ có thể tăng.",
       "wait": "Bản dịch đã có và chờ trung bình {{n}} giây để thêm chữ. Chờ ngắn hơn thì nói sớm hơn, nhưng có thể nghe ngắt quãng hơn.",
       "speed": "Một câu chờ trung bình {{n}} giây cho câu trước đó. Phát nhanh hơn sẽ rút ngắn, nhưng nghe vội vã hơn.",
       "polish": "Việc cải thiện mất trung bình {{n}} giây. Bỏ đi thì bản dịch đến sớm hơn, nhưng có thể đọc kém tự nhiên.",

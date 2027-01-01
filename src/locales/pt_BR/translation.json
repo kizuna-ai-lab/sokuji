@@ -2929,8 +2929,8 @@
       "release": "Soltar encerra a frase.",
       "cutAbout": "O serviço decidiu que uma frase terminou e não diz exatamente onde.",
       "cut": "O serviço decidiu que uma frase terminou aqui.",
-      "midSentenceMine": "Você ainda estava no meio, então a tradução pode ficar partida em duas.",
-      "midSentenceTheirs": "O outro lado ainda estava no meio, então a tradução pode ficar partida em duas."
+      "midSentenceMine": "Talvez você ainda estivesse no meio; nesse caso, a tradução fica partida em duas.",
+      "midSentenceTheirs": "Talvez o outro lado ainda estivesse no meio; nesse caso, a tradução fica partida em duas."
     },
     "momentTitle": "{{name}} em {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, a partir de {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Abrir a configuração",
       "turnOff": "Desativar",
       "change": "Mudar para {{value}}",
-      "whole": "Uma frase foi cortada no meio, então a tradução pode ficar partida em duas. Cortar com menos facilidade mantém as frases inteiras, mas o atraso pode aumentar.",
+      "whole": "Uma frase pode ter sido cortada no meio, e a tradução, partida em duas. Se soar bem, não mude nada. Cortar com menos facilidade mantém as frases inteiras, mas o atraso pode aumentar.",
       "wait": "A tradução já estava pronta e esperou em média {{n}} s por mais palavras. Uma espera menor fala antes, mas pode soar mais picada.",
       "speed": "Uma frase esperou em média {{n}} s pela anterior. Reproduzir mais rápido encurta isso, mas soa mais apressado.",
       "polish": "A melhoria levou em média {{n}} s. Sem ela a tradução chega antes, mas pode soar menos natural na leitura.",

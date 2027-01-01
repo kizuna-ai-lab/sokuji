@@ -2929,8 +2929,8 @@
       "release": "Letting go ends the sentence.",
       "cutAbout": "The service decided that a sentence ended, and does not say exactly where.",
       "cut": "The service decided that a sentence ended here.",
-      "midSentenceMine": "You were still in the middle of it, so the translation may be broken in two.",
-      "midSentenceTheirs": "They were still in the middle of it, so the translation may be broken in two."
+      "midSentenceMine": "You may still have been in the middle of it, and then the translation is broken in two.",
+      "midSentenceTheirs": "They may still have been in the middle of it, and then the translation is broken in two."
     },
     "momentTitle": "{{name}} at {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, from {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Open the setting",
       "turnOff": "Turn off",
       "change": "Change to {{value}}",
-      "whole": "A sentence was cut in the middle, so its translation may be broken in two. Cutting less readily keeps sentences whole, but the delay may grow.",
+      "whole": "A sentence may have been cut in the middle, and its translation broken in two. If it sounds fine, change nothing. Cutting less readily keeps sentences whole, but the delay may grow.",
       "wait": "The translation was there and waited {{n}} s on average for more words. A shorter wait speaks sooner, but may sound choppier.",
       "speed": "A sentence waited {{n}} s on average for the one before it. Playing faster shortens this, but sounds more hurried.",
       "polish": "Polishing took {{n}} s on average. Without it the translation comes sooner, but may read less naturally.",

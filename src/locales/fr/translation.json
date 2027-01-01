@@ -2929,8 +2929,8 @@
       "release": "Relâcher termine la phrase.",
       "cutAbout": "Le service a décidé qu’une phrase était finie, sans dire exactement où.",
       "cut": "Le service a décidé qu’une phrase se terminait ici.",
-      "midSentenceMine": "Vous étiez encore en plein milieu, la traduction est peut-être coupée en deux.",
-      "midSentenceTheirs": "L’autre était encore en plein milieu, la traduction est peut-être coupée en deux."
+      "midSentenceMine": "Vous étiez peut-être encore en plein milieu ; dans ce cas, la traduction est coupée en deux.",
+      "midSentenceTheirs": "L’autre était peut-être encore en plein milieu ; dans ce cas, la traduction est coupée en deux."
     },
     "momentTitle": "{{name}} à {{at}} s",
     "blockTitle": "{{name}}, {{long}} s, à partir de {{at}} s",
@@ -2967,7 +2967,7 @@
       "open": "Ouvrir le réglage",
       "turnOff": "Désactiver",
       "change": "Passer à {{value}}",
-      "whole": "Une phrase a été coupée au milieu, sa traduction est peut-être en deux morceaux. Couper moins vite garde les phrases entières, mais le délai peut augmenter.",
+      "whole": "Une phrase a peut-être été coupée au milieu, et sa traduction avec elle. Si le résultat sonne bien, ne changez rien. Couper moins vite garde les phrases entières, mais le délai peut augmenter.",
       "wait": "La traduction était prête et a attendu {{n}} s en moyenne d’autres mots. Une attente plus courte fait parler plus tôt, mais la voix peut être plus saccadée.",
       "speed": "Une phrase a attendu {{n}} s en moyenne la précédente. Une lecture plus rapide raccourcit cela, mais sonne plus pressée.",
       "polish": "L’amélioration a pris {{n}} s en moyenne. Sans elle, la traduction arrive plus tôt, mais peut être moins naturelle.",

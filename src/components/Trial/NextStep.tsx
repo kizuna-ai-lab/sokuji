@@ -176,7 +176,7 @@ function wordsOf(t: TFunction, language: string, hint: Hint, { side }: Try, { la
   const n = hint.meanMs === null ? '' : seconds(hint.meanMs, language);
   if (hint.kind === 'setting') {
     const about = t(hint.setting.labelKey);
-    if (hint.purpose === 'whole-sentences') return { about, why: t('trial.next.whole', 'A sentence was cut in the middle, so its translation may be broken in two. Cutting less readily keeps sentences whole, but the delay may grow.') };
+    if (hint.purpose === 'whole-sentences') return { about, why: t('trial.next.whole', 'A sentence may have been cut in the middle, and its translation broken in two. If it sounds fine, change nothing. Cutting less readily keeps sentences whole, but the delay may grow.') };
     switch (hint.setting.governs) {
       case 'wait': return { about, why: t('trial.next.wait', 'The translation was there and waited {{n}} s on average for more words. A shorter wait speaks sooner, but may sound choppier.', { n }) };
       case 'speed': return { about, why: t('trial.next.speed', 'A sentence waited {{n}} s on average for the one before it. Playing faster shortens this, but sounds more hurried.', { n }) };
