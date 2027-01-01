@@ -20,6 +20,7 @@ import { accountOf, capabilitiesOf, legTranslates, planForLeg, providersIn, tran
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
+import { isSilentPcm } from '../audio/silentPcm';
 import { SPEED_OFF, type PlaybackSpeed } from '../audio/speed/setting';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
@@ -75,13 +76,6 @@ const REVIEW_TAIL_MS = 2_000;
  * began up to 5.4 s after its source.
  */
 const REVIEW_NEXT_MS = 10_000;
-/** RMS below which a clip no sentence owns is a stream's silence, not speech: OpenAI Translate's measured noise floor (`QUIET_RMS`). */
-const REVIEW_SILENCE_RMS = 0.002;
-const isSilence = (pcm: Int16Array): boolean => {
-  let sum = 0;
-  for (const sample of pcm) sum += sample * sample;
-  return Math.sqrt(sum / Math.max(1, pcm.length)) / 32768 < REVIEW_SILENCE_RMS;
-};
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 const sameReviewItem = (a: SpeechReviewItem, b: SpeechReviewItem): boolean =>
   a.leg === b.leg && a.ref === b.ref && a.id === b.id && a.source === b.source && a.translation === b.translation && a.ready === b.ready;
@@ -932,7 +926,7 @@ export class Run {
    * never lets out words the user has not seen; when none comes, `settleUnowned` decides.
    */
   private holdUnowned(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined): void {
-    if (isSilence(payload.pcm)) return;
+    if (isSilentPcm(payload.pcm)) return;
     const after = this.reviewLatest.get(leg) ?? null;
     const unowned: UnownedReview = this.reviewUnowned.get(leg) ?? { after, clips: [], bytes: 0, cancel: null };
     unowned.clips.push({ payload, facts, entry: undefined, after, at: this.deps.clock.now() });

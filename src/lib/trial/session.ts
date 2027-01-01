@@ -9,6 +9,7 @@ import { silentSource } from '../audio/capture/silent';
 import { parseClipKey, type ClipKey } from '../audio/clipKey';
 import { clipKey, createPlayback, type Playback, type RoutingSource } from '../audio/playback';
 import { routesFor, type Feed } from '../audio/routes';
+import { isSilentPcm } from '../audio/silentPcm';
 import { SPEED_OFF } from '../audio/speed/setting';
 import type { ClipReport, StretchPort } from '../audio/speed/stage';
 import { SAMPLE_RATE } from '../contract/adapter';
@@ -22,7 +23,7 @@ import type { Source } from '../session/source';
 import type { RunEnd, RunShape, RunState } from '../session/types';
 import { keepWithin } from './keep';
 import { replayPresses, type PressReplay } from './pressReplay';
-import { createQuietWatch, isSilent, type QuietWatch } from './quiet';
+import { createQuietWatch, type QuietWatch } from './quiet';
 import { liveSource, replaySource, type LiveSource, type TrialSource } from './recording';
 import { createSilentGraph, type SilentGraph } from './silentGraph';
 import { soundSpans } from './speech';
@@ -82,6 +83,8 @@ interface Attempt {
   readonly replays: Recording | null;
   /** What it replays, or the one it made once that is finished. */
   recording: Recording | null;
+  /** Why what it recorded is no recording, once that is known. */
+  problem: TrialState['problem'];
   readonly silent: SilentGraph;
   readonly playback: Playback;
   /** Known from the moment the runner reads it. */
@@ -115,6 +118,8 @@ interface Attempt {
   readonly timers: Record<'quiet' | 'limit' | 'publish', (() => void) | null>;
   /** The try of a run that ended by itself, until the runner says why. */
   ended: Try | null;
+  /** Settled or dropped: whoever started it need not wait for a start that never returns. */
+  done(): void;
 }
 
 export function createTrialSession(deps: TrialDeps): TrialSession {
@@ -169,7 +174,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
 
   /** The sound the tried side's listener heard so far, each piece holding no more than itself. */
   const playedOf = (a: Attempt): Try['played'] => a.silent.played()
-    .filter((c) => (c.feed === a.side || c.feed === 'passthrough') && !isSilent(c.pcm))
+    .filter((c) => (c.feed === a.side || c.feed === 'passthrough') && !isSilentPcm(c.pcm))
     .map((c) => (c.pcm.byteLength < c.pcm.buffer.byteLength ? { ...c, pcm: c.pcm.slice() } : c));
 
   /** The recording that `pcm`, the sound so far, makes now: a key still down is held up to here. */
@@ -181,14 +186,18 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     return { id: a.recordingId, side: a.side, pcm, presses, turnMode: shape.turnMode, stamp: a.stamp };
   };
 
-  /** What was recorded; null when nothing was said, or too little for a try. */
-  const recorded = (a: Attempt): Recording | null => {
-    if (!a.mic || !a.shape) return null;
+  /** Makes the recording from what was recorded, or says why there is none. Once: it reads through all of the sound. */
+  const finishRecordingOf = (a: Attempt) => {
+    if (!a.mic || !a.shape || a.recording || a.problem) return;
     const recording = recordingOf(a, a.shape, a.mic.take());
+    if (soundSpans(recording.pcm).length === 0) a.problem = 'nothing-heard';
+    else if (recording.pcm.length < (MIN_RECORDING_MS * SAMPLE_RATE) / 1000) a.problem = 'too-short';
     // With a key to hold, what was said without it reached nobody.
-    if (recording.pcm.length < (MIN_RECORDING_MS * SAMPLE_RATE) / 1000 || (manual(a.shape, a.side) && recording.presses.length === 0) || soundSpans(recording.pcm).length === 0) return null;
-    chunks.set(recording, a.chunk);
-    return recording;
+    else if (manual(a.shape, a.side) && recording.presses.length === 0) a.problem = 'no-press';
+    else {
+      chunks.set(recording, a.chunk);
+      a.recording = recording;
+    }
   };
 
   const publish = (a: Attempt) => {
@@ -204,7 +213,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
   const freeze = (a: Attempt): Try | null => {
     a.over = true;
     stopTimers(a);
-    if (a.live) a.recording ??= recorded(a);
+    if (a.live) finishRecordingOf(a);
     const result = a.recording && snapshot(a, playedOf(a), 'stopped');
     a.silent.clear();
     return result;
@@ -227,6 +236,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     a.over = true;
     stopTimers(a);
     void a.playback.dispose();
+    a.done();
     const { ended } = a;
     const byUser = lastEnd?.reason === 'user';
     set({
@@ -248,13 +258,13 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       set({
         phase: 'finishing',
         live: null,
-        ...(result ? keeping(a, { ...result, end }) : a.live && !a.recording ? { problem: 'nothing-heard' as const } : {}),
+        ...(result ? keeping(a, { ...result, end }) : { problem: a.problem }),
       });
     }
     // A subscriber may have abandoned the trial, and even begun the next try.
     if (current !== a) return;
     await runner.stop();
-    // The runner was idle already, its failed start still waiting for an adapter that does not answer.
+    // The runner may have been idle already, with no change of its state to settle on.
     settleIfIdle(a);
   };
 
@@ -275,7 +285,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     if (!a.replays) {
       // A key still down would hold the silence that follows.
       release();
-      a.recording = recorded(a);
+      finishRecordingOf(a);
       if (!a.recording) {
         void conclude(a, 'stopped');
         return;
@@ -298,12 +308,17 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
 
   /** The run is live on every leg: the recording, or its replay, begins. */
   const goLive = (a: Attempt) => {
+    const { source } = a;
+    // The line-up changed while it was prepared, and runs the tried side no more: there is nothing to record.
+    if (!source) {
+      void conclude(a, 'stopped');
+      return;
+    }
     a.live = true;
     // What was said is on the trace; the run's own copy of the sound would only be a second one.
     for (const leg of a.shape!.legs) runner.conversation.get(leg)?.setRetention(retentionFor(false));
     set({ phase: a.replays ? 'replaying' : 'recording' });
-    const { source } = a;
-    if (current !== a || a.over || !source) return;
+    if (current !== a || a.over) return;
     source.onFinished(() => recordingOver(a));
     if (a.replays && manual(a.shape, a.side)) {
       a.pressReplay = replayPresses(a.replays.presses, clock, (a.chunk * 1000) / SAMPLE_RATE, (down) => (down ? inner.press() : inner.release()));
@@ -339,7 +354,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     if (event.kind !== 'audio') return { at, leg, ...event };
     const { ref, range, voice, pcm } = event.payload;
     return {
-      at, leg, kind: 'audio', samples: pcm.length, silent: isSilent(pcm),
+      at, leg, kind: 'audio', samples: pcm.length, silent: isSilentPcm(pcm),
       ...(ref !== undefined ? { ref } : {}), ...(range ? { range } : {}), ...(voice ? { voice } : {}),
     };
   };
@@ -375,7 +390,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       a.counts.set(row, Math.max(a.counts.get(row) ?? 0, n + 1));
       // The silent graph keeps whatever it is given: what no route carries nobody hears.
       if (gainOf(a, voice) === 0) return [];
-      if (isSilent(pcm)) a.silentClips.add(clipKey(leg, ref, n));
+      if (isSilentPcm(pcm)) a.silentClips.add(clipKey(leg, ref, n));
       return a.playback.audio(leg, ref, pcm, voice, facts, n);
     },
     held(held) {
@@ -452,8 +467,16 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     else if (now.phase === 'stopping' && a.live && !a.over) {
       a.ended = freeze(a);
       set({ phase: 'finishing', live: a.ended });
-    // One that never went live settles where it was started: the runner takes no other start before that.
-    } else if (now.phase === 'idle' && (a.live || a.over)) settle(a, now.lastEnd);
+    } else if (now.phase === 'idle') {
+      if (a.live || a.over) {
+        settle(a, now.lastEnd);
+        return;
+      }
+      // It never went live, and its start may still wait for an adapter that does not answer. The runner would hand
+      // that start to the next one: only a stop makes it let go.
+      a.over = true;
+      void inner.stop().then(() => settleIfIdle(a));
+    }
   });
 
   // ---- Starting ----
@@ -467,6 +490,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       stamp: replays?.stamp ?? stamp(side),
       replays,
       recording: replays,
+      problem: null,
       silent,
       playback: createPlayback(silent.graph, routing, clock, { speed: () => deps.speed?.read() ?? SPEED_OFF, ...(stretcher ? { stretcher: stretcher() } : {}) }),
       shape: null, plan: null, source: null, mic: null, send: null,
@@ -477,13 +501,15 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       counts: new Map(), silentClips: new Set(),
       timers: { quiet: null, limit: null, publish: null },
       ended: null,
+      done: () => {},
     };
+    const done = new Promise<void>((resolve) => { a.done = resolve; });
     a.playback.onClipReport((r) => onClip(a, r));
     current = a;
     set({ phase: 'connecting', live: null, problem: null });
     if (current !== a || a.over) return;
     try {
-      await inner.start();
+      await Promise.race([inner.start(), done]);
     } finally {
       if (!a.live) settleIfIdle(a);
     }
@@ -518,6 +544,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     inner.abandon();
     if (!a) return;
     void a.playback.dispose();
+    a.done();
     set({ phase: 'idle', live: null });
   };
 

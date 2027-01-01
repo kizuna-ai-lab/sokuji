@@ -86,5 +86,6 @@ export interface TrialState {
   tries: readonly Try[];
   /** The try that runs, once its recording started; after a failure the try as it ended, until the run has closed. */
   live: Try | null;
-  problem: 'nothing-heard' | null;
+  /** Why a recording made no try: no sound in it, less than 2 s of it, or, with a key to hold, the key never held. */
+  problem: 'nothing-heard' | 'too-short' | 'no-press' | null;
 }

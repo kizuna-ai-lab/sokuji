@@ -271,7 +271,7 @@ describe('trial session — recording and replaying', () => {
     const first = h.state().recording;
     await h.record(500);
     await h.flush();
-    expect(h.state()).toMatchObject({ phase: 'idle', problem: 'nothing-heard' });
+    expect(h.state()).toMatchObject({ phase: 'idle', problem: 'too-short' });
     expect(h.state().recording).toBe(first);
     await h.record(2500);
     expect(h.state()).toMatchObject({ problem: null });
@@ -560,6 +560,63 @@ describe('trial session — the end of a try', () => {
     h.trial.abandon();
   });
 
+  it.each<[string, { legs: LegName[]; waits: LegName; answers: boolean; fail(h: ReturnType<typeof setup>): void; notice: Record<string, unknown> }]>([
+    ["the tried side's adapter fails while the other connects", {
+      legs: ['speaker', 'participant'], waits: 'participant', answers: true,
+      fail: (h) => h.leg().events.failed({ message: 'quota used up', code: 'quota' }), notice: { code: 'quota', leg: 'speaker' },
+    }],
+    ["the tried side's source ends while the other connects", {
+      legs: ['speaker', 'participant'], waits: 'participant', answers: true,
+      fail: (h) => h.sources[0].source.end('unplugged'), notice: { code: 'source_ended', leg: 'speaker' },
+    }],
+    ['its source ends while its adapter connects', {
+      legs: ['speaker'], waits: 'speaker', answers: true,
+      fail: (h) => h.sources[0].source.end('unplugged'), notice: { code: 'source_ended', leg: 'speaker' },
+    }],
+    ['its source ends and its adapter never answers', {
+      legs: ['speaker'], waits: 'speaker', answers: false,
+      fail: (h) => h.sources[0].source.end('unplugged'), notice: { code: 'source_ended', leg: 'speaker' },
+    }],
+  ])('a run that ends by itself while it connects lets the next one start: %s', async (_, c) => {
+    const answers: (() => void)[] = [];
+    let waiting = true;
+    const dispose = vi.fn();
+    const h = setup({
+      shape: { legs: c.legs },
+      starting: (leg) => (waiting && leg === c.waits ? new Promise((resolve) => { answers.push(resolve); }) : Promise.resolve()),
+      extra: { stretcher: () => ({ push: vi.fn(), flush: vi.fn(), reset: vi.fn(), dispose }) },
+    });
+    const recording = h.trial.record('speaker');
+    await h.flush();
+    c.fail(h);
+    await h.flush();
+    if (c.answers) answers[0]();
+    for (let i = 0; i < 4; i++) await h.rest(5000);
+    await recording;
+    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null });
+    expect(h.trial.runner.state.getState()).toMatchObject({ phase: 'idle', lastEnd: { notice: c.notice } });
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(h.virtual.pending()).toBe(0);
+
+    waiting = false;
+    await h.trial.record('speaker');
+    expect(h.state().phase).toBe('recording');
+    h.advance(2500);
+    await h.trial.stop();
+    expect(h.state()).toMatchObject({ phase: 'idle', tries: [{ end: 'stopped' }] });
+    expect(h.virtual.pending()).toBe(0);
+  });
+
+  it('a line-up that no longer runs the side once it is prepared makes no try', async () => {
+    const shape: { legs: LegName[] } = { legs: ['speaker', 'participant'] };
+    const h = setup({ shape, extra: { prepareShape: async () => { shape.legs = ['participant']; } } });
+    await h.trial.record('speaker');
+    await h.flush();
+    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null });
+    expect(h.leg('participant').stopped).toBe(true);
+    expect(h.virtual.pending()).toBe(0);
+  });
+
   it('a reconnect marks the try disturbed', async () => {
     const h = setup();
     await h.record(2500);
@@ -664,7 +721,15 @@ describe('trial session — push modes', () => {
     h.config.turnMode = 'push-to-talk';
     await h.record(2500);
     await h.flush();
-    expect(h.state()).toMatchObject({ phase: 'idle', recording: null, tries: [], problem: 'nothing-heard' });
+    expect(h.state()).toMatchObject({ phase: 'idle', recording: null, tries: [], problem: 'no-press' });
+  });
+
+  it('silence is said before a press that is missing', async () => {
+    const h = setup({ voiced: false });
+    h.config.turnMode = 'push-to-talk';
+    await h.record(1000);
+    await h.flush();
+    expect(h.state()).toMatchObject({ phase: 'idle', problem: 'nothing-heard' });
   });
 
   it('automatic mode takes one with presses', async () => {
