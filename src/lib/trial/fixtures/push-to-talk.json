@@ -1,0 +1,31 @@
+{
+  "speech": [[500, 2500], [3000, 3200], [3800, 5600]], "lengthMs": 7000, "presses": [{"downMs": 400, "upMs": 2800}, {"downMs": 3600, "upMs": 6000}, {"downMs": 6500, "upMs": 6700}],
+  "try": {
+    "id": 1, "recordingId": 1, "side": "speaker", "startedAt": 10000, "ranMs": 13500, "chunkMs": 100, "played": [], "plan": {"stages": {"transcription": "soniox:stt", "translation": "soniox:stt", "speech": "soniox:tts"}, "here": {"transcription": false, "translation": false, "speech": false}, "tunes": ["cut", "wait"], "streams": false, "speaks": true, "polish": false, "turnMode": "push-to-talk", "settings": {}}, "end": "quiet", "disturbed": null,
+    "trace": [
+      {"at": 11000, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 1, "side": "source", "origin": "u1"}},
+      {"at": 11000, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 1, "text": "We moved"}},
+      {"at": 12200, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 2, "side": "translation", "origin": "u1"}},
+      {"at": 12200, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 2, "text": "会議を", "stableLen": 3}},
+      {"at": 13100, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 1, "text": "We moved the meeting.", "heard": {"pieces": [{"at": 0, "len": 21, "startAt": 10400, "endAt": 12400}], "stableLen": 21}, "timing": {"startMs": 100, "endMs": 2100}}},
+      {"at": 13100, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 1, "origin": "u1"}},
+      {"at": 13150, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 2, "text": "会議を変更しました。", "stableLen": 10}},
+      {"at": 13500, "leg": "speaker", "kind": "audio", "ref": 2, "samples": 36000, "silent": false},
+      {"at": 14200, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 3, "side": "source", "origin": "u2"}},
+      {"at": 14200, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 3, "text": "It is"}},
+      {"at": 14200, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 2, "origin": "u1"}},
+      {"at": 14300, "leg": "speaker", "kind": "speechPiece", "payload": {"ref": 2, "range": [0, 10], "receivedAt": 12200, "freeAt": 12200, "completeAt": 13200, "firstAudioAt": 13500}},
+      {"at": 16300, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 3, "text": "It is on Friday.", "heard": {"pieces": [{"at": 0, "len": 16, "startAt": 13700, "endAt": 15500}], "stableLen": 16}, "timing": {"startMs": 2600, "endMs": 4400}}},
+      {"at": 16300, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 3, "origin": "u2"}},
+      {"at": 16350, "leg": "speaker", "kind": "segmentOpened", "payload": {"ref": 4, "side": "translation", "origin": "u2"}},
+      {"at": 16350, "leg": "speaker", "kind": "segmentText", "payload": {"ref": 4, "text": "金曜日です。", "stableLen": 6}},
+      {"at": 16900, "leg": "speaker", "kind": "audio", "ref": 4, "samples": 24000, "silent": false},
+      {"at": 17100, "leg": "speaker", "kind": "speechPiece", "payload": {"ref": 4, "range": [0, 6], "receivedAt": 16350, "freeAt": 16350, "completeAt": 16750, "firstAudioAt": 16900}},
+      {"at": 18350, "leg": "speaker", "kind": "segmentClosed", "payload": {"ref": 4, "origin": "u2"}}
+    ],
+    "heard": [
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 13500, "startAt": 13500, "endAt": 15000, "ref": 2},
+      {"leg": "speaker", "voice": "speaker", "index": 0, "arrivedAt": 16900, "startAt": 16900, "endAt": 17900, "ref": 4}
+    ]
+  }
+}

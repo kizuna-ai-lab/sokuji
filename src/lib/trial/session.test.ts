@@ -17,6 +17,7 @@ import type { TryPlan } from './types';
 
 const PLAN: TryPlan = {
   stages: { transcription: 'fake', translation: 'fake', speech: 'fake' },
+  here: { transcription: false, translation: false, speech: false }, tunes: [],
   streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {},
 };
 
@@ -219,6 +220,24 @@ describe('trial session — recording and replaying', () => {
     await h.trial.again();
     h.advance(1000);
     expect(h.leg().chunks[0].pcm).toHaveLength(SAMPLE_RATE * 0.04);
+    // Each try says it of its own run.
+    expect([h.state().tries[0].chunkMs, h.state().live!.chunkMs]).toEqual([40, 40]);
+    h.trial.abandon();
+  });
+
+  it('a try says how long its own first chunk was, when the microphone’s first was shorter than the rest', async () => {
+    const h = setup({
+      openSource: async () => {
+        const source = talker(h.clock, 40);
+        let n = 0;
+        return Object.assign(source, { onPcm: ((listen) => (listener: (pcm: Int16Array) => void) => listen((pcm) => listener(n++ === 0 ? pcm.slice(0, pcm.length / 2) : pcm)))(source.onPcm) });
+      },
+    });
+    await h.record(2400);
+    await h.rest();
+    await h.trial.again();
+    h.advance(1000);
+    expect([h.state().tries[0].chunkMs, h.state().live!.chunkMs]).toEqual([20, 40]);
     h.trial.abandon();
   });
 

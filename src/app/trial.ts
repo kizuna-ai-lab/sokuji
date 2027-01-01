@@ -20,6 +20,7 @@ import type { OpenSource } from '../lib/session/source';
 import { legSpeaks, type Refusal } from '../lib/session/shape';
 import type { RunShape } from '../lib/session/types';
 import { baseLang } from '../lib/segmentation/sentenceEnd';
+import type { LatencyGoverns } from '../lib/run/types';
 import { optimizesOn } from '../lib/textModel/optimizeScope';
 import { createTrialSession, type TrialSession } from '../lib/trial/session';
 import type { TryPlan } from '../lib/trial/types';
@@ -75,10 +76,13 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
     })) as Record<RunStage, string>;
     // The same conditions as the run's own optimizer, which takes the user's side only.
     const polish = side === 'speaker' && translates && shape.optimizeSpeech === true && shape.optimizeModel !== undefined && optimizesOn(plan);
+    const here = Object.fromEntries(RUN_STAGES.map((stage) => [stage, unitFor(plan, stage)?.provider.kind === 'local'])) as Record<RunStage, boolean>;
+    const tunes = new Set<LatencyGoverns>();
     const settings: Record<string, string | number | boolean> = {};
     for (const { provider, unit } of plan.units) {
       const own = accountOf(shape, provider).settings;
-      for (const { key } of unit.capabilities(own).latencySettings ?? []) {
+      for (const { key, governs } of unit.capabilities(own).latencySettings ?? []) {
+        tunes.add(governs);
         const value = (own as Record<string, unknown>)[key];
         if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') settings[`${provider.id}.${key}`] = value;
       }
@@ -90,6 +94,8 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
     if (polish) settings.optimizeSpeechProvider = useSettingsStore.getState().optimizeSpeechProvider;
     return {
       stages,
+      here,
+      tunes: [...tunes],
       streams: transcriber.streams ?? transcriber.boundaries === 'silence',
       // A voice that no route carries is made and never heard: waiting for it would only make the try longer.
       speaks: translates && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape) && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0),

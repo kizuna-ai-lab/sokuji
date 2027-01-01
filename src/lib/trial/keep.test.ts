@@ -6,9 +6,9 @@ const MB = 1024 * 1024;
 const sound = (mb: number) => new Int16Array((mb * MB) / 2);
 const recording = (id: number, mb: number): Recording => ({ id, side: 'speaker', pcm: sound(mb), presses: [], turnMode: 'auto', stamp: '' });
 const tryOf = (id: number, recordingId: number, mb: number): Try => ({
-  id, recordingId, side: 'speaker', startedAt: 0, ranMs: 0, trace: [], heard: [],
+  id, recordingId, side: 'speaker', startedAt: 0, ranMs: 0, chunkMs: 100, trace: [], heard: [],
   played: [{ feed: 'speaker', atMs: 0, pcm: sound(mb) }],
-  plan: { stages: { transcription: '', translation: '', speech: '' }, streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {} },
+  plan: { stages: { transcription: '', translation: '', speech: '' }, here: { transcription: false, translation: false, speech: false }, tunes: [], streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {} },
   end: 'quiet', disturbed: null,
 });
 const summary = ({ tries, recordings }: ReturnType<typeof keepWithin>) => ({

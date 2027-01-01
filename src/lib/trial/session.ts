@@ -102,6 +102,8 @@ interface Attempt {
   finishedAt: number | null;
   /** The source's largest chunk, samples: what a replay sends at a time. */
   chunk: number;
+  /** The first chunk this run sent, samples: `startedAt` is when its last sample came. */
+  firstChunk: number | null;
   readonly presses: Press[];
   /** When the key that is down went down, in ms of the recording. */
   downMs: number | null;
@@ -162,6 +164,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       side: a.side,
       startedAt,
       ranMs: now - startedAt,
+      chunkMs: ((a.firstChunk ?? a.chunk) * 1000) / SAMPLE_RATE,
       trace: [...a.trace],
       // A clip still to begin when the try ends was not heard, and one that plays was heard up to there.
       heard: a.over ? a.heard.filter((c) => c.startAt < now).map((c) => (c.endAt > now ? { ...c, endAt: now } : c)) : [...a.heard],
@@ -325,6 +328,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     }
     source.onPcm((pcm) => {
       if (a.over) return;
+      a.firstChunk ??= pcm.length;
       if (!a.replays) a.chunk = Math.max(a.chunk, pcm.length);
       a.pressReplay?.beforeChunk();
       // Before the run: an adapter may transfer the chunk's buffer to a worker.
@@ -495,7 +499,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       playback: createPlayback(silent.graph, routing, clock, { speed: () => deps.speed?.read() ?? SPEED_OFF, ...(stretcher ? { stretcher: stretcher() } : {}) }),
       shape: null, plan: null, source: null, mic: null, send: null,
       live: false, over: false, finishedAt: null,
-      chunk: (replays && chunks.get(replays)) ?? 0,
+      chunk: (replays && chunks.get(replays)) ?? 0, firstChunk: null,
       presses: [], downMs: null, held: false, pressReplay: null,
       trace: [], heard: [], quiet: createQuietWatch(), reconnected: false,
       counts: new Map(), silentClips: new Set(),

@@ -643,9 +643,16 @@ describe('describe', () => {
     useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
     expect(await planOf()).toEqual({
       stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' },
+      here: { transcription: false, translation: false, speech: false }, tunes: [],
       streams: false, speaks: true, polish: false, turnMode: 'auto',
       settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 },
     });
+  });
+
+  it('here: the stages of a provider that runs on this computer', async () => {
+    const kind = vi.spyOn(fakeProvider as { kind: string }, 'kind', 'get' as never);
+    kind.mockReturnValue('local' as never);
+    expect((await planOf()).here).toEqual({ transcription: true, translation: true, speech: true });
   });
 
   it('speaks: not with the translation as text only', async () => {
@@ -673,6 +680,7 @@ describe('describe', () => {
     }));
     const plan = await planOf();
     expect(plan.streams).toBe(false);
+    expect(plan.tunes).toEqual(['cut']);
     expect(plan.settings).toMatchObject({ 'fake.startDelayMs': 0 });
   });
 });

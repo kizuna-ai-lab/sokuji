@@ -2,7 +2,7 @@ import type { AdapterEvent } from '../contract/events';
 import type { Ref, TextRange } from '../contract/adapter';
 import type { LegName } from '../conversation/types';
 import type { RunStage } from '../lineup/types';
-import type { RunNotice, TurnMode } from '../run/types';
+import type { LatencyGoverns, RunNotice, TurnMode } from '../run/types';
 import type { PlayedClip } from './silentGraph';
 
 /** One hold of the key, in ms from the recording's start. */
@@ -45,6 +45,10 @@ export interface HeardClip {
 /** What the run was: provider and unit per stage, streams, cutting settings, and each latency setting's value. */
 export interface TryPlan {
   stages: Readonly<Record<RunStage, string>>;
+  /** Which stages run on this computer: one unit may serve several there, and still say when each was done. */
+  here: Readonly<Record<RunStage, boolean>>;
+  /** What the settings in effect could change: a wait is called tunable only when its kind is here. */
+  tunes: readonly LatencyGoverns[];
   streams: boolean;
   speaks: boolean;
   polish: boolean;
@@ -61,6 +65,11 @@ export interface Try {
   startedAt: number;
   /** How long it ran from there. */
   ranMs: number;
+  /**
+   * How much sound this run's source sent at a time. Time 0 is when the first chunk was sent, but words are placed
+   * (`heard`) by when they were said, which is a chunk earlier.
+   */
+  chunkMs: number;
   trace: readonly TraceEntry[];
   /** What the tried side's listener heard: never a clip of silence, nor one that no route carries. */
   heard: readonly HeardClip[];
