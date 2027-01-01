@@ -37,7 +37,7 @@ describe("OpenAI Realtime's turn detection (choice 17; ruling 4)", () => {
   it("the controls are the two mechanisms under the VAD heading; Normal's three knobs write the old fields, in their old ranges", () => {
     const update = vi.fn();
     const { container } = render(<RealtimeTurnDetectionControls {...props({}, update)} />);
-    expect(container.querySelector('#openai-vad-section > h2')?.textContent).toBe('VAD SettingsTrial');
+    expect(container.querySelector('#openai-vad-section > h2')?.textContent).toBe('VAD Settings');
     expect(screen.getByRole('button', { name: 'settings.normal' }).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: 'settings.semantic' }));
     expect(update).toHaveBeenCalledWith({ turnDetectionMode: 'Semantic' });

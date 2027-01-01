@@ -26,8 +26,8 @@ export function QwenTurnDetectionControls({ settings, update, disabled = false }
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip')} position="top">{helpIcon}</Tooltip>
-        <TrialLink />
       </h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="setting-label">
           <span>

@@ -6,6 +6,7 @@ import type { TFunction } from 'i18next';
 import { getAppTrial } from '../../app/trial';
 import { applySetting } from '../../lib/trial/applySetting';
 import type { TunableSetting } from '../../lib/trial/sharedSettings';
+import { changesBetween } from '../../lib/trial/changes';
 import { ranWith, suggest, type Hint } from '../../lib/trial/suggest';
 import type { Timeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
@@ -14,13 +15,18 @@ import { Actions, AgainButton, onlyAboutRecording, useKeptFocus, type KeptFocus 
 import { hintAfter, keepHint, timelineOf, useHeld, useTrialNow, useTrialRefusal, useTrialState, useTrialView } from './useTrial';
 import { laneName, seconds, valueName } from './words';
 
-export type Next = { t: Try } & (
-  | { kind: 'applied'; setting: TunableSetting; to: TunableSetting['value']; undo(): void }
+interface Applied { setting: TunableSetting; to: TunableSetting['value']; undo(): void }
+
+/** `earlier`: what was changed before this try and still stands: now its effect is seen, and it can be taken back. */
+export type Next = { t: Try; earlier: Applied | null } & (
+  | ({ kind: 'applied' } & Applied)
   /** What would run now is not what the try ran, so that it says nothing of it. */
   | { kind: 'changed' }
-  | { kind: 'hint'; hint: Hint });
+  | { kind: 'hint'; hint: Hint }
+  /** The try tells nothing. */
+  | { kind: 'none' });
 
-/** What to do after the newest try of the recording in use; null without one, or when it tells nothing. */
+/** What to do after the newest try of the recording in use; null without one, or when there is nothing to do. */
 export function useNextStep(): Next | null {
   const { phase, tries, recordings, recording } = useTrialState();
   const t = useMemo(() => tries.filter((other) => other.recordingId === recording?.id).pop() ?? null, [tries, recording]);
@@ -34,17 +40,21 @@ export function useNextStep(): Next | null {
     });
     return suggest({ current: t, timeline: timelineOf(t, recording), earlier, settings: now.settings });
   }, [t, now, recording, tries, recordings]);
-  const differs = t !== null && now !== null && (!ranWith(t, now.settings)
+  const differs = t !== null && now !== null && (!ranWith(t, now.settings) || changesBetween(t.plan, now).other
     || Object.entries(now.stages).some(([stage, unit]) => t.plan.stages[stage as keyof Try['plan']['stages']] !== unit)
     // The other side holds no key.
     || (t.side === 'speaker' && now.turnMode !== t.plan.turnMode));
   useEffect(() => { if (t && hint && !differs) keepHint(t.id, hint); }, [t, hint, differs]);
 
   if (phase !== 'idle' || !t) return null;
-  if (applied?.tryId === t.id && applied.stands()) return { t, kind: 'applied', setting: applied.setting, to: applied.to, undo: applied.undo };
-  if (!now || t.disturbed || t.end === 'failed') return null;
-  if (differs) return { t, kind: 'changed' };
-  return hint && { t, kind: 'hint', hint };
+  const stands = applied?.stands() ? applied : null;
+  if (stands?.tryId === t.id) return { t, earlier: null, kind: 'applied', setting: stands.setting, to: stands.to, undo: stands.undo };
+  const at = { t, earlier: stands };
+  if (now && !t.disturbed && t.end !== 'failed') {
+    if (differs) return { ...at, kind: 'changed' };
+    if (hint) return { ...at, kind: 'hint', hint };
+  }
+  return stands && { ...at, kind: 'none' };
 }
 
 /** `other`: another try is on screen, so this one is named. */
@@ -62,7 +72,7 @@ export function NextStep({ next, other, focus }: { next: Next; other: boolean; f
     <section ref={section} className="trial-next" aria-label={title}>
       <h3 className="trial-title">{title}</h3>
       {next.kind === 'hint' && <HintStep key="hint" t={shown} hint={next.hint} focus={own} held={held !== null} blocked={refusal !== null && !onlyAboutRecording(refusal)} again={refusal === null} />}
-      {next.kind !== 'hint' && (
+      {(next.kind === 'applied' || next.kind === 'changed') && (
         <div className="trial-next__row" key="after">
           <p role="status">
             {next.kind === 'changed' ? t('trial.next.changed', 'The settings have changed since this try.') : (
@@ -72,14 +82,30 @@ export function NextStep({ next, other, focus }: { next: Next; other: boolean; f
           <Actions focus={own}>
             <AgainButton main disabled={refusal !== null} />
             {next.kind === 'applied' && (
-              <button type="button" className="trial-btn" disabled={held !== null} onClick={() => { next.undo(); useTrialView.setState({ applied: null }); }}>
-                <Undo2 size={14} aria-hidden="true" />{t('trial.next.undo', 'Undo')}
-              </button>
+              <UndoButton applied={next} disabled={held !== null} />
             )}
           </Actions>
         </div>
       )}
+      {next.earlier && (
+        <div className="trial-next__row" key="earlier">
+          <p>
+            <strong>{t(next.earlier.setting.labelKey)}</strong> {next.earlier.to === '' ? t('trial.next.turnedOffBefore', 'Turned off before this try.')
+              : t('trial.next.appliedBefore', 'Changed to {{value}} before this try.', { value: valueName(t, i18n.language, next.earlier.setting.values, next.earlier.to) })}
+          </p>
+          <Actions focus={own}><UndoButton applied={next.earlier} disabled={held !== null} /></Actions>
+        </div>
+      )}
     </section>
+  );
+}
+
+function UndoButton({ applied, disabled }: { applied: Applied; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className="trial-btn" disabled={disabled} onClick={() => { applied.undo(); useTrialView.setState({ applied: null }); }}>
+      <Undo2 size={14} aria-hidden="true" />{t('trial.next.undo', 'Undo')}
+    </button>
   );
 }
 
@@ -101,9 +127,9 @@ function HintStep({ t: shown, hint, focus, held, blocked, again }: HintStepProps
   const { recording } = useTrialState();
   if (!recording) return null;
   const { about, why } = wordsOf(t, i18n.language, hint, shown, timelineOf(shown, recording));
-  const open = (target: string) => (
+  const open = (target: string, name = t('trial.next.open', 'Open the setting')) => (
     <button type="button" className="trial-btn" onClick={() => navigateToSettings(target)}>
-      <Settings2 size={14} aria-hidden="true" />{t('trial.next.open', 'Open the setting')}
+      <Settings2 size={14} aria-hidden="true" />{name}
     </button>
   );
   return (
@@ -121,9 +147,13 @@ function HintStep({ t: shown, hint, focus, held, blocked, again }: HintStepProps
           </>
         )}
         {hint.kind === 'speak' && (
-          <button type="button" className="trial-btn trial-btn--main" disabled={blocked} onClick={() => void getAppTrial().record(shown.side)}>
-            <Mic size={14} aria-hidden="true" />{t('trial.recordAgain', 'Record again')}
-          </button>
+          <>
+            <button type="button" className="trial-btn trial-btn--main" disabled={blocked} onClick={() => void getAppTrial().record(shown.side)}>
+              <Mic size={14} aria-hidden="true" />{t('trial.recordAgain', 'Record again')}
+            </button>
+            {/* With nothing left to change, another service is the other way. */}
+            {hint.why === 'shorter-sentences' && hint.meanMs === null && open('lineup', t('trial.next.openLineUp', 'Open the line-up'))}
+          </>
         )}
         {hint.kind === 'other-service' && (
           <>

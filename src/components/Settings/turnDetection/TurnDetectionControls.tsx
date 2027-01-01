@@ -221,7 +221,6 @@ export function TurnDetectionControls({ scope, disabled = false }: { scope: Turn
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip', 'Voice Activity Detection parameters. Controls how speech segments are detected and split. Changes take effect on next session start.')} position="top">{helpIcon}</Tooltip>
-        <TrialLink />
         {offDefault && (
           <button type="button" className="vad-settings__restore" onClick={restoreDefaults} disabled={disabled}>
             <RotateCcw size={12} />
@@ -229,6 +228,7 @@ export function TurnDetectionControls({ scope, disabled = false }: { scope: Turn
           </button>
         )}
       </h2>
+      <TrialLink />
       {scope.smartOffered && <EndOfTurn smart={smart} disabled={disabled} />}
       {smart && (
         <>

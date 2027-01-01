@@ -115,7 +115,7 @@ describe('TurnDetectionControls', () => {
 
   it('shows the "VAD Settings" heading and disables every slider while a session runs', () => {
     const { container } = render(<TurnDetectionControls scope={SHOWN} disabled />);
-    expect(container.querySelector('h2')?.textContent).toBe('VAD SettingsTrial');
+    expect(container.querySelector('h2')?.textContent).toBe('VAD Settings');
     for (const slider of container.querySelectorAll('input[type="range"]')) expect(slider).toBeDisabled();
   });
 

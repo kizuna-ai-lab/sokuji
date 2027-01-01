@@ -65,10 +65,16 @@ export function letterOf(recordingId: number): string {
   return at < 26 ? letter : `${letter}${Math.floor(at / 26) + 1}`;
 }
 
-/** As on a fresh page: once everything was deleted, and for a test. */
-export function resetTrialView(): void {
+/** Once every try was deleted. The side stays as it was chosen. */
+export function forgetTries(): void {
   hints.clear();
   lettered.length = 0;
+  useTrialView.setState(({ side }) => ({ ...START, side }), true);
+}
+
+/** Tests: as on a fresh page. */
+export function resetTrialView(): void {
+  forgetTries();
   useTrialView.setState(START, true);
 }
 

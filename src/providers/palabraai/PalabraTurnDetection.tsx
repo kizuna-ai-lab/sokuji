@@ -23,7 +23,8 @@ export function PalabraTurnDetectionControls({ settings, update, disabled = fals
   const value = effectiveThreshold(settings);
   return (
     <div className="settings-section" id="palabra-vad-section">
-      <h2>{t('settings.vadSettings', 'VAD Settings')}<TrialLink /></h2>
+      <h2>{t('settings.vadSettings', 'VAD Settings')}</h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="setting-label">
           <span>{label}</span>

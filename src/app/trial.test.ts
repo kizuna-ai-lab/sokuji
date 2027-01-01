@@ -42,6 +42,7 @@ vi.mock('../lib/export/appAutoSave', () => ({ autoSaveConversation: vi.fn(async 
 vi.mock('../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../utils/environment')>()), getEnvironment: () => 'electron' }));
 
 import { AdapterStartError } from '../lib/contract/adapter';
+import { changesBetween } from '../lib/trial/changes';
 import { createVirtualClock, type Clock } from '../lib/contract/clock';
 import { autoSaveConversation } from '../lib/export/appAutoSave';
 import type { HistoryPort } from '../lib/history/port';
@@ -51,6 +52,8 @@ import { DEFAULT_CLOSE_TIMEOUT_MS } from '../lib/session/runner';
 import { fakeLeasedProvider } from '../providers/fake/leased';
 import { fakeProvider } from '../providers/fake/provider';
 import { createFakeSource, type FakeSource } from '../providers/fake/source';
+import { bingProvider } from '../providers/bing/provider';
+import { edgeProvider } from '../providers/edge/provider';
 import { sonioxProvider } from '../providers/soniox/provider';
 import useAudioStore from '../stores/audioStore';
 import { runsOn } from '../stores/lineUpStore.testing';
@@ -663,8 +666,15 @@ describe('describe', () => {
       here: { transcription: false, translation: false, speech: false }, tunes: ['speed'], tunesRelease: false,
       streams: false, speaks: true, polish: false, turnMode: 'auto',
       settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 },
-      described: { autoMaxSpeed: { labelKey: 'audioPanel.speedMax', values: expect.objectContaining({ kind: 'range', unit: 'x' }) } },
-      rest: expect.any(String),
+      // What is stored, in effect or not.
+      stored: {
+        languages: { source: 'en', target: 'ja' }, fake: expect.objectContaining({ startDelayMs: 0 }),
+        shared: { autoMaxSpeed: 1.8, fixedSpeed: 1, optimizeSpeechProvider: '' },
+      },
+      described: {
+        'shared.autoMaxSpeed': { labelKey: 'audioPanel.speedMax', values: expect.objectContaining({ kind: 'range', unit: 'x' }) },
+        'shared.fixedSpeed': expect.anything(), 'shared.optimizeSpeechProvider': expect.anything(),
+      },
     });
   });
 
@@ -704,47 +714,72 @@ describe('describe', () => {
   });
 });
 
-describe('the rest of the settings', () => {
-  it('differs between two tries whose other settings or languages differ, and not for one that is listed', async () => {
-    const { trial, tryOnce } = await setup();
-    const change = (next: object) => {
-      const { entries } = useProviderStore.getState();
-      useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, ...next } } });
-    };
-    await tryOnce();
-    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 });
-    await trial.record('speaker'); await trial.stop(); // Nothing was said: no try.
-    await tryOnce();
-    change({ settings: { ...(useProviderStore.getState().entries.fake.settings as object), somethingElse: 1 } });
-    await tryOnce();
-    change({ pair: { source: 'en', target: 'zh' } });
-    await tryOnce();
-    const rests = trial.state.getState().tries.map((t) => t.plan.rest);
-    expect(rests[1]).toBe(rests[0]);
-    expect(new Set(rests.slice(1)).size).toBe(3);
-  });
-
-  it('of a setting stored as an object only the listed member is left out', async () => {
+describe('what changed from one try to the next', () => {
+  const change = (next: object) => {
+    const { entries } = useProviderStore.getState();
+    useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, ...next } } });
+  };
+  const settings = (next: object) => change({ settings: { ...(useProviderStore.getState().entries.fake.settings as object), ...next } });
+  const lists = (...latencySettings: object[]) => {
     const unit = fakeProvider.units[0];
     const of = unit.capabilities.bind(unit);
-    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({
-      ...of(s),
-      latencySettings: [{ key: 'effort', member: 'level', governs: 'translate', faster: 'lower', values: { kind: 'choice', slowToFast: ['high', 'low'] }, suggest: false, target: 'languages', labelKey: 'x' }],
-    }));
+    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({ ...of(s), appCuts: () => true, latencySettings: latencySettings as never }));
+  };
+  const CUT = { key: 'startDelayMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: 0, max: 1, step: 1, unit: 'ms' }, suggest: true, target: 'languages', labelKey: 'x' };
+  /** What each of `steps` changed, in the plans the tries ran with. */
+  async function after(...steps: Array<() => void>) {
     const { trial, tryOnce } = await setup();
-    const effort = (next: object) => {
-      const { entries } = useProviderStore.getState();
-      useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, settings: { ...(entries.fake.settings as object), effort: next } } } });
-    };
-    effort({ level: 'high', typed: '' });
     await tryOnce();
-    effort({ level: 'low', typed: '' });
-    await tryOnce();
-    effort({ level: 'low', typed: 'most' });
-    await tryOnce();
-    const [first, second, third] = trial.state.getState().tries.map((t) => t.plan.rest);
-    expect(second).toBe(first);
-    expect(third).not.toBe(second);
+    for (const step of steps) { step(); await tryOnce(); }
+    const plans = trial.state.getState().tries.map((t) => t.plan);
+    expect(plans).toHaveLength(steps.length + 1);
+    return plans.slice(1).map((now, i) => {
+      const { named, other } = changesBetween(plans[i], now);
+      return { named: named.map(({ id, to }) => [id, to]), other };
+    });
+  }
+  const NOTHING = { named: [], other: false };
+
+  it('a setting with a name, another one, a language', async () => {
+    expect(await after(
+      () => useSettingsStore.setState({ autoMaxSpeed: 1.8 }),
+      () => settings({ somethingElse: 1 }),
+      () => change({ pair: { source: 'en', target: 'zh' } }),
+      () => {},
+    )).toEqual([{ named: [['shared.autoMaxSpeed', 1.8]], other: false }, { named: [], other: true }, { named: [], other: true }, NOTHING]);
+  });
+
+  it('of a setting stored as an object, the member that has a name, and the others', async () => {
+    lists({ ...CUT, key: 'effort', member: 'level', governs: 'translate', values: { kind: 'choice', slowToFast: ['high', 'low'] } });
+    expect(await after(
+      () => settings({ effort: { level: 'high', typed: '' } }),
+      () => settings({ effort: { level: 'low', typed: '' } }),
+      () => settings({ effort: { level: 'low', typed: 'most' } }),
+    )).toEqual([expect.anything(), { named: [['fake.effort.level', 'low']], other: false }, { named: [], other: true }]);
+  });
+
+  it('text only and spoken again: no setting was changed', async () => {
+    lists(CUT, { ...CUT, key: 'failAfterMs', governs: 'wait' });
+    useSettingsStore.setState({ textOnly: false });
+    expect(await after(() => useSettingsStore.setState({ textOnly: true }), () => useSettingsStore.setState({ textOnly: false }))).toEqual([NOTHING, NOTHING]);
+  });
+
+  it.each([['fake'], ['soniox']])('a held key and automatic again, over %s: no setting was changed, and the hint sees those in effect', async (id) => {
+    await setup();
+    if (id === 'soniox') await useProviderStore.getState().load(sonioxProvider);
+    else lists(CUT);
+    runsOn(id);
+    const seen = (['auto', 'push-to-talk', 'auto'] as const).map((turnMode) => { useTurnModeStore.setState({ turnMode }); return trialNow('speaker')!; });
+    expect(changesBetween(seen[0], seen[1])).toEqual(NOTHING);
+    expect(changesBetween(seen[1], seen[2])).toEqual(NOTHING);
+    const cuts = seen.map((now) => now.settings.filter((s) => s.governs === 'cut').length);
+    expect(cuts[0]).toBeGreaterThan(cuts[1]);
+    useSettingsStore.setState({ textOnly: true });
+    const silent = trialNow('speaker')!;
+    useSettingsStore.setState({ textOnly: false });
+    expect(silent.settings.some((s) => s.governs === 'speed' || s.governs === 'wait')).toBe(false);
+    expect(changesBetween(seen[2], silent)).toEqual(NOTHING);
+    expect(changesBetween(silent, seen[2])).toEqual(NOTHING);
   });
 });
 
@@ -778,6 +813,20 @@ describe('trialNow', () => {
     const { entries } = useProviderStore.getState();
     useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, settings: { ...(entries.fake.settings as object), bothModeSharedSession: true } } } });
     expect(trialNow('speaker')?.billed).toBe('once');
+  });
+
+  describe('with one connection for both sides chosen, each still has its own, and is billed', () => {
+    const line = async (next: object) => {
+      await setup();
+      for (const p of [sonioxProvider, edgeProvider, bingProvider]) await useProviderStore.getState().load(p as never);
+      useProviderStore.getState().updateSettings(sonioxProvider, { bothModeSharedSession: true });
+      useAudioStore.setState({ mode: 'both', selectedParticipantSource: { deviceId: 'app:1', label: 'Call' } } as never);
+      useLineUpStore.setState({ stored: true, unstoredProvider: null, lineUp: { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: true, participant: true }, ...next } });
+      return trialNow('speaker')?.billed;
+    };
+    it('not where both sides ask for the same', async () => { expect(await line({})).toBe('once'); });
+    it('where only one side is translated', async () => { expect(await line({ translateBySide: { speaker: true, participant: false } })).toBe('twice'); });
+    it('where another service translates', async () => { expect(await line({ translation: 'bing', speech: 'edge' })).toBe('twice'); });
   });
 });
 

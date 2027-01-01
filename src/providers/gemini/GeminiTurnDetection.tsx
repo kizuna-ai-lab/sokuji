@@ -49,9 +49,9 @@ export function GeminiTurnDetectionControls({ settings, update, disabled = false
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip', VAD_TOOLTIP)} position="top">{helpIcon}</Tooltip>
-        {/* The translate models take these settings and ignore them: there is nothing to try. */}
-        {!offersTranslate(settings) && <TrialLink />}
       </h2>
+      {/* The translate models take these settings and ignore them: there is nothing to try. */}
+      {!offersTranslate(settings) && <TrialLink />}
       <div className="setting-item">
         <div className="setting-label">
           <span>

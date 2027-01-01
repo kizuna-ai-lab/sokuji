@@ -2977,7 +2977,10 @@
       "queueMine": "A sentence waited {{n}} s on average for the one before it. Say it in shorter sentences and record again.",
       "queueTheirs": "A sentence waited {{n}} s on average for the one before it. If the other side can speak in shorter sentences, record again.",
       "leftMine": "No setting here is likely to shorten the delay further. Say it in shorter sentences and record again, or try another model or service with the same recording.",
-      "leftTheirs": "No setting here is likely to shorten the delay further. Record again when the other side speaks in shorter sentences, or try another model or service with the same recording."
+      "leftTheirs": "No setting here is likely to shorten the delay further. Record again when the other side speaks in shorter sentences, or try another model or service with the same recording.",
+      "turnedOffBefore": "Turned off before this try.",
+      "appliedBefore": "Changed to {{value}} before this try.",
+      "openLineUp": "Open the line-up"
     },
     "link": {
       "what": "Trial: see where the delay comes from"
@@ -3013,7 +3016,8 @@
       "nothing": "Nothing",
       "gapOf": "silent for {{n}} s",
       "about": "about {{n}} s",
-      "shared": "One try was cut short, so those of recording {{letter}} are compared over the first {{n}} s."
+      "stretch": "first {{time}}",
+      "beside": "Try {{n}} over the same first {{time}}"
     }
   }
 }

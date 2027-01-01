@@ -21,13 +21,15 @@ import type { OpenSource } from '../lib/session/source';
 import { legSpeaks, type Refusal } from '../lib/session/shape';
 import type { RunShape } from '../lib/session/types';
 import { baseLang } from '../lib/segmentation/sentenceEnd';
-import { polishes, settingId, tunableSettings, type TunableSetting } from '../lib/trial/sharedSettings';
+import { flat, LANGUAGES } from '../lib/trial/changes';
+import { listedSettings, polishes, settingId, storedAt, tunableSettings, type TunableSetting } from '../lib/trial/sharedSettings';
 import { createTrialSession, type TrialSession } from '../lib/trial/session';
 import type { TryPlan } from '../lib/trial/types';
 import { onThisComputer } from '../lib/textModel/address';
 import useAudioStore from '../stores/audioStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
+import { useSettingsStore } from '../stores/settingsStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { getEnvironment } from '../utils/environment';
 import { prepareSpeechOptimize } from './loadStores';
@@ -86,24 +88,21 @@ function stagesIn(shape: RunShape, side: LegName): TryPlan['stages'] {
   })) as Record<RunStage, string>;
 }
 
-/** `settings` without what `listed` names: of a setting stored as an object only its member, as the others are not listed. */
-function unlisted(settings: unknown, listed: readonly TunableSetting[]): unknown[] {
-  const left = Object.entries((settings ?? {}) as object).flatMap(([key, value]) => {
-    const own = listed.filter((s) => s.key === key);
-    if (own.length === 0) return [[key, value]];
-    if (own.some((s) => s.member === undefined)) return [];
-    return [[key, Object.entries((value ?? {}) as object).filter(([member]) => !own.some((s) => s.member === member))]];
-  });
-  return left.sort(([a], [b]) => (a < b ? -1 : 1));
-}
-
-/** The settings a try is not read by one by one: those of its services that are not in `tunable`, turn detection's, and the languages. */
-function restOf(shape: RunShape, side: LegName, tunable: readonly TunableSetting[]): string {
-  const own = providersIn(planForLeg(shape, side)).map((provider) => [
-    provider.id, unlisted(accountOf(shape, provider).settings, tunable.filter(({ owner }) => owner.kind === 'provider' && owner.id === provider.id)),
-  ]);
-  const detected = tunable.filter(({ owner }) => owner.kind === 'turn-detection');
-  return JSON.stringify([shape.pair, own, detected.length > 0 ? unlisted(shape.shared.turnDetection, detected) : null]);
+/** What is stored now of everything a try of this side runs with, and what the latency settings in it are called; see `TryPlan.stored`. */
+function storedIn(shape: RunShape, side: LegName): Required<Pick<TryPlan, 'stored' | 'described'>> {
+  const stored: Record<string, Record<string, string | number | boolean>> = { [LANGUAGES]: flat(shape.pair) };
+  for (const provider of providersIn(planForLeg(shape, side))) stored[provider.id] = flat(accountOf(shape, provider).settings);
+  const described: Record<string, Pick<TunableSetting, 'labelKey' | 'values'>> = {};
+  for (const { setting } of listedSettings(shape, side)) {
+    const { owner, key } = storedAt(setting);
+    if (setting.owner.kind === 'turn-detection') stored[owner] ??= flat(shape.shared.turnDetection);
+    (stored[owner] ??= {})[key] = setting.value;
+    described[`${owner}.${key}`] = { labelKey: setting.labelKey, values: setting.values };
+  }
+  const { optimizeModel: model } = shape;
+  // By its service, so that another one, which is named, is not another model too. Never the whole target: it holds the key.
+  if (model && polishes(shape, side)) stored[`polish:${useSettingsStore.getState().optimizeSpeechProvider}`] = flat({ prompt: shape.optimizePrompt, ...('model' in model ? { model: model.model, reasoning: model.reasoning } : {}) });
+  return { stored, described };
 }
 
 function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) => TryPlan {
@@ -126,8 +125,7 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
       polish: polishes(shape, side),
       turnMode: shape.turnMode,
       settings,
-      described: Object.fromEntries(tunable.map((s) => [settingId(s), { labelKey: s.labelKey, values: s.values }])),
-      rest: restOf(shape, side, tunable),
+      ...storedIn(shape, side),
     };
   };
 }
@@ -273,7 +271,7 @@ export function trialSides(): readonly LegName[] {
 }
 
 /** What a try of one side would run with now. */
-export interface TrialNow extends Pick<TryPlan, 'stages' | 'turnMode'> {
+export interface TrialNow extends Required<Pick<TryPlan, 'stages' | 'turnMode' | 'stored' | 'described'>> {
   settings: readonly TunableSetting[];
   /** 'twice': both sides are open, each on a connection of its own. */
   billed: 'no' | 'once' | 'twice';
@@ -286,17 +284,29 @@ function legBilled(shape: RunShape, leg: LegName): boolean {
   return polishes(shape, leg) && optimizeModel !== undefined && !('baseUrl' in optimizeModel && optimizeModel.baseUrl !== undefined && onThisComputer(optimizeModel.baseUrl));
 }
 
+/**
+ * Whether both sides go over one connection: chosen, in a service that offers it, where it also translates what it
+ * hears and the two sides ask for the same. Otherwise each side opens its own, whatever the setting says.
+ */
+function oneConnection(shape: RunShape): boolean {
+  // The services that can carry both sides at once name the choice so.
+  const { bothModeSharedSession: chosen } = (transcriptionAccount(shape).settings ?? {}) as { bothModeSharedSession?: unknown };
+  const { transcription, translation } = shape.plan.byStage;
+  return (chosen === true || (chosen !== undefined && shape.faceToFace === true))
+    && translation?.provider.id === transcription.provider.id
+    && legTranslates(shape, 'speaker') === legTranslates(shape, 'participant');
+}
+
 /** Null while the plan is not known, or for a side it does not run. */
 export function trialNow(side: LegName): TrialNow | null {
   const shape = readShapeFromStores(currentAuth() ?? { signedIn: false, getToken: async () => null });
   if (!shape?.legs.includes(side)) return null;
   const paid = shape.legs.filter((leg) => legBilled(shape, leg)).length;
-  // The services that carry both sides on one connection name the choice so.
-  const shared = (transcriptionAccount(shape).settings as { bothModeSharedSession?: unknown } | undefined)?.bothModeSharedSession === true;
   return {
     stages: stagesIn(shape, side),
     turnMode: shape.turnMode,
     settings: tunableSettings(shape, side),
-    billed: paid === 0 ? 'no' : paid === 1 || shared ? 'once' : 'twice',
+    ...storedIn(shape, side),
+    billed: paid === 0 ? 'no' : paid === 1 || oneConnection(shape) ? 'once' : 'twice',
   };
 }

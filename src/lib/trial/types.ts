@@ -59,10 +59,13 @@ export interface TryPlan {
   polish: boolean;
   turnMode: TurnMode;
   settings: Readonly<Record<string, string | number | boolean>>;
-  /** What a value in `settings` is called and counted in, so that a try can be read once its setting is no longer in effect. */
+  /**
+   * The settings as they were stored, in effect or not, by who owns them: each service that ran, turn detection where it
+   * cuts, the shared ones, the languages. So two tries differ only where something was changed. No key is ever here.
+   */
+  stored?: Readonly<Record<string, Readonly<Record<string, string | number | boolean>>>>;
+  /** What the latency settings in `stored` are called and counted in, in effect or not, by 'owner.key'. */
   described?: Readonly<Record<string, Pick<LatencySetting, 'labelKey' | 'values'>>>;
-  /** Every other setting of the services that ran, and the languages, as one string: it only tells whether two tries differ there. */
-  rest?: string;
 }
 
 /** One run over a recording. Its times are run clock ms, but `ranMs`. */

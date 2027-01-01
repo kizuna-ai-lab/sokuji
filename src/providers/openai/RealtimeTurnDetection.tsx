@@ -58,8 +58,8 @@ export function RealtimeTurnDetectionControls({ settings, update, disabled = fal
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.turnDetectionTooltip')} position="top">{helpIcon}</Tooltip>
-        <TrialLink />
       </h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="turn-detection-options">
           {TURN_DETECTION_MODES.map((mode) => (

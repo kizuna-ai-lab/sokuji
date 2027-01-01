@@ -1213,6 +1213,23 @@ $lineup-rows-min: 600px;
   .settings-section > h2 + .setting-item:has(> :is(select, input, .turn-detection-options, .toggle-switch-component, .voice-picker, .model-selection-container):first-child) {
     grid-column: 2;
   }
+  // The way to the Trial tab, beside the title in both of its forms; the rows after it are as they were.
+  .settings-section:has(> .trial-way) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+    > * { flex: 0 0 100%; min-width: 0; }
+    > h2 { flex: 0 1 auto; }
+    > h2:has(> .vad-settings__restore) { flex-grow: 1; }
+    > .trial-way { flex: none; padding-top: 10px; }
+  }
+  .settings-section > h2:has(+ .trial-way + .setting-item > .turn-detection-options:first-child) {
+    padding: 9px 0;
+    font-size: 13px; color: vars.$text-primary;
+    + .trial-way { padding: 0; }
+    + .trial-way + .setting-item { flex: 1 1 auto; }
+  }
   h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; font-size: 13px; font-weight: vars.$weight-semibold; }
   .setting-item { margin: 0; }
   .stage-part__acts { grid-column: 1; margin: 0; padding-bottom: 9px; font-size: 12px; color: vars.$text-muted; }

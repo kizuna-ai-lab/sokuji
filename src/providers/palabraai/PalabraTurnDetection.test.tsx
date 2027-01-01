@@ -23,7 +23,7 @@ describe('PalabraTurnDetectionControls', () => {
   it('draws the threshold slider under the VAD heading, from 0.3 to 2.0 (ruling 10), writing a number', () => {
     const update = vi.fn();
     const { container } = render(<PalabraTurnDetectionControls settings={PALABRA_DEFAULTS} update={update} />);
-    expect(container.querySelector('#palabra-vad-section h2')?.textContent).toBe('VAD SettingsTrial');
+    expect(container.querySelector('#palabra-vad-section h2')?.textContent).toBe('VAD Settings');
     const threshold = screen.getByLabelText('Silence Threshold') as HTMLInputElement;
     expect([threshold.min, threshold.max, threshold.step, threshold.value]).toEqual(['0.3', '2', '0.01', '0.7']);
     expect(screen.getByText('0.70s')).toBeInTheDocument();

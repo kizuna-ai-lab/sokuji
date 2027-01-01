@@ -369,6 +369,7 @@ $narrow: 599px;
 
 .config-section.trial-tab .trial-title { margin: 0; padding: 0; font-size: 13px; font-weight: vars.$weight-semibold; color: vars.$text-secondary; }
 
+.trial-tries { container: trial / inline-size; }
 .trial-next, .trial-tries { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid vars.$border-subtle; }
 .trial-next__row {
   display: flex;
@@ -386,7 +387,16 @@ $narrow: 599px;
   th, td { padding: 6px 8px; text-align: start; vertical-align: top; white-space: nowrap; }
   th { font-weight: vars.$weight-medium; color: vars.$text-muted; }
   tbody tr { border-top: 1px solid vars.$border-subtle; cursor: pointer; &:hover { background: vars.$bg-hover; } }
+  // What changed, on a line of its own: only where the table has no room for it.
+  &__below { display: none; }
+  tbody .trial-tries__beside { border-top: none; color: vars.$text-muted; cursor: default; &:hover { background: none; } td { padding-top: 0; white-space: normal; } }
   tr.is-shown { background: color-mix(in srgb, vars.$color-primary 12%, transparent); }
   &__changed { min-width: 140px; white-space: normal !important; }
   &__mark { display: block; color: vars.$text-muted; }
+  @container trial (max-width: #{$narrow}) {
+    th, td { padding: 6px 4px; white-space: normal; }
+    .trial-link { white-space: nowrap; }
+    &__changed { display: none; }
+    tbody .trial-tries__below { display: table-row; border-top: none; color: vars.$text-secondary; td { padding-top: 0; } }
+  }
 }

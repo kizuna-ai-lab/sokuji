@@ -43,7 +43,7 @@ export function TrialTab() {
   return (
     <div className="config-section trial-tab" id="trial-section">
       <p className="settings-page__intro">{t('trial.intro', 'Record something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
-      <TrialControls focus={focus} main={next === null} />
+      <TrialControls focus={focus} main={next === null || next.kind === 'none'} />
       {failed && <TrialNotice notice={failed} />}
       {/* No component is given the recording itself: React's development build reads every sample of a changed prop. */}
       {shown && <TryView t={shown.t} running={shown.running} timeline={timelineOf(shown.t, shown.recording)} said={peaksOf(shown.recording)} />}

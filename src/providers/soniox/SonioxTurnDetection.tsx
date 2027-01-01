@@ -27,7 +27,8 @@ export function SonioxTurnDetectionControls({ settings, update, disabled = false
   };
   return (
     <div className="settings-section" id="soniox-endpoint-section">
-      <h2>{t('settings.sonioxEndpointTuning', 'Endpoint Detection Tuning')}<TrialLink /></h2>
+      <h2>{t('settings.sonioxEndpointTuning', 'Endpoint Detection Tuning')}</h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="setting-label">
           <span>

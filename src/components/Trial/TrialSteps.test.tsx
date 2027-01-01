@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { PreviewClip } from '../../lib/audio/previewClip';
 import type { RunState } from '../../lib/session/types';
-import type { TunableSetting } from '../../lib/trial/sharedSettings';
+import { storedAt, type TunableSetting } from '../../lib/trial/sharedSettings';
 import type { Recording, TrialState, Try, TryPlan } from '../../lib/trial/types';
 
 const env = vi.hoisted(() => ({
@@ -60,7 +60,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { TrialTab } from './TrialTab';
-import { resetTrialView } from './useTrial';
+import { resetTrialView, useTrialView } from './useTrial';
 
 const IDLE: TrialState = { phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null };
 let trial: { state: StoreApi<TrialState>; runner: { state: StoreApi<RunState> }; again: ReturnType<typeof vi.fn>; record: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn> };
@@ -73,9 +73,19 @@ const of = (s: Partial<TunableSetting>): TunableSetting => ({
 const WAIT = of({ key: 'speechWaitMs', governs: 'wait', value: 1600, stage: 'speech', target: 'voice-settings', labelKey: 'settings.sonioxSpeechWait', values: range(0, 2000, 100, 'ms') });
 const SPEED = of({ key: 'autoMaxSpeed', owner: { kind: 'playback' }, governs: 'speed', faster: 'higher', value: 1.5, stage: 'speech', target: 'speech-speed', labelKey: 'audioPanel.speedMax', values: range(1.1, 2, 0.1, 'x') });
 const idOf = ({ owner, key }: TunableSetting) => (owner.kind === 'provider' ? `${owner.id}.${key}` : key);
-const ranWith = (settings: readonly TunableSetting[]): Pick<TryPlan, 'settings' | 'described' | 'tunes'> => ({
+/** As the plan of a try has them, where nothing but `settings` is stored. */
+const storedOf = (settings: readonly TunableSetting[]): Pick<TryPlan, 'stored' | 'described'> => {
+  const stored: Record<string, Record<string, TunableSetting['value']>> = {};
+  const described: NonNullable<TryPlan['described']> = Object.fromEntries(settings.map((s) => {
+    const { owner, key } = storedAt(s);
+    (stored[owner] ??= {})[key] = s.value;
+    return [`${owner}.${key}`, { labelKey: s.labelKey, values: s.values }];
+  }));
+  return { stored, described };
+};
+const ranWith = (settings: readonly TunableSetting[]): Pick<TryPlan, 'settings' | 'stored' | 'described' | 'tunes'> => ({
   settings: Object.fromEntries(settings.map((s) => [idOf(s), s.value])),
-  described: Object.fromEntries(settings.map((s) => [idOf(s), { labelKey: s.labelKey, values: s.values }])),
+  ...storedOf(settings),
   tunes: [...new Set(settings.map((s) => s.governs))],
 });
 
@@ -131,7 +141,7 @@ function shown(...tries: Made[]) {
   const made = (tries.length > 0 ? tries : [{}]).map((m, i) => make(i + 1, m));
   const last = made[made.length - 1].t;
   const listed = tries[tries.length - 1]?.settings ?? [of({}), WAIT, SPEED];
-  env.now = () => ({ stages: last.plan.stages, turnMode: last.plan.turnMode, settings: inEffect(listed), billed: 'no' });
+  env.now = () => ({ stages: last.plan.stages, turnMode: last.plan.turnMode, settings: inEffect(listed), ...storedOf(inEffect(listed)), billed: 'no' });
   const recordings = [...new Map(made.map(({ t, recording }) => [t.recordingId, { ...recording, id: t.recordingId }])).values()];
   trial.state.setState({ recording: recordings[recordings.length - 1], recordings, tries: made.map(({ t }) => t) });
   return { ...render(<TrialTab />), made };
@@ -205,6 +215,36 @@ describe('what to change next', () => {
     expect(next()).toHaveTextContent(/settings have changed since this try/);
   });
 
+  it('another voice or language in the same service: no hint from the try, but to try again', () => {
+    shown();
+    const now = env.now!('speaker') as Pick<TryPlan, 'stored'>;
+    env.now = () => ({ ...now, stored: { ...now.stored, soniox: { ...now.stored!.soniox, voice: 'other' } } });
+    const { t } = make(1, { plan: { stored: { ...now.stored, soniox: { ...now.stored!.soniox, voice: 'one' } } } });
+    set({ tries: [t] });
+    expect(next()).toHaveTextContent(/settings have changed since this try/);
+  });
+
+  it('once the next try shows what the change did, it can still be taken back', () => {
+    shown();
+    fireEvent.click(button('Change to 2.5 s', next()));
+    set({ tries: [...trial.state.getState().tries, make(2, { settings: [of({ value: 2500 }), WAIT, SPEED] }).t] });
+    expect(next()).toHaveTextContent(/Wait before speaking/);
+    expect(next()).toHaveTextContent(/Max Pause Before Finalizing Changed to 2\.5 s before this try/);
+    fireEvent.click(button('Undo', next()));
+    expect(stored().endpointMaxDelayMs).toBe(2000);
+    expect(next()).toHaveTextContent(/settings have changed since this try/);
+    expect(within(next()).queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('also after a try that tells nothing, until the user changed it on', () => {
+    shown();
+    fireEvent.click(button('Change to 2.5 s', next()));
+    set({ tries: [...trial.state.getState().tries, make(2, { settings: [of({ value: 2500 }), WAIT, SPEED], change: () => ({ disturbed: 'late' }) }).t] });
+    expect(button('Undo', next())).toBeEnabled();
+    act(() => { useProviderStore.getState().updateSettings(sonioxProvider, { endpointMaxDelayMs: 900 }); });
+    expect(screen.queryByRole('region', { name: /^Next step/ })).toBeNull();
+  });
+
   it('another model or service: opens the stage that took longest', () => {
     shown({ name: 'separate-stages', settings: [] });
     expect(next()).toHaveTextContent(/Another model or service may be faster/);
@@ -217,6 +257,8 @@ describe('what to change next', () => {
     expect(next()).toHaveTextContent(/shorter sentences/);
     fireEvent.click(button('Record again', next()));
     expect(trial.record).toHaveBeenCalledWith('speaker');
+    fireEvent.click(button('Open the line-up', next()));
+    expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
   });
 
   it('of the other side it never says that I speak', () => {
@@ -266,14 +308,24 @@ describe('the tries beside each other', () => {
     expect(within(screen.getByRole('table')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Try 5', 'Try 4', 'Try 3', 'Try 2', 'Try 1']);
   });
 
+  it('another speech mode, or text only, is all that changed: the settings that stop or start to count were not', () => {
+    const both = storedOf([of({}), WAIT, SPEED]);
+    shown(
+      { plan: both }, { settings: [WAIT, SPEED], plan: { ...both, turnMode: 'push-to-talk' } }, { plan: both },
+      { settings: [of({})], plan: { ...both, speaks: false } }, { plan: { ...both, speaks: true } },
+    );
+    expect([2, 3, 4, 5].map((n) => cells(n)['What changed'])).toEqual(['Push-to-Talk', 'Auto', 'Text only', 'Spoken']);
+  });
+
   it('a change in settings that are not listed is not called nothing', () => {
-    shown({ plan: { rest: 'a' } }, { plan: { rest: 'b' } });
+    shown({ plan: { stored: { soniox: { voice: 'a' } } } }, { plan: { stored: { soniox: { voice: 'b' } } } });
     expect(cells(2)['What changed']).toBe('Other settings');
   });
 
   it('polish turned off, and the side', () => {
     const POLISH = of({ key: 'optimizeSpeechProvider', owner: { kind: 'polish' }, governs: 'polish', value: 'openai_text', stage: 'translation', labelKey: 'settingsPage.lineup.stages.optimize', values: { kind: 'choice', slowToFast: ['openai_text', ''] } });
-    shown({ settings: [] }, { settings: [POLISH], plan: { polish: true } }, { settings: [] }, { settings: [], change: () => ({ side: 'participant' }) });
+    const OFF = { ...POLISH, value: '' };
+    shown({ settings: [OFF] }, { settings: [POLISH], plan: { polish: true } }, { settings: [OFF] }, { settings: [OFF], change: () => ({ side: 'participant' }) });
     expect(cells(2)['What changed']).toBe('Polish: OpenAI Text Model');
     expect(cells(3)['What changed']).toBe('Polish: Off');
     expect(cells(4)['What changed']).toBe('What the other side says');
@@ -287,23 +339,38 @@ describe('the tries beside each other', () => {
     expect(cells(2).Recording).toBe('B');
   });
 
+  /** The line under a try that was cut short: the one before it, as far as both ran. */
+  const beside = () => screen.queryAllByText(/over the same first/).map((cell) => [...cell.parentElement!.children].map((c) => c.textContent));
+  const short: Made = { change: () => ({ end: 'stopped', ranMs: 2500 }) };
+
   it('tries cut short are compared over the shared stretch', () => {
-    const whole = shown({}, {});
-    const full = cells(1);
-    const second = trial.state.getState().tries[1];
-    whole.unmount();
-    // Stopped before the last sentence.
-    set({ tries: [trial.state.getState().tries[0], { ...second, end: 'stopped', ranMs: 2500 }] });
-    render(<TrialTab />);
-    expect(Number(cells(1).Cuts)).toBeLessThan(Number(full.Cuts));
-    expect(cells(1).Cuts).toBe(cells(2).Cuts);
-    expect(cells(1)['After you stop']).toBe('–');
-    expect(screen.getByText(/compared over the first 2\.6 s/)).toBeTruthy();
+    shown({}, {}, short);
+    // Those that finished have all their numbers, whatever came after them.
+    expect(cells(1)).toMatchObject({ Cuts: '2', 'After you stop': expect.stringMatching(/\d s$/) });
+    expect(cells(2)).toMatchObject({ ...cells(1), Try: 'Try 2', 'What changed': 'Nothing' });
+    expect(cells(3)).toMatchObject({ Cuts: '1', 'After you stop': '–' });
+    expect(beside()).toEqual([['Try 2 over the same first 2.6 s', '', '1', cells(3).First, cells(3).Average, '–']]);
+  });
+
+  it('a try that finished after one cut short keeps its full numbers', () => {
+    shown(short, {});
+    expect(cells(2)).toMatchObject({ Cuts: '2', 'After you stop': expect.stringMatching(/\d s$/) });
+    expect(beside()).toEqual([]);
+  });
+
+  it('two cut short: as far as both ran; a failed one is neither compared nor compared with', () => {
+    shown(short, { change: () => ({ end: 'limit', ranMs: 5900 }) });
+    expect(cells(2)).toMatchObject({ Try: 'Try 2Not finishedfirst 2.6 s', Cuts: '1' });
+    expect(beside()).toHaveLength(1);
+    cleanup();
+    shown({}, { change: () => ({ end: 'failed', ranMs: 2500 }) }, short);
+    expect(cells(1).Cuts).toBe('2');
+    expect(beside().map(([name]) => name)).toEqual(['Try 1 over the same first 2.6 s']);
   });
 
   it('a finished try does not shorten a slower one', () => {
     shown({}, { change: (t) => ({ ranMs: t.ranMs - 1000 }) });
-    expect(screen.queryByText(/compared over/)).toBeNull();
+    expect(beside()).toEqual([]);
   });
 
   it('push modes add the time after the release, and a stream its longest silence', () => {
@@ -332,10 +399,13 @@ describe('the tries beside each other', () => {
 
   it('Delete clears everything', () => {
     shown({}, {});
+    act(() => { useTrialView.setState({ side: 'participant' }); });
     fireEvent.click(button('Delete'));
     expect(trial.clear).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('table')).toBeNull();
     expect(button('Record')).toBeTruthy();
+    // What was chosen to try is no try.
+    expect(useTrialView.getState().side).toBe('participant');
   });
 
   it('nothing is deleted under a running try', () => {
@@ -375,6 +445,16 @@ describe('hearing a try', () => {
     await act(async () => { sound.shots[0].end(); });
     expect(head()).toBeNull();
     expect(button('Hear this try')).toBeTruthy();
+  });
+
+  it('a clip is heard where the timeline has it: a chunk after the time since the first was sent', async () => {
+    const { made } = shown(withSound);
+    const { recording } = made[0];
+    set({ recordings: [{ ...recording, id: made[0].t.recordingId, pcm: new Int16Array(recording.pcm.length) }] });
+    await hear();
+    const { chunkMs } = made[0].t;
+    expect(chunkMs).toBeGreaterThan(0);
+    expect(sound.shots[0].clip.audio.findIndex((x) => x !== 0)).toBe(24 * (500 + chunkMs));
   });
 
   it('a second press stops it', async () => {
