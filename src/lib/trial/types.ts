@@ -80,9 +80,11 @@ export interface TrialState {
   phase: 'idle' | 'connecting' | 'recording' | 'replaying' | 'finishing';
   /** The last finished recording: what `again()` replays. */
   recording: Recording | null;
+  /** What the kept tries ran over, and `recording`, oldest first: every try in `tries` finds its own here. */
+  recordings: readonly Recording[];
   /** Oldest first. */
   tries: readonly Try[];
-  /** The try that runs, once its recording started. */
+  /** The try that runs, once its recording started; after a failure the try as it ended, until the run has closed. */
   live: Try | null;
   problem: 'nothing-heard' | null;
 }

@@ -113,12 +113,19 @@ function sourceOf(core: SourceCore, begin: () => void): Source {
   };
 }
 
+export interface LiveSource extends TrialSource {
+  /** What was recorded so far, on its own. */
+  take(): Int16Array;
+  /** The same without a copy, for a look while it records: a view that later sound does not change. */
+  peek(): Int16Array;
+}
+
 /** `inner`, teed into a recording of at most `maxMs`. `take()` gives what was recorded so far, also after a stop or an end. */
-export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = {}): TrialSource & { take(): Int16Array } {
+export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = {}): LiveSource {
   const max = samplesIn(o.maxMs ?? MAX_RECORDING_MS);
   const finish = createFinish();
-  /** Joined only by `take()`: growing one buffer per chunk would copy five minutes thousands of times. */
-  const kept: Int16Array[] = [];
+  /** Doubled when full: growing it per chunk would copy five minutes thousands of times. */
+  let kept = new Int16Array(0);
   let length = 0;
   let startedAt: number | null = null;
   /** The source's last chunk: the silence takes its size, and goes on from its time. */
@@ -168,7 +175,12 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
     startedAt ??= chunkAt;
     // A copy: an adapter may transfer the chunk's buffer to a worker.
     const part = pcm.slice(0, max - length);
-    kept.push(part);
+    if (length + part.length > kept.length) {
+      const larger = new Int16Array(Math.min(max, Math.max(length + part.length, kept.length * 2)));
+      larger.set(kept.subarray(0, length));
+      kept = larger;
+    }
+    kept.set(part, length);
     length += part.length;
     if (part.length === pcm.length) {
       core.deliver(pcm);
@@ -192,15 +204,8 @@ export function liveSource(inner: Source, clock: Clock, o: { maxMs?: number } = 
     finish: end,
     onFinished: finish.onFinished,
     lateMs: () => 0,
-    take() {
-      const pcm = new Int16Array(length);
-      let at = 0;
-      for (const part of kept) {
-        pcm.set(part, at);
-        at += part.length;
-      }
-      return pcm;
-    },
+    take: () => kept.slice(0, length),
+    peek: () => kept.subarray(0, length),
   };
 }
 
