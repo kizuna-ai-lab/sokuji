@@ -4,9 +4,12 @@ import { useTurnModeStore } from '../../../stores/turnModeStore';
 import { isModifierKey } from '../../../lib/turn/pushKey';
 import { isExtension } from '../../../utils/environment';
 
-/** What the focus is on has its own use for the key: text is typed into it, or Space toggles it. A slider has none. */
-const usesKey = (el: Element | null): boolean =>
-  (el instanceof HTMLInputElement && el.type !== 'range') || el?.tagName === 'TEXTAREA' || el?.getAttribute('contenteditable') === 'true';
+/** The keys that move a slider, by their `KeyboardEvent.key`: the number pad has them too. */
+const SLIDER_KEYS: ReadonlySet<string> = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
+
+/** What the focus is on has its own use for the key: text is typed into it, Space toggles it, or an arrow moves it. A slider has none for any other key. */
+const usesKey = (el: Element | null, key: string): boolean =>
+  (el instanceof HTMLInputElement && (el.type !== 'range' || SLIDER_KEYS.has(key))) || el?.tagName === 'TEXTAREA' || el?.getAttribute('contenteditable') === 'true';
 
 /**
  * The footer's push-to-talk hold, on the push key the user picked (Space unless changed), over the runner's
@@ -55,7 +58,7 @@ export function usePushToTalk({ enabled: wanted, press, release, inSettings = fa
     // is a shortcut, not a hold.
     const modifierKey = isModifierKey(pushKey);
     const down = (e: KeyboardEvent) => {
-      if (usesKey(document.activeElement) || e.code !== pushKey || e.repeat) return;
+      if (usesKey(document.activeElement, e.key) || e.code !== pushKey || e.repeat) return;
       if (!modifierKey && (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)) return;
       // Whatever the key, the press holds the turn and does nothing else: Space no longer scrolls, a letter no longer
       // reaches a focused button.

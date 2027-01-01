@@ -39,6 +39,34 @@ describe('usePushToTalk', () => {
     document.body.removeChild(input);
   });
 
+  it('on a focused slider: holds on a key it has no use for, and leaves it those that move it', () => {
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    document.body.appendChild(slider);
+    slider.focus();
+    const press = vi.fn();
+    try {
+      renderHook(() => usePushToTalk({ enabled: true, press, release: vi.fn() }));
+      for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
+        act(() => { useTurnModeStore.setState({ pushKey: code }); });
+        // Not prevented: the slider moves.
+        act(() => { expect(fireEvent.keyDown(slider, { code, key: code })).toBe(true); });
+      }
+      expect(press).not.toHaveBeenCalled();
+      // Anywhere else the same key holds.
+      slider.blur();
+      act(() => { fireEvent.keyDown(window, { code: 'PageDown', key: 'PageDown' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+      slider.focus();
+      act(() => { useTurnModeStore.setState({ pushKey: 'Space' }); });
+      act(() => { fireEvent.keyDown(slider, { code: 'Space', key: ' ' }); });
+      expect(press).toHaveBeenCalledTimes(2);
+    } finally {
+      act(() => { useTurnModeStore.setState({ pushKey: 'Space' }); });
+      document.body.removeChild(slider);
+    }
+  });
+
   it('holds on the key the user picked instead of Space, and only on it', () => {
     useTurnModeStore.setState({ pushKey: 'ControlRight' });
     try {
