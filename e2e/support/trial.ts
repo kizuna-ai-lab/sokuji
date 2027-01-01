@@ -25,7 +25,7 @@ export interface ReadTrial {
 export async function readTrial(page: Page): Promise<ReadTrial> {
   return page.evaluate(() => {
     interface Hook { memoizedState: unknown; next: Hook | null }
-    interface Fiber { memoizedState: Hook | null; return: Fiber | null }
+    interface Fiber { memoizedState: Hook | null; return: Fiber | null; child: Fiber | null; sibling: Fiber | null; stateNode: unknown }
     const el = document.querySelector('.trial-controls');
     const key = el && Object.keys(el).find((k) => k.startsWith('__reactFiber$'));
     if (!key) throw new Error('The Trial tab is not open.');
@@ -35,7 +35,14 @@ export async function readTrial(page: Page): Promise<ReadTrial> {
       for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       return btoa(text);
     };
-    for (let fiber = (el as unknown as Record<string, Fiber>)[key] as Fiber | null; fiber; fiber = fiber.return) {
+    // React keeps two trees and the element may point into the older one: go down from the root's current tree instead.
+    let top = (el as unknown as Record<string, Fiber>)[key];
+    while (top.return) top = top.return;
+    const left: (Fiber | null)[] = [(top.stateNode as { current: Fiber }).current];
+    while (left.length > 0) {
+      const fiber = left.pop();
+      if (!fiber) continue;
+      left.push(fiber.sibling, fiber.child);
       for (let hook = fiber.memoizedState; hook && typeof hook === 'object' && 'next' in hook; hook = hook.next) {
         const s = hook.memoizedState as { phase?: string; problem?: string | null; tries?: never[]; recordings?: never[] } | null;
         if (!s || typeof s !== 'object' || !Array.isArray(s.tries) || !Array.isArray(s.recordings)) continue;

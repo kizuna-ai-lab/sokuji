@@ -42,6 +42,7 @@ export function useNextStep(): Next | null {
   }, [t, now, recording, tries, recordings]);
   const differs = t !== null && now !== null && (!ranWith(t, now.settings) || changesBetween(t.plan, now).other
     || Object.entries(now.stages).some(([stage, unit]) => t.plan.stages[stage as keyof Try['plan']['stages']] !== unit)
+    || now.speaks !== t.plan.speaks
     // The other side holds no key.
     || (t.side === 'speaker' && now.turnMode !== t.plan.turnMode));
   useEffect(() => { if (t && hint && !differs) keepHint(t.id, hint); }, [t, hint, differs]);

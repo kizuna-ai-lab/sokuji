@@ -265,6 +265,25 @@ describe('recording and running', () => {
     expect(count()).toBeGreaterThan(0);
   });
 
+  it('a running try is followed until the user looks at an earlier place, and another width changes nothing of that', () => {
+    let resized = () => {};
+    vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { resized = f; } observe() {} unobserve() {} disconnect() {} });
+    try {
+      render(<TrialTab />);
+      const f = live('soniox-cut', 'recording');
+      trial.soFar = { ...recordingWith([[500, 2500]], 101_000), id: f.recording.id };
+      act(() => { vi.advanceTimersByTime(100_000); });
+      const scroller = screen.getByTestId('trial-scroll');
+      expect(scroller.scrollLeft).toBeGreaterThan(0);
+      scroller.scrollLeft = 0;
+      fireEvent.scroll(scroller);
+      Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: 1200 });
+      act(() => resized());
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(scroller.scrollLeft).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
   it('counts down over the last 15 s of a recording', () => {
     render(<TrialTab />);
     live('soniox-cut', 'recording');
@@ -302,12 +321,31 @@ describe('recording and running', () => {
 
   it("a start that failed shows the run's own notice, and one with a try shows it once", () => {
     const notice = { code: 'x-unknown', message: 'The key was refused.', severity: 'error' };
-    trial.runner.state.setState({ phase: 'idle', lastEnd: { reason: 'start_failed', notice } } as never);
+    trial.state.setState({ failure: notice as never });
     const { unmount } = render(<TrialTab />);
     expect(screen.getByText('The key was refused.')).toBeTruthy();
     unmount();
+    trial.state.setState({ failure: undefined });
     shown('soniox-cut', () => ({ end: 'failed', notice: notice as never }));
     expect(screen.getAllByText('The key was refused.')).toHaveLength(1);
+  });
+
+  it("a failed try's notice is gone from a better one, and with the tries", () => {
+    const notice = { code: 'x-unknown', message: 'The key was refused.', severity: 'error' };
+    trial.runner.state.setState({ phase: 'idle', lastEnd: { reason: 'leg-failed', notice } } as never);
+    const f = fixture('soniox-cut');
+    trial.state.setState({ recording: f.recording, recordings: [f.recording], tries: [f.try, { ...f.try, id: f.try.id + 1, end: 'failed', notice: notice as never }] });
+    render(<TrialTab />);
+    expect(screen.getAllByText('The key was refused.')).toHaveLength(1);
+    act(() => { useTrialView.setState({ shown: { tryId: f.try.id, newest: f.try.id + 1 } }); });
+    expect(screen.queryByText('The key was refused.')).toBeNull();
+    set({ recording: null, recordings: [], tries: [] });
+    expect(screen.queryByText('The key was refused.')).toBeNull();
+  });
+
+  it.each([['quiet', true], ['stopped', false], ['limit', false], ['failed', false]] as const)('what came after the end is said of a try that ended by %s: %s', (end, said) => {
+    shown('soniox-cut', () => ({ end }));
+    expect(/more after you stop/.test(screen.getByTestId('trial-numbers').textContent!)).toBe(said);
   });
 
   it.each([['late', /computer was busy/], ['reconnect', /connection dropped/]] as const)('a try disturbed by %s says its times are doubtful', (disturbed, words) => {
@@ -369,7 +407,7 @@ describe('recording and running', () => {
   });
 
   it("a notice's Top up opens the billing page and is counted, as on the conversation page", () => {
-    trial.runner.state.setState({ phase: 'idle', lastEnd: { reason: 'refused', notice: { code: 'insufficient_balance', message: 'm' } } } as never);
+    trial.state.setState({ failure: { code: 'insufficient_balance', message: 'm' } as never });
     render(<TrialTab />);
     fireEvent.click(button('Top up'));
     expect(track).toHaveBeenCalledWith('top_up_clicked', { source: 'notice' });

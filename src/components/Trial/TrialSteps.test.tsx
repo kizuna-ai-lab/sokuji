@@ -142,7 +142,7 @@ function shown(...tries: Made[]) {
   const made = (tries.length > 0 ? tries : [{}]).map((m, i) => make(i + 1, m));
   const last = made[made.length - 1].t;
   const listed = tries[tries.length - 1]?.settings ?? [of({}), WAIT, SPEED];
-  env.now = () => ({ stages: last.plan.stages, turnMode: last.plan.turnMode, settings: inEffect(listed), ...storedOf(inEffect(listed)), billed: 'no' });
+  env.now = () => ({ stages: last.plan.stages, turnMode: last.plan.turnMode, speaks: last.plan.speaks, settings: inEffect(listed), ...storedOf(inEffect(listed)), billed: 'no' });
   const recordings = [...new Map(made.map(({ t, recording }) => [t.recordingId, { ...recording, id: t.recordingId }])).values()];
   trial.state.setState({ recording: recordings[recordings.length - 1], recordings, tries: made.map(({ t }) => t) });
   return { ...render(<TrialTab />), made };
@@ -224,6 +224,12 @@ describe('what to change next', () => {
     act(() => { useSettingsStore.setState({ textOnly: true }); });
     expect(next()).toHaveTextContent(/settings have changed since this try/);
     env.now = () => ({ ...now, turnMode: 'push-to-talk' });
+    act(() => { useSettingsStore.setState({ textOnly: false }); });
+    expect(next()).toHaveTextContent(/settings have changed since this try/);
+    env.now = () => now;
+    act(() => { useSettingsStore.setState({ textOnly: true }); });
+    expect(next()).not.toHaveTextContent(/settings have changed since this try/);
+    env.now = () => ({ ...now, speaks: false });
     act(() => { useSettingsStore.setState({ textOnly: false }); });
     expect(next()).toHaveTextContent(/settings have changed since this try/);
   });

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { soundSpans } from '../../src/lib/trial/speech';
 import { baseStorage, forgetSecrets, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
-import { enterSecret } from '../support/keys';
+import { enterSecret, sonioxKeyWorks } from '../support/keys';
 import { clip, say } from '../support/speech';
 import { expect, test } from '../support/test';
 import { again, openTrial, outputs, readTrial, record, samplesOf, tryOver, watchOutputs } from '../support/trial';
@@ -120,7 +120,7 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
     await enterSecret(page.getByPlaceholder('Soniox API key'), SONIOX_KEY);
     await page.getByRole('button', { name: 'Save and find its region' }).click();
-    await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
+    await sonioxKeyWorks(page);
     await page.keyboard.press('Escape');
     // Finding the key's region asks every region, and those it does not belong to refuse it.
     onlyErrors(sokuji, /status of 401/);
@@ -143,7 +143,7 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     await page.getByRole('button', { name: 'Soniox options' }).last().click();
     await page.getByRole('slider', { name: 'Wait before speaking' }).fill('200');
     await page.getByRole('tab', { name: 'Trial' }).click();
-    await again(page);
+    expect((await again(page)).end).toBe('quiet');
     const shortWait = await lasting(page, 'Waiting for more words');
     test.info().annotations.push({ type: 'waiting for more words', description: `${longWait} ms at 2.0 s, ${shortWait} ms at 0.2 s` });
     expect(shortWait, 'the lane follows the setting').toBeLessThan(longWait);

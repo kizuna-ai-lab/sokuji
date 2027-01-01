@@ -5,8 +5,6 @@
 import { ZoomIn, ZoomOut } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useStore } from 'zustand';
-import { getAppTrial } from '../../app/trial';
 import { realClock } from '../../lib/contract/clock';
 import { numbersOf } from '../../lib/trial/numbers';
 import type { Timeline as TrialTimeline } from '../../lib/trial/timeline';
@@ -28,10 +26,7 @@ import './Trial.scss';
 export function TrialTab() {
   const { t } = useTranslation();
   const shown = useShownTry();
-  const lastEnd = useStore(getAppTrial().runner.state, (s) => (s.phase === 'idle' ? s.lastEnd : undefined));
-  // A start that failed made no try to carry its notice.
-  const failed = lastEnd && lastEnd.reason !== 'user' && lastEnd.notice !== shown?.t.notice ? lastEnd.notice : undefined;
-  const { tries, recording } = useTrialState();
+  const { tries, recording, failure } = useTrialState();
   const next = useNextStep();
   const focus = useKeptFocus();
   const newest = tries[tries.length - 1]?.id;
@@ -44,7 +39,7 @@ export function TrialTab() {
     <div className="config-section trial-tab" id="trial-section">
       <p className="settings-page__intro">{t('trial.intro', 'Record something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
       <TrialControls focus={focus} main={next === null || next.kind === 'none'} />
-      {failed && <TrialNotice notice={failed} />}
+      {failure && <TrialNotice notice={failure} />}
       {/* No component is given the recording itself: React's development build reads every sample of a changed prop. */}
       {shown && <TryView t={shown.t} running={shown.running} timeline={timelineOf(shown.t, shown.recording)} said={peaksOf(shown.recording)} />}
       {next && <NextStep key={next.t.id} next={next} other={shown?.t.id !== next.t.id} focus={focus} />}
@@ -113,7 +108,7 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
   );
 }
 
-function NumbersLine({ timeline, t: { side }, running }: { timeline: TrialTimeline; t: Try; running: boolean }) {
+function NumbersLine({ timeline, t: { side, end }, running }: { timeline: TrialTimeline; t: Try; running: boolean }) {
   const { t, i18n } = useTranslation();
   const numbers = useMemo(() => numbersOf(timeline), [timeline]);
   const heard = timeline.lanes.includes('heard');
@@ -128,8 +123,8 @@ function NumbersLine({ timeline, t: { side }, running }: { timeline: TrialTimeli
   }
   if (longestGapMs !== null) said.push(t('trial.numbers.gap', 'longest silence in between {{n}} s', { n: n(longestGapMs) }));
   if (afterReleaseMs !== null) said.push(t('trial.numbers.afterRelease', '{{n}} s after you let go', { n: n(afterReleaseMs) }));
-  // Until the try is over, nobody has stopped.
-  if (afterStopMs !== null && !running) said.push(mine ? t('trial.numbers.afterStopMine', '{{n}} s more after you stop', { n: n(afterStopMs) }) : t('trial.numbers.afterStopTheirs', '{{n}} s more after they stop', { n: n(afterStopMs) }));
+  // Of a try that was cut short it would only say when.
+  if (afterStopMs !== null && !running && end === 'quiet') said.push(mine ? t('trial.numbers.afterStopMine', '{{n}} s more after you stop', { n: n(afterStopMs) }) : t('trial.numbers.afterStopTheirs', '{{n}} s more after they stop', { n: n(afterStopMs) }));
   if (said.length > 0) return <>{said.join(t('trial.numbers.separator', ', '))}</>;
   if (running) return <>{t('trial.numbers.nothingYet', 'nothing translated yet')}</>;
   return <>{heard ? t('trial.numbers.noneHeard', 'No translation was heard, so there are no numbers.') : t('trial.numbers.noneShown', 'No translation was shown, so there are no numbers.')}</>;

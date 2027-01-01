@@ -153,9 +153,9 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
     if (!whole) useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
   }, [pxPerMs, shown.id, whole, scroller]);
   // Another try starts at its beginning; coming back to the tab, or another width, keeps the place.
+  useLayoutEffect(() => { following.current = true; }, [shown.id, whole]);
   useLayoutEffect(() => {
     const { place: kept } = useTrialView.getState();
-    following.current = true;
     scrollTo(kept.tryId === shown.id && !whole ? kept.fromMs : 0);
   }, [shown.id, whole, scrollTo]);
   // A running try is followed, until the user looks at an earlier place.
