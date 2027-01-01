@@ -24,7 +24,7 @@ Measured for the mock-up (one synthetic Korean recording, one run per row, so ±
 | and voice speed 1.3× | 5.2 s |
 | and the same content said in shorter sentences | 3.5 s |
 
-These figures were worked out per phrase, outside the client; the panel's average is per row (§7.4), so the two are
+These figures were worked out per phrase, outside the client; the tab's average is per row (§7.4), so the two are
 not to be compared.
 
 The largest gain came from how the user speaks. So both loops matter: the same recording with other settings, and the
@@ -77,7 +77,32 @@ Everything below that is not in this table is a proposal.
 
 ## 5. What the user sees
 
-The entry is a "Trial" button (试说) beside the tabs of Settings › Session and audio, and opens a panel over that page.
+### 5.1 Where it lives
+
+A third tab, "Trial" (试说), beside "Line-up" and "Audio" in Settings › Session and audio (`SessionTabs`, `SessionTab`).
+It is no new window, page or layer: the translation mode, the sentence and the drawing stay above it, as for the other
+two tabs, and show what is being tried.
+
+| Alternative | Why not |
+|---|---|
+| A panel or dialog over the settings | the user goes back and forth between the timeline and a setting; a layer would have to be closed each time |
+| A page of its own, like History | a settings tool, not a place to work; the session's settings would be a page away |
+| On the conversation page | a try must not look like a session, and the page is full |
+
+- **To a setting and back.** A hint's "Open the setting" is `navigateToSettings`, which switches to the right tab and
+  highlights the control, as every link does today. Going back is one click on "Trial". The recording, the tries and the
+  place in the timeline are kept in the trial session, not in the tab, so nothing is lost.
+- **Ways in.** The tab; a small "Trial" link beside the settings that govern delay (the providers' cut and wait settings,
+  turn detection, playback speed), which opens the tab through a new `trial` target; and the settings search
+  ("latency", "delay", "trial"). Nothing is added to the conversation page.
+- **During a session** the tab can be opened and past tries looked at, but not run: the button is off, with its reason.
+- **During a try** the languages, line-up and audio settings are locked with the page's usual locked line, which then
+  names the trial. Switching tabs lets it go on; leaving the category or the settings stops it.
+- **The extension** has the same tab in its side panel, in the narrow layout below. Under face-to-face the tab stays and
+  says why it cannot be used.
+
+### 5.2 The tab
+
 Labels below are the English ones; every locale gets them.
 
 ```
@@ -145,7 +170,7 @@ long it goes on after you stop.
 
 - 24 kHz mono, as every source, at most 5 min, in memory (about 14 MB). Recording stops by itself at the limit, with a
   countdown over the last 15 s.
-- A replay takes as long as the recording, and the panel says how long before it starts. "Stop here" keeps what there is:
+- A replay takes as long as the recording, and the tab says how long before it starts. "Stop here" keeps what there is:
   the numbers then cover the stretch that was run, and a comparison with another try uses the stretch both ran.
 - **The first try runs while the user speaks**, so they speak once and see lanes at once. Recording starts when the run
   is live; until then the button says it is connecting. If the run fails to start, nothing is recorded.
@@ -177,14 +202,14 @@ sides and cut differently on it, so running the user's side alone would measure 
 
 ### 6.5 Which side, which turn mode, and when it is not offered
 
-**Side.** A trial tries one side. With only one side translated, it is that one. With both, the panel asks "What I say"
+**Side.** A trial tries one side. With only one side translated, it is that one. With both, the tab asks "What I say"
 or "What the other side says", my side first. For the other side the recording comes from its source as chosen in
 Settings (the whole system, an application, the tab), so something must be playing: a call, or a video in that language.
-The panel says so before recording. The lanes read "The other side says" and "I hear", and hints point to that side's
+The tab says so before recording. The lanes read "The other side says" and "I hear", and hints point to that side's
 settings and voice. Each side has its own recordings; a try compares only with tries of the same recording.
 
 **Push-to-talk and push-to-translate** (my side only; the other side always runs automatically). The user records as they
-would speak: a hold button in the panel, and the usual key, drive the trial runner's `press` and `release`. The recording
+would speak: a hold button in the tab, and the usual key, drive the trial runner's `press` and `release`. The recording
 runs through the pauses and keeps the time of each press and release, and a replay repeats them at the same times. The
 waveform shades the held parts; only they reach the service, as in a session. A release is drawn as an exact cut line
 that says "you let go here". Cuts the service makes inside a hold are drawn as usual, where the line-up allows them
@@ -213,7 +238,7 @@ timeline shows what had arrived. A run that fails keeps its partial timeline and
 
 A session and a try never run together. `src/app/` gets one "occupied" state, fed by both runners: it locks the same
 settings `useSessionLocked()` locks today, disables Start (reason: "a trial is running"), and feeds Electron's busy flag
-and the page-hide shutdown, so a hosted lease or a local model is released when the window closes. Closing the panel or
+and the page-hide shutdown, so a hosted lease or a local model is released when the window closes. Leaving the category or
 leaving Settings stops a running try and then lets go of the microphone. The sub-window (subtitles) ignores tries.
 
 ## 7. What is measured
@@ -280,7 +305,7 @@ the translation is complete; the lanes may overlap, and that is the truth of it.
 A service that speaks by itself sends no `speechPiece`. From the end of the speech to the sound is then one lane,
 "Service: translate and speak"; a tick in it marks where the translation's first text arrived. A local recogniser
 reports its cut late, after its own work; that is recognition time and is shown as such.
-Services never report how long their own network or queue took, and the panel does not claim to know.
+Services never report how long their own network or queue took, and the tab does not claim to know.
 
 ### 7.4 The numbers
 
@@ -299,7 +324,7 @@ client cannot place is left out of the mean, and if none can be placed the numbe
 
 ### 7.5 Lanes and settings per service
 
-The panel derives all of this from the line-up; the table is the expected result, and the basis of its tests.
+The tab derives all of this from the line-up; the table is the expected result, and the basis of its tests.
 
 **Lanes by what a stage's unit does**
 
@@ -384,16 +409,16 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
   sensitivity. This device: `minSilence` in normal mode, `smartTurnCheckAfter` in smart mode.
 - **Less sensitive cutting is for the translation, not for speed.** It is judged by fewer cuts inside sentences, and it
   says that the delay may grow. Once applied, no hint for the same recording asks for more sensitive cutting again.
-- **Apply** writes the real setting, the one the user sees in Settings, and the panel offers "Undo". Nothing is written
+- **Apply** writes the real setting, the one the user sees in Settings, and the tab offers "Undo". Nothing is written
   without a click. Choices that are not a value (a model, a service) get "Open the setting" instead.
 
 ## 9. Privacy, cost, analytics
 
-- The recording and the tries are in memory only, gone when the app closes, with "Delete" in the panel. Never in
+- The recording and the tries are in memory only, gone when the app closes, with "Delete" in the tab. Never in
   History, never in the Logs panel's text, never sent anywhere but the services the line-up uses.
 - At most ten tries are kept, and at most 100 MB of sound: past that the oldest tries lose their sound and keep their
   timeline and numbers. The recording in use is never dropped.
-- A try on a cloud service is billed as a session of its length is, and the panel says so before the first one. A
+- A try on a cloud service is billed as a session of its length is, and the tab says so before the first one. A
   line-up with both sides open on separate connections is billed for both, as in a session.
 - One analytics event, `latency_trial`: provider ids per stage, whether it was a new recording or a repeat, the
   numbers of
@@ -409,7 +434,7 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 | The service refuses, the key is wrong, the quota is used up | the run's own notice, with its own link |
 | The connection drops and comes back | the try goes on, marked "disturbed", no hint |
 | The voice fails but the text goes on | lanes end at "Translation shown", with the notice |
-| The panel is closed during a try | the try stops and is dropped |
+| The category or Settings is left during a try | the try stops and is dropped |
 
 ## 11. Testing
 
@@ -430,14 +455,14 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 
 1. The contract additions, with the speech units that send `speechPiece`.
 2. The trial session: recording, replay, playback, ending, the occupied state.
-3. `buildTimeline`, the numbers, and the panel for cutting and streaming services.
+3. `buildTimeline`, the numbers, and the tab for cutting and streaming services.
 4. `latencySettings`, hints, applying, comparing tries.
 
-Each step works on its own, and the panel stays behind a development switch until step 4 is done.
+Each step works on its own, and the tab stays behind a development switch until step 4 is done.
 
 ## 13. Left to the builder
 
-File layout inside `src/lib/trial/` and the panel's components; how the waveform is drawn; exact wording and its
+File layout inside `src/lib/trial/` and the tab's components; how the waveform is drawn; exact wording and its
 translations; the sizes at which the layout changes; the level used to find speech in the recording.
 New terms go into `CONTEXT.md`: **Trial** (the feature and its session), **Recording**, **Try** (one run over a
 recording), **Trace**, **Timeline**.
