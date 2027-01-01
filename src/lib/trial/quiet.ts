@@ -5,7 +5,7 @@ import type { TraceEntry } from './types';
 export interface QuietWatch {
   /** An event of the tried side. */
   event(entry: TraceEntry): void;
-  /** A clip with sound was queued, to end at `endAt`. */
+  /** The sound queued so far ends at `endAt`: earlier than before once some of it was stopped. */
   heardUntil(endAt: number): void;
   /** Since when nothing was written or heard, run clock ms, later than now while a clip still plays; null while a row is open or the connection is down. */
   since(): number | null;
@@ -22,6 +22,7 @@ export function createQuietWatch(): QuietWatch {
   let soundWithoutRow = false;
   let reconnecting = false;
   let last = 0;
+  let heard = 0;
   return {
     event(entry) {
       switch (entry.kind) {
@@ -56,8 +57,8 @@ export function createQuietWatch(): QuietWatch {
       }
       last = Math.max(last, entry.at);
     },
-    heardUntil: (endAt) => { last = Math.max(last, endAt); },
-    since: () => (reconnecting || open.size > 0 ? null : last),
+    heardUntil: (endAt) => { heard = endAt; },
+    since: () => (reconnecting || open.size > 0 ? null : Math.max(last, heard)),
     voiceDue: () => !soundWithoutRow
       // An empty translation gives a voice nothing to read.
       && [...translations].some(([ref, text]) => !open.has(ref) && !voiced.has(ref) && text.trim() !== ''),

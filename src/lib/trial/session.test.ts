@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createStore } from 'zustand/vanilla';
 import type { PlaybackSpeed } from '../audio/speed/setting';
 import type { RoutingSettings } from '../audio/routes';
 import { SAMPLE_RATE, type AdapterEvents, type AdapterSession, type StartRequest } from '../contract/adapter';
@@ -1059,6 +1060,29 @@ describe('trial session — what is kept, and what never leaves', () => {
     h.trial.finishRecording();
     await h.rest();
     expect(h.state().tries).toEqual([expect.objectContaining({ end: 'quiet', heard: [], played: [], trace: [expect.objectContaining({ kind: 'audio', silent: false })] })]);
+  });
+
+  it('a voice that is turned off while it speaks was heard up to there, and what was still to come not at all', async () => {
+    const speak = { other: true, me: false, them: true };
+    const routing = createStore<RoutingSettings>(() => ({ meeting: true, faceToFace: false, speak, passthrough: { on: false, ratio: 0 }, sinks: {} }) as unknown as RoutingSettings);
+    const h = setup({ shape: { legs: ['participant'] }, extra: { routing: { get: routing.getState, subscribe: (f: () => void) => routing.subscribe(f) } } });
+    await h.trial.record('participant');
+    h.advance(2500);
+    h.leg('participant').events.audio({ ref: 1, pcm: tone(1000) });
+    h.leg('participant').events.audio({ ref: 2, pcm: tone(9000) });
+    h.advance(400);
+    expect(h.state().live!.heard).toHaveLength(2);
+    const off = h.virtual.now();
+    routing.setState({ speak: { ...speak, them: false } });
+    h.advance(300);
+    expect(h.state().live!.heard).toEqual([expect.objectContaining({ ref: 1, endAt: off })]);
+    h.trial.finishRecording();
+    // Nor is the rest of it waited for.
+    h.advance(6000);
+    await h.flush();
+    const [t] = h.state().tries;
+    expect(t).toMatchObject({ end: 'quiet', heard: [{ ref: 1, endAt: off }] });
+    expect(t.ranMs).toBeLessThan(9000);
   });
 
   it('each try has its own stretch port, disposed when it ends', async () => {
