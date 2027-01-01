@@ -166,6 +166,8 @@ audio away from any Sokuji already running on the machine.
 - `support/trial.ts` drives the Trial tab: `openTrial`, `record`, `tryOver` and `again`; `readTrial(page)` is what the app holds of
   the tries, their traces and recordings. `watchOutputs(page)` then `outputs(page)` tell the loudest sound sent to each audio output.
 - `launchApp({ muted: true })` drops all the app plays before the computer's devices; `outputs` hears it all the same.
+- `enterSecret(field, key)` (`support/keys.ts`) enters a real key or a password. Never `fill` one: the HTML report names that
+  step by its value, even with traces and screenshots off.
 - `forgetSecrets(userData)` deletes what a profile keeps of a key or a sign-in; call it in `finally` in a spec that
   typed a real key or signed in.
 - `fakeOpenAi(sokuji)` (`support/openai.ts`) answers the app's requests to api.openai.com from the test, in the page's network

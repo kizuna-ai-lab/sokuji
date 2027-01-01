@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { soundSpans } from '../../src/lib/trial/speech';
 import { baseStorage, forgetSecrets, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { clip, say } from '../support/speech';
 import { expect, test } from '../support/test';
 import { again, openTrial, outputs, readTrial, record, samplesOf, tryOver, watchOutputs } from '../support/trial';
@@ -108,7 +109,7 @@ test('@real trial: a service that cuts shows its cuts at the ends of the sentenc
     await watchOutputs(page);
     await openSettings(page, /^Accounts and keys/);
     await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
-    await page.getByPlaceholder('Soniox API key').fill(SONIOX_KEY);
+    await enterSecret(page.getByPlaceholder('Soniox API key'), SONIOX_KEY);
     await page.getByRole('button', { name: 'Save and find its region' }).click();
     await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
     await page.keyboard.press('Escape');
@@ -151,7 +152,7 @@ test('@real trial: a service that never cuts shows what arrives, and no cut', as
     await openSettings(page, /^Accounts and keys/);
     const group = page.getByRole('group', { name: 'Google Gemini', exact: true });
     await group.getByRole('button', { name: 'Add key' }).click();
-    await group.getByLabel('API key', { exact: true }).fill(GEMINI_KEY);
+    await enterSecret(group.getByLabel('API key', { exact: true }), GEMINI_KEY);
     await group.getByRole('button', { name: 'Validate' }).click();
     // Time for the key to be checked and kept before the page is left; that it was accepted shows when Record is enabled.
     await page.waitForTimeout(4_000);

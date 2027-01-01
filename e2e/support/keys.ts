@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { FakeOpenAi } from './openai';
 import { expect } from './test';
 
@@ -28,4 +28,20 @@ export async function writeNotes(page: Page, openai: FakeOpenAi, nth = 0): Promi
   const keys = new Set(openai.requests.slice(before).filter((r) => r.path === '/chat/completions').map((r) => r.key));
   expect(keys.size).toBe(1);
   return [...keys][0];
+}
+
+/**
+ * Puts a real key, a password or an account's address into `field`. Never `fill` or the keyboard: Playwright names
+ * those steps by their value (`Fill "..."`), and the HTML report keeps the names whatever the spec says of traces and
+ * pictures. This step's name says nothing of it. A trace would still hold the value, so the spec also turns that off.
+ */
+export async function enterSecret(field: Locator, secret: string): Promise<void> {
+  await expect(field).toBeEditable({ timeout: 30_000 });
+  await field.evaluate((el, value) => {
+    if (!(el instanceof HTMLInputElement)) throw new Error('This is no text field.');
+    el.focus();
+    // Past React's own setter, or the change would not be seen.
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, secret);
 }

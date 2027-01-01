@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -119,8 +120,8 @@ async function signIn(page: Page): Promise<boolean> {
   if (await button.count() === 0) return false;
   await button.click();
   await page.locator('.account-popover__btn', { hasText: /^Sign In$/ }).click();
-  await page.locator('input[type="email"]').fill(EMAIL);
-  await page.locator('input[type="password"]').fill(PASSWORD);
+  await enterSecret(page.locator('input[type="email"]'), EMAIL);
+  await enterSecret(page.locator('input[type="password"]'), PASSWORD);
   await page.locator('button[type="submit"]').click();
   await expect(button).toHaveCount(0, { timeout: 60_000 });
   return true;
@@ -132,7 +133,7 @@ async function addKey(page: Page, row: string, key: string): Promise<void> {
   await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
   const group = page.getByRole('group', { name: row, exact: true });
   await group.getByRole('button', { name: 'Add key' }).click();
-  await group.getByLabel('API key', { exact: true }).fill(key);
+  await enterSecret(group.getByLabel('API key', { exact: true }), key);
   const validate = group.getByRole('button', { name: 'Validate' });
   if (await validate.count()) await validate.click();
   await page.keyboard.press('Escape');
