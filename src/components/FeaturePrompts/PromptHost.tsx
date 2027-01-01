@@ -4,7 +4,7 @@
 // proactive prompt, and tells the store when History opens. The engine reminder, the card and the beta dialog render
 // here.
 import React, { useEffect, useMemo, useState } from 'react';
-import { useRunPhase } from '../../app/useRun';
+import { useSessionLocked } from '../../app/useRun';
 import { useAuth } from '../../lib/auth/hooks';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
 import { useLocalEngineFacts } from '../../lib/lineup/useStagesToNative';
@@ -36,7 +36,7 @@ import MobileBetaDialog from './MobileBetaDialog';
 import TryFeaturesCard from './TryFeaturesCard';
 
 const PromptHost: React.FC = () => {
-  const phase = useRunPhase();
+  const busy = useSessionLocked();
   const { active: tourActive } = useTour();
   const wizardOpen = useSetupWizardOpen();
   const authOverlay = useAuthOverlay();
@@ -104,7 +104,7 @@ const PromptHost: React.FC = () => {
   const env = useMemo<PromptEnv>(() => ({
     // The access answers are only ever asked for a loaded line-up (above).
     ready: settingsLoaded && authLoaded && lineUp !== null && access !== null && imported !== null && localEngine.answered,
-    idle: phase === 'idle',
+    idle: !busy,
     mainScreen: !showSettings && !historyOpen && !subtitleActive,
     covered: tourActive || wizardOpen || authOverlay !== null || updateDialogOpen || introShowing,
     liveNotes: { on: liveNotesOn, explained: liveNotesExplained, access: access?.liveNotes ?? 'none' },
@@ -113,7 +113,7 @@ const PromptHost: React.FC = () => {
     betaOffered: betaOffered(transcription),
     localEngine: localEngine.stages.length > 0,
   }), [
-    settingsLoaded, authLoaded, lineUp, access, imported, phase, showSettings, historyOpen, subtitleActive, tourActive,
+    settingsLoaded, authLoaded, lineUp, access, imported, busy, showSettings, historyOpen, subtitleActive, tourActive,
     wizardOpen, authOverlay, updateDialogOpen, introShowing, liveNotesOn, liveNotesExplained, transcription,
     localEngine.answered, localEngine.stages.length,
   ]);

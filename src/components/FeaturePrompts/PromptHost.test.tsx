@@ -33,8 +33,9 @@ vi.mock('../../lib/prompts/access', () => ({
   hasImportedRecord: vi.fn(async () => false),
   betaOffered: vi.fn(() => false),
 }));
-const run = vi.hoisted(() => ({ phase: 'idle' as string }));
-vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase }));
+// `trial`: a latency trial's try occupies the app, while the session's own phase stays idle.
+const run = vi.hoisted(() => ({ phase: 'idle' as string, trial: false }));
+vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase, useSessionLocked: () => run.phase !== 'idle' || run.trial }));
 const tour = vi.hoisted(() => ({ active: false }));
 vi.mock('../Tour/TourProvider', () => ({ useTour: () => ({ active: tour.active }) }));
 const auth = vi.hoisted(() => ({ isLoaded: true, isSignedIn: false, userId: undefined as string | undefined }));
@@ -68,6 +69,7 @@ beforeEach(async () => {
   settings.stored.clear();
   useFeaturePrompts.setState(initial, true);
   run.phase = 'idle';
+  run.trial = false;
   tour.active = false;
   Object.assign(auth, { isLoaded: true, isSignedIn: false, userId: undefined });
   vi.mocked(liveNotesAccess).mockReset().mockResolvedValue('ready');
@@ -95,6 +97,18 @@ describe('PromptHost', () => {
     });
     expect(prompts().slot).toBeNull();
     run.phase = 'idle';
+    rerender(<PromptHost />);
+    await settle();
+    expect(prompts()).toMatchObject({ slot: 'try_features', card: 'proactive' });
+  });
+
+  it('offers nothing while a latency trial runs, which the session’s phase does not show', async () => {
+    run.trial = true;
+    const { rerender } = render(<PromptHost />);
+    await settle();
+    expect(env()).toMatchObject({ ready: true, idle: false });
+    expect(prompts().slot).toBeNull();
+    run.trial = false;
     rerender(<PromptHost />);
     await settle();
     expect(prompts()).toMatchObject({ slot: 'try_features', card: 'proactive' });

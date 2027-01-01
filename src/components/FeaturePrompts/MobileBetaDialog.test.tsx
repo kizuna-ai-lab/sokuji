@@ -9,8 +9,9 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
   isElectron: () => env.electron,
 }));
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
-const run = vi.hoisted(() => ({ phase: 'idle' as string }));
-vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase }));
+// `trial`: a latency trial's try occupies the app, while the session's own phase stays idle.
+const run = vi.hoisted(() => ({ phase: 'idle' as string, trial: false }));
+vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase, useSessionLocked: () => run.phase !== 'idle' || run.trial }));
 vi.mock('../../services/ServiceFactory', () => ({
   ServiceFactory: { getSettingsService: () => ({ getSetting: async (_k: string, def: unknown) => def, setSetting: async () => ({ success: true }) }) },
 }));
@@ -31,6 +32,7 @@ const open = (platforms: ('android' | 'ios')[], over: Parameters<typeof testFact
 beforeEach(() => {
   env.electron = true;
   run.phase = 'idle';
+  run.trial = false;
   useFeaturePrompts.setState({ ...useFeaturePrompts.getInitialState(), loaded: true, platformsKnown: true, env: testEnv() }, true);
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   writeText.mockClear();
@@ -104,9 +106,13 @@ describe('the mobile beta dialog', () => {
     open(['ios']);
     rerender(<MobileBetaDialog />);
     expect(container).toBeEmptyDOMElement();
+    run.phase = 'idle';
+    run.trial = true;
+    rerender(<MobileBetaDialog />);
+    expect(container).toBeEmptyDOMElement();
     expect(calls('prompt_shown')).toHaveLength(0);
     // Back when the cover goes: still open.
-    run.phase = 'idle';
+    run.trial = false;
     rerender(<MobileBetaDialog />);
     expect(screen.getByRole('dialog', { name: TITLE })).toBeTruthy();
   });
