@@ -1,6 +1,7 @@
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
 import {
   REALTIME_PREFIX_RANGE, REALTIME_SILENCE_RANGE, REALTIME_THRESHOLD_RANGE, SEMANTIC_EAGERNESSES, TURN_DETECTION_MODES, type RealtimeSettings as S,
@@ -58,6 +59,7 @@ export function RealtimeTurnDetectionControls({ settings, update, disabled = fal
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.turnDetectionTooltip')} position="top">{helpIcon}</Tooltip>
       </h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="turn-detection-options">
           {TURN_DETECTION_MODES.map((mode) => (

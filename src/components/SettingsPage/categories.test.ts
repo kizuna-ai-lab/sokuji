@@ -53,6 +53,11 @@ describe('the settings categories', () => {
     expect(targetToCategory('models')).toEqual({ category: 'models', anchor: null });
   });
 
+  it('maps the trial to its own tab, and a search for the delay finds the category', () => {
+    expect(targetToCategory('trial')).toEqual({ category: 'lineup', anchor: 'trial', tab: 'trial' });
+    for (const word of ['latency', 'delay', 'trial']) expect(filterCategories(word, t).map((c) => c.id), word).toContain('lineup');
+  });
+
   it("maps the local engine's voices to the line-up", () => {
     expect(targetToCategory('local-voices')).toEqual({ category: 'lineup', anchor: 'local-voices', tab: 'lineup' });
   });

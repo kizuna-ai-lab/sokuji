@@ -7,7 +7,8 @@ vi.mock('../../../services/persistSetting', () => ({ persistSetting, persistSett
 const { reportWarning } = vi.hoisted(() => ({ reportWarning: vi.fn() }));
 vi.mock('../../../lib/diagnostics/report', async (orig) => ({ ...(await orig<typeof import('../../../lib/diagnostics/report')>()), reportWarning }));
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (_k: string, fb?: string, opts?: Record<string, unknown>) =>
       (fb ?? _k).replace(/\{\{(\w+)\}\}/g, (_m, n: string) => String(opts?.[n] ?? '')),

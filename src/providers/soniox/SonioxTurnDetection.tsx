@@ -1,8 +1,9 @@
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
-import type { SonioxSettings as S } from './settings';
+import { ENDPOINT_LATENCY_LEVELS, ENDPOINT_MAX_DELAY_RANGE, ENDPOINT_SENSITIVITY_RANGE, type SonioxSettings as S } from './settings';
 
 /** One line, existing words only: the tuning's heading and the max pause (the knob users move). */
 export function SonioxTurnDetectionSummary({ settings }: SettingsProps<S>) {
@@ -18,9 +19,16 @@ export function SonioxTurnDetectionSummary({ settings }: SettingsProps<S>) {
  */
 export function SonioxTurnDetectionControls({ settings, update, disabled = false }: SettingsProps<S>) {
   const { t } = useTranslation();
+  const levelNames: Record<(typeof ENDPOINT_LATENCY_LEVELS)[number], string> = {
+    0: t('settings.sonioxLatencyLevelDefault', 'Default'),
+    1: t('settings.sonioxLatencyLevelLower', 'Lower latency'),
+    2: t('settings.sonioxLatencyLevelEvenLower', 'Even lower latency'),
+    3: t('settings.sonioxLatencyLevelMost', 'Most aggressive'),
+  };
   return (
     <div className="settings-section" id="soniox-endpoint-section">
       <h2>{t('settings.sonioxEndpointTuning', 'Endpoint Detection Tuning')}</h2>
+      <TrialLink />
       <div className="setting-item">
         <div className="setting-label">
           <span>
@@ -37,7 +45,7 @@ export function SonioxTurnDetectionControls({ settings, update, disabled = false
         <input
           id="soniox-endpoint-sensitivity"
           aria-label={t('settings.sonioxEndpointSensitivity', 'Endpoint Sensitivity')}
-          type="range" min="-1" max="1" step="0.1"
+          type="range" {...ENDPOINT_SENSITIVITY_RANGE}
           value={settings.endpointSensitivity}
           onChange={(e) => update({ endpointSensitivity: parseFloat(e.target.value) })}
           className="slider" disabled={disabled}
@@ -59,7 +67,7 @@ export function SonioxTurnDetectionControls({ settings, update, disabled = false
         <input
           id="soniox-endpoint-max-delay"
           aria-label={t('settings.sonioxEndpointMaxDelay', 'Max Pause Before Finalizing')}
-          type="range" min="500" max="3000" step="100"
+          type="range" {...ENDPOINT_MAX_DELAY_RANGE}
           value={settings.endpointMaxDelayMs}
           onChange={(e) => update({ endpointMaxDelayMs: parseInt(e.target.value, 10) })}
           className="slider" disabled={disabled}
@@ -85,10 +93,7 @@ export function SonioxTurnDetectionControls({ settings, update, disabled = false
           onChange={(e) => update({ endpointLatencyAdjustmentLevel: parseInt(e.target.value, 10) })}
           disabled={disabled}
         >
-          <option value={0}>{`0 — ${t('settings.sonioxLatencyLevelDefault', 'Default')}`}</option>
-          <option value={1}>{`1 — ${t('settings.sonioxLatencyLevelLower', 'Lower latency')}`}</option>
-          <option value={2}>{`2 — ${t('settings.sonioxLatencyLevelEvenLower', 'Even lower latency')}`}</option>
-          <option value={3}>{`3 — ${t('settings.sonioxLatencyLevelMost', 'Most aggressive')}`}</option>
+          {ENDPOINT_LATENCY_LEVELS.map((level) => <option key={level} value={level}>{`${level} — ${levelNames[level]}`}</option>)}
         </select>
       </div>
     </div>

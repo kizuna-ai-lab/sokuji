@@ -73,6 +73,8 @@ $color-toolbar-icon: var(--sk-toolbar-icon);
 // Drawn on canvas: WaveformStrip resolves these names itself (Task 16).
 $color-waveform-speaker:     var(--sk-waveform-speaker);
 $color-waveform-participant: var(--sk-waveform-participant);
+// A wait on the trial's timeline that a setting can change: a fill, amber in both schemes.
+$color-tunable-fill:         var(--sk-tunable-fill);
 $color-waveform-output:      var(--sk-waveform-output);
 
 // ── Desktop window edge ──

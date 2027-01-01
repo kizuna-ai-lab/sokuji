@@ -1,0 +1,21 @@
+@use '../Settings/shared/variables' as vars;
+
+// Beside a heading or a label, whose own size and weight it does not take.
+.trial-way {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: vars.$color-primary;
+  font-size: 12px;
+  font-weight: vars.$weight-normal;
+  letter-spacing: normal;
+  text-transform: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  &:focus-visible { @include vars.focus-ring; }
+}

@@ -447,7 +447,7 @@ describe('Screen context — the area chosen in the settings (owner, 2026-10-22,
   });
 
   it('a one-word label may break at its seam when the chip leaves it no room (the 300px panel): a soft hyphen in German and Dutch, a zero-width space in Japanese', () => {
-    const label = (catalog: typeof en) => (catalog.providers.qwen_livetranslate as Record<string, string>).screenContext;
+    const label = (catalog: { providers: { qwen_livetranslate: object } }) => (catalog.providers.qwen_livetranslate as Record<string, string>).screenContext;
     expect(label(de)).toBe('Bildschirm\u00ADkontext');
     expect(label(nl)).toBe('Scherm\u00ADcontext');
     expect(label(ja)).toBe('画面\u200Bコンテキスト');

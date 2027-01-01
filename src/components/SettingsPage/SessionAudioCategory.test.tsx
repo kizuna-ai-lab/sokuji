@@ -1,4 +1,4 @@
-// "Session and audio": the mode once, the sentence, then the Line-up and Audio tabs (owner, 2026-12-08).
+// "Session and audio": the mode once, the sentence, then the Line-up, Audio and Trial tabs (owner, 2026-12-08).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 
@@ -66,7 +66,14 @@ vi.mock('../Settings/sections/SystemAudioSection', () => ({
   },
 }));
 
+// The tab itself has tests of its own; here it is enough that it is the one shown, and what becomes of its try.
+const abandon = vi.hoisted(() => vi.fn());
+vi.mock('../Trial/TrialTab', () => ({ TrialTab: () => <div id="trial-section" /> }));
+vi.mock('../../app/trial', () => ({ getAppTrial: () => ({ abandon }) }));
+
 import { SettingsPage } from './SettingsPage';
+import { occupiedBy } from '../../app/occupied.testing';
+import type { Occupied } from '../../app/occupied';
 import useSettingsStore from '../../stores/settingsStore';
 import useAudioStore from '../../stores/audioStore';
 import { useLineUpStore } from '../../stores/lineUpStore';
@@ -115,8 +122,10 @@ beforeEach(() => {
   useSettingsStore.setState({ settingsNavigationTarget: null, textOnly: false });
   useAudioStore.setState({ mode: 'speaker' });
   for (const k of Object.keys(props)) delete props[k];
+  abandon.mockClear();
+  occupiedBy(null);
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); });
+afterEach(() => { cleanup(); occupiedBy(null); vi.useRealTimers(); });
 
 const open = () => {
   render(<SettingsPage onClose={vi.fn()} />);
@@ -156,7 +165,104 @@ describe('the session and audio page', () => {
     fireEvent.keyDown(tab('Audio'), { key: 'Home' });
     expect(tab('Line-up')).toHaveAttribute('aria-selected', 'true');
     fireEvent.keyDown(tab('Line-up'), { key: 'End' });
-    expect(tab('Audio')).toHaveAttribute('aria-selected', 'true');
+    expect(tab('Trial')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the third tab opens by click, arrow keys and the trial target', () => {
+    open();
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Line-up', 'Audio', 'Trial']);
+    fireEvent.click(tab('Trial'));
+    expect(document.getElementById('trial-section')).not.toBeNull();
+    fireEvent.click(tab('Audio'));
+    fireEvent.keyDown(tab('Audio'), { key: 'ArrowRight' });
+    expect(tab('Trial')).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(tab('Trial'));
+    fireEvent.click(tab('Line-up'));
+    go('trial');
+    settle();
+    expect(tab('Trial')).toHaveAttribute('aria-selected', 'true');
+    expect(document.getElementById('trial-section')).toHaveClass('highlight');
+  });
+
+  describe('a try that runs', () => {
+    const during = (what: Occupied) => occupiedBy(what);
+    const leave = () => { fireEvent.click(screen.getByRole('button', { name: /^Appearance|^Display/ })); };
+    // The question is asked a moment later, in a microtask.
+    const later = () => act(async () => {});
+
+    it('switching tabs keeps a try running and leaving the category stops it', async () => {
+      open();
+      during('trial');
+      fireEvent.click(tab('Trial'));
+      fireEvent.click(tab('Audio'));
+      await later();
+      expect(abandon).not.toHaveBeenCalled();
+      leave();
+      await later();
+      expect(abandon).toHaveBeenCalledTimes(1);
+    });
+
+    it('closing the settings stops it', async () => {
+      open();
+      during('trial');
+      cleanup();
+      await later();
+      expect(abandon).toHaveBeenCalledTimes(1);
+    });
+
+    it('a session goes on when the category is left', async () => {
+      open();
+      during('session');
+      leave();
+      await later();
+      expect(abandon).not.toHaveBeenCalled();
+    });
+
+    it('a window that gets narrower than the two columns stops nothing', async () => {
+      open();
+      during('trial');
+      act(() => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await later();
+      expect(screen.getByTestId('settings-page')).toHaveClass('settings-page--narrow');
+      expect(screen.getByRole('tablist')).toBeTruthy();
+      expect(abandon).not.toHaveBeenCalled();
+    });
+
+    it('a category on screen that nobody picked, and the tab open in it, outlive a narrower window', async () => {
+      render(<SettingsPage onClose={vi.fn()} />);
+      during('trial');
+      fireEvent.click(tab('Trial'));
+      const body = document.getElementById('trial-section');
+      act(() => {
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: 600 });
+        window.dispatchEvent(new Event('resize'));
+      });
+      await later();
+      expect(tab('Trial')).toHaveAttribute('aria-selected', 'true');
+      expect(document.getElementById('trial-section')).toBe(body);
+      expect(abandon).not.toHaveBeenCalled();
+    });
+
+    it('what is locked is said to be locked by the trial', () => {
+      env.locked = true;
+      during('trial');
+      open();
+      expect(screen.getByText('Mode is locked while a trial runs.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: /^Session and audio/ })).toHaveTextContent('Partly locked while a trial runs');
+      expect(document.body.textContent).not.toMatch(/(during a|this) session/);
+    });
+
+    it('the line about what is locked names the trial, and the session while one runs', () => {
+      env.locked = true;
+      during('trial');
+      open();
+      expect(screen.getByText(/^A trial is running\./)).toBeTruthy();
+      act(() => during('session'));
+      expect(screen.getByText(/^A session is running\./)).toBeTruthy();
+    });
   });
 
   it('names the tabs in Chinese 会话组成 and 音频', async () => {
@@ -164,7 +270,7 @@ describe('the session and audio page', () => {
     await changeLanguageWithLoad('zh_CN');
     try {
       open2();
-      expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['会话组成', '音频']);
+      expect(screen.getAllByRole('tab').slice(0, 2).map((t) => t.textContent)).toEqual(['会话组成', '音频']);
     } finally {
       await changeLanguageWithLoad('en');
     }

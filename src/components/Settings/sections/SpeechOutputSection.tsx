@@ -26,6 +26,7 @@ import { useFaceToFace } from '../../MainPanel/useFaceToFace';
 import { useLanguageLabel } from '../../../lib/language/useLanguageLabel';
 import VbCableNotice from '../../VbCable/VbCableNotice';
 import { OutletSelect } from '../shared/OutletSelect';
+import { TrialLink } from '../../Trial/TrialLink';
 import { useHearingRows } from '../../MainPanel/useHearingRows';
 import { useVbCablePresence } from '../../../stores/vbCableStore';
 import { useSessionSwitches, type SessionSwitch } from '../../SettingsPage/sessionSwitches';
@@ -319,7 +320,9 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
       {/* The playback speed shapes spoken playback: with no leg spoken, there is nothing to set. Same condition as Replay. */}
       <p className="speech-section__caption">{t('audioPanel.captionSpeed', 'Playback speed')}</p>
       <SettingRow
+        id="speech-speed-section"
         layout="inline"
+        beside={<TrialLink />}
         className="setting-row--speed"
         label={t('audioPanel.speed', 'Speed of the translated speech')}
         tooltip={t('audioPanel.speedTip', 'Auto speed: always shortens long pauses; when the translation is more than 2 seconds behind, also speeds up, up to your maximum, at the same pitch, skipping nothing. Fixed speed: plays the whole session at one speed, at the same pitch, with pauses kept.')}

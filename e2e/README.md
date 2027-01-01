@@ -111,7 +111,13 @@ Pocket TTS (English), MOSS-TTS-Nano; about 1.3 GB): all three stages native, Jap
 network (`HF_HUB_OFFLINE=1`), and the fake transcriber's English translated and read aloud in Japanese by the native engine.
 It needs `E2E_NATIVE_PROFILE` (filled once with `E2E_NATIVE_PREPARE=1`) and the native engine in `resources/native`.
 
-Both are run by hand on a machine you are at, never in CI; each spec's header comment is its runbook.
+`real-trial.spec.ts` checks that the Trial tab's picture is true, on three recorded Japanese sentences run twice: with a service
+that cuts speech (Soniox, `E2E_SONIOX_KEY`) each line stands at the end of a sentence, the two tries agree, and a shorter
+"Wait before speaking" is a shorter lane; with one that never cuts (Gemini Live Translate, `E2E_GEMINI_KEY`) there are arrivals and no
+line; on the native engine (`E2E_NATIVE_PROFILE`, the profile of `real-native-session.spec.ts`) the pause before a cut is seen. Nothing
+may reach History or an audio output. About a minute of use of each service a run; the keys are deleted from the profile afterwards.
+
+All of these are run by hand on a machine you are at, never in CI; each spec's header comment is its runbook.
 
 ## The E2E build
 
@@ -157,6 +163,9 @@ audio away from any Sokuji already running on the machine.
   not for time (a start can be held some seconds by a session that has just ended on the same account).
 - `support/speech.ts` holds the repository's eight recorded Japanese sentences for a spec against a real service:
   `clip(name)`, `say(page, clip)`, and `heardAndTranslated(record, spoken)`, which counts them in a record.
+- `support/trial.ts` drives the Trial tab: `openTrial`, `record`, `tryOver` and `again`; `readTrial(page)` is what the app holds of
+  the tries, their traces and recordings. `watchOutputs(page)` then `outputs(page)` tell the loudest sound sent to each audio output.
+- `launchApp({ muted: true })` drops all the app plays before the computer's devices; `outputs` hears it all the same.
 - `enterSecret(field, key)` (`support/keys.ts`) enters a real key or a password. Never `fill` one: the HTML report names that
   step by its value, even with traces and screenshots off.
 - `forgetSecrets(userData)` deletes what a profile keeps of a key or a sign-in; call it in `finally` in a spec that

@@ -39,6 +39,34 @@ describe('usePushToTalk', () => {
     document.body.removeChild(input);
   });
 
+  it('on a focused slider: holds on a key it has no use for, and leaves it those that move it', () => {
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    document.body.appendChild(slider);
+    slider.focus();
+    const press = vi.fn();
+    try {
+      renderHook(() => usePushToTalk({ enabled: true, press, release: vi.fn() }));
+      for (const code of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']) {
+        act(() => { useTurnModeStore.setState({ pushKey: code }); });
+        // Not prevented: the slider moves.
+        act(() => { expect(fireEvent.keyDown(slider, { code, key: code })).toBe(true); });
+      }
+      expect(press).not.toHaveBeenCalled();
+      // Anywhere else the same key holds.
+      slider.blur();
+      act(() => { fireEvent.keyDown(window, { code: 'PageDown', key: 'PageDown' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+      slider.focus();
+      act(() => { useTurnModeStore.setState({ pushKey: 'Space' }); });
+      act(() => { fireEvent.keyDown(slider, { code: 'Space', key: ' ' }); });
+      expect(press).toHaveBeenCalledTimes(2);
+    } finally {
+      act(() => { useTurnModeStore.setState({ pushKey: 'Space' }); });
+      document.body.removeChild(slider);
+    }
+  });
+
   it('holds on the key the user picked instead of Space, and only on it', () => {
     useTurnModeStore.setState({ pushKey: 'ControlRight' });
     try {
@@ -246,5 +274,46 @@ describe('usePushToTalk', () => {
     act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
     expect(press).toHaveBeenCalledTimes(2);
     act(() => { fireEvent.keyUp(window, { code: 'Space' }); });
+  });
+
+  it('a hold on the settings page itself works there, and not under History', () => {
+    const press = vi.fn();
+    const release = vi.fn();
+    useLayoutStore.setState({ showSettings: true, historyOpen: false });
+    try {
+      renderHook(() => usePushToTalk({ enabled: true, press, release, inSettings: true }));
+      act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+      act(() => { useLayoutStore.setState({ historyOpen: true }); });
+      expect(release).toHaveBeenCalledTimes(1);
+      act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+    } finally {
+      useLayoutStore.setState({ showSettings: false, historyOpen: false });
+    }
+  });
+
+  it('whoever holds going away lets go, once', () => {
+    const press = vi.fn();
+    const release = vi.fn();
+    const { unmount } = renderHook(() => usePushToTalk({ enabled: true, press, release }));
+    act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+    unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+    const idle = renderHook(() => usePushToTalk({ enabled: true, press, release }));
+    idle.unmount();
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['range', true], ['checkbox', false], ['radio', false], ['text', false], ['search', false], ['number', false]] as const)('the focus on an input of type %s: the key holds %s', (type, holds) => {
+    const press = vi.fn();
+    const input = document.createElement('input');
+    input.type = type;
+    document.body.appendChild(input);
+    input.focus();
+    renderHook(() => usePushToTalk({ enabled: true, press, release: vi.fn() }));
+    act(() => { fireEvent.keyDown(input, { code: 'Space' }); });
+    expect(press).toHaveBeenCalledTimes(holds ? 1 : 0);
+    input.remove();
   });
 });
