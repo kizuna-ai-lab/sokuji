@@ -36,6 +36,9 @@ export interface Source {
   heard?: Heard;
   openedMs: number;
   closedMs: number | null;
+  /** When its first words came, and when it last changed. */
+  firstMs: number | null;
+  lastMs: number | null;
 }
 
 export interface Translation {
@@ -89,7 +92,7 @@ export function readTrace(t: Try): Reading {
       case 'segmentOpened': {
         const { ref, side, origin } = e.payload;
         out.order.push(ref);
-        if (side === 'source') out.sources.set(ref, { ref, origin, text: '', openedMs: atMs, closedMs: null });
+        if (side === 'source') out.sources.set(ref, { ref, origin, text: '', openedMs: atMs, closedMs: null, firstMs: null, lastMs: null });
         else out.translations.set(ref, { ref, origin, text: '', openedMs: atMs, stableLen: 0, closed: false, firstMs: null, lastMs: null, polishing: null, polished: [], soundMs: null });
         break;
       }
@@ -102,6 +105,7 @@ export function readTrace(t: Try): Reading {
         const words = polishedFrom === undefined ? added(row.text, text) : '';
         if (words) out.arrivals.push({ side: source ? 'source' : 'translation', ref, atMs, text: words });
         if (source && heard) source.heard = heard;
+        if (source && text.trim() && text !== source.text) { source.firstMs ??= atMs; source.lastMs = atMs; }
         if (tr) {
           // A translation is complete when its last words came and will stay: a local session closes it only once it was spoken.
           if (polishedFrom === undefined && (text !== tr.text || stableLen > tr.stableLen)) tr.lastMs = atMs;

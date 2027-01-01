@@ -142,6 +142,30 @@ describe('buildTimeline — cuts', () => {
     expect(t.cuts).toMatchObject([{ atMs: 2000, about: true }]);
   });
 
+  it('answers-by-turns: a turn answered after the next sentence began was cut before that sentence', () => {
+    const t = build('answers-by-turns');
+    // Each row ends with its own last sound, and the third is not drawn into the fourth.
+    expect(t.cuts.map((c) => [c.atMs, c.about])).toEqual([[4740, true], [12_420, true], [17_060, true], [21_240, true]]);
+    expect(t.rows[3].spokenFromMs).toBe(18_000);
+  });
+
+  it('a service that translates while it listens cuts after the last words it wrote, not where its translation began', () => {
+    const during = (closedAt: number) => over([
+      opened(900, 1, 'source', 'a'), text(900, 1, 'We moved'), opened(1400, 2, 'translation', 'a'), text(1400, 2, '会議を'), text(2400, 1, 'We moved the meeting.'), text(2600, 2, '会議を変更しました。'),
+      closed(closedAt, 1, 'a'), closed(closedAt, 2, 'a'),
+    ], [[500, 2000], [3000, 7000]]);
+    expect(during(2700).cuts).toMatchObject([{ atMs: 2000, about: true }]);
+    // However late it closes: nothing said after its last words is in it.
+    expect(during(5000).cuts).toMatchObject([{ atMs: 2000, about: true }]);
+  });
+
+  it('a sound that only just began when the words came is the next sentence', () => {
+    const t = (from: number) => over([opened(2700, 1, 'source', 'a'), text(2700, 1, 'One.'), closed(2700, 1, 'a')], [[500, 2000], [from, 7000]]).cuts;
+    expect(t(2600)).toMatchObject([{ atMs: 2000 }]);
+    // Nothing else was said: that sound is all there is.
+    expect(over([opened(700, 1, 'source', 'a'), text(700, 1, 'One.'), closed(700, 1, 'a')], [[600, 2000]]).cuts).toMatchObject([{ atMs: 800 }]);
+  });
+
   it('stream times alone place nothing', () => {
     const t = over([opened(1000, 1, 'source', 'a'), text(1000, 1, 'One.', { timing: { startMs: 100, endMs: 900 } }), closed(2600, 1, 'a')], [[500, 2000]]);
     expect(t.cuts).toMatchObject([{ atMs: 2000, about: true }]);

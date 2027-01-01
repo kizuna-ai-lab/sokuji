@@ -36,7 +36,7 @@ export interface Block {
 
 export interface Cut {
   atMs: number;
-  /** Nobody said where it was: the last sound before it was known. */
+  /** Nobody said where it was: the last sound that its words can hold. */
   about: boolean;
   /** `release`: the user let go here. */
   kind: 'service' | 'release';
@@ -66,6 +66,8 @@ const MIN_BLOCK_MS = 100;
 const GOES_ON_MS = 1000;
 /** Words are not placed to the frame: less than this left of the sound a cut falls in is the end of its last word. */
 const WORD_END_MS = 200;
+/** No service writes a word down sooner after it began: a sound that is younger when the words come is not in them. */
+const WRITTEN_MS = 300;
 
 // ---- Sound ----
 
@@ -111,6 +113,14 @@ function lastSoundBefore(speech: readonly Span[], ms: number): number | null {
   return n === 0 ? null : Math.min(speech[n - 1].endMs, ms);
 }
 
+/** Where the last sound that words written by `writtenMs` can hold ended, as far as `byMs`. `cutMs`: the cut before, which they come after. */
+function lastSoundIn(speech: readonly Span[], writtenMs: number, byMs: number, cutMs: number): number | null {
+  const n = startedBefore(speech, writtenMs - WRITTEN_MS);
+  const endMs = n === 0 ? null : Math.min(speech[n - 1].endMs, byMs);
+  // Nothing else since the cut before: then it is that young sound after all.
+  return endMs !== null && endMs > cutMs ? endMs : lastSoundBefore(speech, byMs);
+}
+
 /** Where sound goes on after `ms`; `ms` itself inside one, but for the end of a word. */
 function nextSoundAfter(speech: readonly Span[], ms: number): number | null {
   const n = startedBefore(speech, ms);
@@ -142,10 +152,14 @@ function placeRows(rows: readonly Work[], speech: readonly Span[], t: Try): void
     if (exact?.whole) {
       row.spokenToMs = exact.toMs;
     } else {
-      // A service that answers a turn may close the original with the end of the answer: whatever it made of the words came after them.
-      const byMs = first([source.closedMs, ...translations.flatMap((tr) => [tr.firstMs, tr.soundMs])])!;
+      // No sound that began after its last words came is in it. A service may write the words down only after it began
+      // to answer, and close the original with the end of the answer: what was said was over before the answer then.
+      const answerMs = first(translations.flatMap((tr) => [tr.firstMs, tr.soundMs]));
+      const wordsMs = source.lastMs !== null && (answerMs === null || source.firstMs! <= answerMs) ? source.lastMs : answerMs ?? source.closedMs;
+      // One that translates while it listens begins its answer inside the sentence, which then says nothing of its end.
+      const byMs = answerMs !== null && answerMs >= wordsMs ? Math.min(source.closedMs, answerMs) : source.closedMs;
       // Words that were placed were said, whatever came early.
-      const toMs = last([lastSoundBefore(speech, byMs), exact?.toMs ?? null]);
+      const toMs = last([lastSoundIn(speech, Math.min(wordsMs, byMs), byMs, cutMs), exact?.toMs ?? null]);
       // No sound since the cut before: nothing tells which words these are.
       if (toMs === null || toMs <= cutMs) continue;
       work.cutKnownMs = byMs;

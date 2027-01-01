@@ -307,9 +307,11 @@ number.
 | Queue, part 2 | the clip arrived | its scheduled start |
 | The other side hears | the clip's scheduled start | its end |
 
-**An estimated cut** is at the last sound before the service was known to have cut: when the segment closed, or when its
-translation or its sound first came, if that was earlier, since some services close the original only with the end of the
-answer. It is never before a word the service did place. With no sound since the cut before, no line is drawn. Where a
+**An estimated cut** is at the end of the last sound that the segment's last words can hold: a sound that began less than
+0.3 s before they came, or after, belongs to the next sentence. Where the words came only after the answer had begun, the
+start of the answer stands in for them; an answer that began earlier, in a service that translates while it listens, says
+nothing of the sentence's end. The cut is never after the segment closed, nor after an answer that followed its words.
+It is never before a word the service did place. With no sound since the cut before, no line is drawn. Where a
 segment gives only `timing`, its cut is estimated too.
 
 When the unit that cuts has a `cut` setting, the part of the first lane from the end of speech to the cut is drawn in

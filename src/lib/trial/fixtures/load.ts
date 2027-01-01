@@ -1,6 +1,7 @@
 /** Traces of tries for tests, each with the shapes and the order of events its kind of service sends. No recorded speech: the sound is a tone. */
 import { SAMPLE_RATE } from '../../contract/adapter';
 import type { Press, Recording, Try } from '../types';
+import answersByTurns from './answers-by-turns.json';
 import polish from './polish.json';
 import pushToTalk from './push-to-talk.json';
 import separateStages from './separate-stages.json';
@@ -13,6 +14,8 @@ import voiceFails from './voice-fails.json';
 const FIXTURES = {
   'soniox-cut': sonioxCut, 'separate-stages': separateStages, 'service-speaks': serviceSpeaks, stream, polish,
   'push-to-talk': pushToTalk, 'text-only': textOnly, 'voice-fails': voiceFails,
+  // The times of a real try: the service writes a turn down just before, or as, the next sentence begins.
+  'answers-by-turns': answersByTurns,
 };
 export type FixtureName = keyof typeof FIXTURES;
 
