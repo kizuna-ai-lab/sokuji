@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
-import { enterSecret } from '../support/keys';
+import { enterSecret, secretAccepted, sonioxKeyWorks } from '../support/keys';
 import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -161,7 +161,7 @@ async function addSonioxKey(page: Page): Promise<void> {
   await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
   await enterSecret(page.getByPlaceholder('Soniox API key'), KEY);
   await page.getByRole('button', { name: 'Save and find its region' }).click();
-  await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
+  await sonioxKeyWorks(page);
   await page.keyboard.press('Escape');
 }
 
@@ -179,7 +179,7 @@ async function signIn(page: Page): Promise<boolean> {
   await enterSecret(page.locator('input[type="password"]'), PASSWORD);
   await page.locator('button[type="submit"]').click();
   // Signed in: the title bar no longer offers it.
-  await expect(button).toHaveCount(0, { timeout: 60_000 });
+  await secretAccepted(page, 'the account is signed in', async () => (await button.count()) === 0);
   return true;
 }
 

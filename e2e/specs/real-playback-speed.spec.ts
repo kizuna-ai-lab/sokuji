@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DEFAULT_MAX_SPEED } from '../../src/lib/audio/speed/constants';
 import { baseStorage, forgetSecrets, mainAction } from '../support/app';
-import { enterSecret } from '../support/keys';
+import { enterSecret, sonioxKeyWorks } from '../support/keys';
 import { speedFrames, type SpeedFrame } from '../support/playbackSpeed';
 import { pcm16Mono, say } from '../support/speech';
 import { expect, test } from '../support/test';
@@ -55,7 +55,7 @@ for (const auto of [true, false]) {
       await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
       await enterSecret(page.getByPlaceholder('Soniox API key'), KEY);
       await page.getByRole('button', { name: 'Save and find its region' }).click();
-      await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
+      await sonioxKeyWorks(page);
       await page.keyboard.press('Escape');
       sokuji.errors.length = 0;
 

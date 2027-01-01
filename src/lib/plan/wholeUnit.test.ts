@@ -60,7 +60,7 @@ describe('wholeUnitOf', () => {
     const caps = wholeUnitOf(q).capabilities(s);
     expect(q.streams).not.toHaveBeenCalled();
     expect(caps.streams).toBe(true);
-    expect(q.streams).toHaveBeenCalledWith(s);
+    expect(q.streams).toHaveBeenCalledWith(s, []);
     expect(q.latencySettings).not.toHaveBeenCalled();
     expect(caps.latencySettings).toEqual([setting]);
     expect(q.latencySettings).toHaveBeenCalledWith(s, []);

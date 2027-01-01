@@ -742,7 +742,8 @@ export class Run {
     for (const conversation of this.conversations.values()) conversation.finalizeAll();
     this.finished = true;
     // What a leg still opening defers is released at once, after the releases above were started: ask the stack again.
-    return Promise.all([released, this.awaitOpening()]).then(() => this.stack.abandon());
+    // Without a bound of its own, as the stack: the runner has one.
+    return Promise.all([released, this.openingOver()]).then(() => this.stack.abandon());
   }
 
   /** A press (D14): opens a turn under manual turns once the run is live. */
@@ -1665,9 +1666,7 @@ export class Run {
    * going to defer has had the chance to.
    */
   private awaitOpening(): Promise<void> {
-    const opening = this.opening;
-    if (!opening) return Promise.resolve();
-    const all = opening.then(() => undefined, () => undefined).then(() => Promise.allSettled(this.legOpens));
+    if (!this.opening) return Promise.resolve();
     return new Promise<void>((resolve) => {
       let settled = false;
       const finish = () => {
@@ -1676,7 +1675,13 @@ export class Run {
         resolve();
       };
       const cancel = this.deps.clock.setTimeout(finish, this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-      void all.then(() => { cancel(); finish(); });
+      void this.openingOver().then(() => { cancel(); finish(); });
     });
+  }
+
+  /** The same without the bound. */
+  private async openingOver(): Promise<void> {
+    await this.opening?.catch(() => {});
+    await Promise.allSettled(this.legOpens);
   }
 }
