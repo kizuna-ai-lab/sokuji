@@ -11,7 +11,7 @@ export interface Numbers {
   about: boolean;
   /** The longest time the user spoke without a translated sound between two of them. Only for a service that never cuts. */
   longestGapMs: number | null;
-  /** From letting go of the key to the next translated sound, the mean. Null without a key. */
+  /** From letting go of the key until what was said last in the hold is heard, the mean. Null without a key. */
   afterReleaseMs: number | null;
   /** From the user's last word to the end of the translated sound. */
   afterStopMs: number | null;
@@ -54,12 +54,12 @@ export function numbersOf(timeline: Timeline, untilMs = Infinity): Numbers {
   const heard = timeline.rows.filter((r) => r.spokenFromMs !== null && r.heardFromMs !== null && r.heardFromMs < untilMs);
   const any = sounds.length > 0 && speech.length > 0;
 
-  const releases = timeline.cuts.filter((c) => c.kind === 'release' && c.atMs < untilMs).map((c) => c.atMs);
+  const heardFrom = new Map(timeline.rows.map((r) => [r.ref, r.heardFromMs]));
   const after: number[] = [];
-  let next = 0;
-  for (const atMs of releases) {
-    while (next < sounds.length && sounds[next].startMs < atMs) next++;
-    if (next < sounds.length) after.push(sounds[next].startMs - atMs);
+  for (const { kind: by, atMs, row } of timeline.cuts) {
+    const fromMs = heardFrom.get(row) ?? null;
+    // Heard while the key was still down: nothing was waited for.
+    if (by === 'release' && atMs < untilMs && fromMs !== null && fromMs < untilMs) after.push(Math.max(0, fromMs - atMs));
   }
 
   return {

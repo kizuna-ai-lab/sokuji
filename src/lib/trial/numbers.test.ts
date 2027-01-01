@@ -68,7 +68,19 @@ describe('numbersOf', () => {
     expect(numbersOf(alone)).toMatchObject({ firstMs: 2600, averageMs: 2900, afterStopMs: 3500 });
   });
 
-  it('push modes: from each release to the next sound', () => {
+  it('push modes: a hold whose translation was heard before the release was not waited for', () => {
+    const f = fixture('push-to-talk');
+    const t = of('push-to-talk');
+    const second = t.rows[1].heardFromMs!;
+    // The first hold's translation begins 100 ms before its release, and the next sound is the second's.
+    const early = { ...t, rows: t.rows.map((r, i) => (i === 0 ? { ...r, heardFromMs: t.cuts[0].atMs - 100 } : r)), blocks: t.blocks.map((b) => (b.lane === 'heard' && b.row === t.rows[0].ref ? { ...b, fromMs: t.cuts[0].atMs - 100 } : b)) };
+    expect(f.recording.presses.length).toBeGreaterThan(1);
+    expect(numbersOf(early).afterReleaseMs).toBe((second - t.cuts[1].atMs) / 2);
+    // One that was never heard has no wait to count.
+    expect(numbersOf({ ...early, rows: t.rows.map((r, i) => (i === 0 ? { ...r, heardFromMs: null } : r)), blocks: early.blocks.filter((b) => b.row !== t.rows[0].ref) }).afterReleaseMs).toBe(second - t.cuts[1].atMs);
+  });
+
+  it('push modes: from each release to the sound of what was said last', () => {
     expect(numbersOf(of('push-to-talk'))).toMatchObject({ afterReleaseMs: 800, averageMs: 3150, afterStopMs: 2400 });
   });
 

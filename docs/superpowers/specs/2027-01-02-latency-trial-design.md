@@ -344,7 +344,7 @@ Services never report how long their own network or queue took, and the tab does
 | First sound | from the user's first word to the first translated sound |
 | Average until heard (cutting services) | for each row (a source segment and its translation): from the start of its original to the start of its first sound; the mean. With "about here" cuts, the original starts at the first sound in the recording after the previous cut, and the number is shown as "about" |
 | Longest silence (streaming services) | the longest gap between two translated sounds while the user is speaking, pauses of the user's own excluded |
-| After you let go (push modes) | for each hold: from the release to the first translated sound after it; the mean |
+| After you let go (push modes) | for each hold: from the release until the translation of its last segment is first heard, 0 when that was before the release; the mean. A hold whose translation was never heard is not counted |
 | After you stop | from the user's last word to the end of the translated sound |
 | Cuts | the number of source segments |
 
