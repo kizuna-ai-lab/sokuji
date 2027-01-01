@@ -45,3 +45,21 @@ export async function enterSecret(field: Locator, secret: string): Promise<void>
     el.dispatchEvent(new Event('input', { bubbles: true }));
   }, secret);
 }
+
+/**
+ * Waits until the app took what `enterSecret` entered. Until then the field still holds it, and Playwright adds a
+ * snapshot of the page, with what its fields hold, to the report of a failed test: so never wait for this with an
+ * assertion on a locator. When it is not taken in time, the page is emptied before the failure is told.
+ */
+export async function secretAccepted(page: Page, what: string, accepted: () => Promise<boolean>, timeout = 60_000): Promise<void> {
+  try {
+    await expect.poll(accepted, { message: what, timeout }).toBe(true);
+  } catch (error) {
+    await page.evaluate(() => document.documentElement.replaceChildren());
+    throw error;
+  }
+}
+
+/** Waits until Soniox took the key and its region was found. */
+export const sonioxKeyWorks = (page: Page): Promise<void> => secretAccepted(page, 'Soniox takes the key',
+  async () => /Key works · Belongs to /.test((await page.locator('.soniox-key__line').allTextContents()).join(' ')));
