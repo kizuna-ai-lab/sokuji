@@ -67,6 +67,13 @@ describe('subtitleSession', () => {
     expect(subtitleSession(input).canStart).toBe(true);
   });
 
+  it('keeps Start off while a try runs, and says that before any other reason', () => {
+    const session = subtitleSession({ ...input, trialRunning: true, microphoneMissing: true });
+    expect(session.canStart).toBe(false);
+    expect(session.idle).toEqual({ kind: 'unready', code: 'trial_running', message: 'A trial is running. Stop it to start a session.' });
+    expect(subtitleSession({ ...input, trialRunning: false })).toMatchObject({ canStart: true, idle: { kind: 'ready' } });
+  });
+
   it('keeps Start off with no microphone chosen, before the provider blocker (1e-3 ruling 5)', () => {
     expect(subtitleSession({ ...input, microphoneMissing: true })).toMatchObject({
       canStart: false,

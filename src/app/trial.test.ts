@@ -1,0 +1,575 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The stand-ins of session.test.ts, for the same reasons: no settings storage, Web Audio, device or model in jsdom.
+vi.mock('../services/ServiceFactory', () => ({
+  ServiceFactory: {
+    getSettingsService: () => ({
+      getSetting: async (_key: string, def: unknown) => def,
+      setSetting: async () => ({ success: true }),
+      setSettings: async () => ({ success: true }),
+    }),
+  },
+}));
+const { getAppAudio } = vi.hoisted(() => {
+  const queue = () => ({ position: () => null, pending: 0, subscribe: () => () => {} });
+  const playback = {
+    queues: { speaker: queue(), participant: queue(), replay: queue() },
+    audio: vi.fn(), held: vi.fn(), clear: vi.fn(), live: vi.fn(), passthrough: vi.fn(), onVoiceIdle: vi.fn(() => () => {}),
+    onClipReport: vi.fn(() => () => {}), backlogS: vi.fn(() => 0),
+    ttsTap: { read: () => new Float32Array(0) },
+    meter: vi.fn(() => null),
+  };
+  return { getAppAudio: vi.fn(async () => ({ playback, testTone: async () => {} })) };
+});
+vi.mock('../lib/audio/appAudio', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/audio/appAudio')>()), getAppAudio }));
+const opened = vi.hoisted(() => ({ open: vi.fn<(kind: 'mic' | 'system') => Promise<unknown>>() }));
+vi.mock('../lib/audio/capture/mic', () => ({ openMic: () => opened.open('mic') }));
+vi.mock('../lib/audio/capture/systemAudio', () => ({ openSystemAudio: () => opened.open('system') }));
+vi.mock('../lib/audio/capture/tab', () => ({ openTab: async () => { throw new Error('no tab in tests'); } }));
+vi.mock('../lib/audio/capture/echoWatch', () => ({
+  createEchoWatch: () => ({ attach: () => () => {}, onNotice: () => {}, setDiagnostics: () => {} }),
+}));
+const model = vi.hoisted(() => ({ punctuate: vi.fn(async (_lang: string, text: string) => ({ text })) }));
+vi.mock('../lib/segmentation/PunctuationRuntime', () => ({
+  PunctuationRuntime: class {
+    enabled = true;
+    punctuate = model.punctuate;
+    dispose() {}
+  },
+  MODEL_IDS: {},
+}));
+vi.mock('../lib/export/appAutoSave', () => ({ autoSaveConversation: vi.fn(async () => 'saved') }));
+vi.mock('../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../utils/environment')>()), getEnvironment: () => 'electron' }));
+
+import { AdapterStartError } from '../lib/contract/adapter';
+import { createVirtualClock, type Clock } from '../lib/contract/clock';
+import { autoSaveConversation } from '../lib/export/appAutoSave';
+import type { HistoryPort } from '../lib/history/port';
+import { useLiveNotes } from '../lib/notes/live/liveStore';
+import { usePresetStore } from '../lib/presets/store';
+import { DEFAULT_CLOSE_TIMEOUT_MS } from '../lib/session/runner';
+import { fakeLeasedProvider } from '../providers/fake/leased';
+import { fakeProvider } from '../providers/fake/provider';
+import { createFakeSource, type FakeSource } from '../providers/fake/source';
+import { sonioxProvider } from '../providers/soniox/provider';
+import useAudioStore from '../stores/audioStore';
+import { runsOn } from '../stores/lineUpStore.testing';
+import { useLineUpStore } from '../stores/lineUpStore';
+import useLogStore from '../stores/logStore';
+import { usePanelNotesStore } from '../stores/panelNotesStore';
+import { useProviderStore } from '../stores/providerStore';
+import { useRoutingStore } from '../stores/routingStore';
+import { useSettingsStore } from '../stores/settingsStore';
+import { useTurnModeStore } from '../stores/turnModeStore';
+import { occupied } from './occupied';
+import { configureAppSession, createAppSession, getAppSession, type AppSessionOptions } from './session';
+import { createAppTrial, getAppTrial, trialRefusal } from './trial';
+
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
+
+/** A source that speaks with pauses: a tone that never pauses would be its own background. */
+function talker(clock: Clock): FakeSource {
+  const source = createFakeSource(clock, { voiced: true });
+  return Object.assign(Object.create(Object.getPrototypeOf(source), Object.getOwnPropertyDescriptors(source)) as FakeSource, {
+    onPcm: (listener: (pcm: Int16Array) => void) => {
+      let n = 0;
+      return source.onPcm((pcm) => { n += 1; listener(n % 5 === 0 ? new Int16Array(pcm.length) : pcm); });
+    },
+  });
+}
+
+const stores = [useProviderStore, useAudioStore, useSettingsStore, useTurnModeStore, useRoutingStore, useLineUpStore, usePresetStore] as const;
+const before = stores.map((store) => store.getState());
+const detachers: Array<() => void> = [];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  runsOn(null);
+  useProviderStore.setState({ entries: {}, intent: undefined, readiness: {}, legs: ['speaker'] });
+  useAudioStore.setState({ mode: 'speaker', isMicMuted: false, isParticipantMuted: false, selectedInputDevice: { deviceId: 'mic-1', label: 'Mic' } } as never);
+});
+afterEach(() => {
+  for (const detach of detachers.splice(0)) detach();
+  stores.forEach((store, i) => (store as typeof useAudioStore).setState(before[i] as never, true));
+  useLogStore.getState().setEnabled(false);
+  vi.restoreAllMocks();
+});
+
+async function setup(options: AppSessionOptions = {}) {
+  const clock = createVirtualClock(0);
+  await useProviderStore.getState().load(fakeProvider);
+  runsOn('fake');
+  const { entries } = useProviderStore.getState();
+  useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, pair: { source: 'en', target: 'ja' } } } });
+  await useProviderStore.getState().refreshReadiness(fakeProvider, { signedIn: false, getToken: async () => null });
+  const sources: FakeSource[] = [];
+  opened.open.mockImplementation(async () => { const source = talker(clock); sources.push(source); return source; });
+  let ids = 0;
+  const session = createAppSession({ clock, newSessionId: () => `run${++ids}`, ipc: null, history: null, notes: null, liveNotes: null, ...options });
+  const track = vi.fn();
+  session.setBridges({ track });
+  const trial = createAppTrial(session);
+  const attach = () => { const off = session.attach(); detachers.push(off); return off; };
+  const phase = () => trial.state.getState().phase;
+  /** Records `side` for `ms` and lets its translation end. */
+  const tryOnce = async (ms = 3000, side: 'speaker' | 'participant' = 'speaker') => {
+    await trial.record(side);
+    clock.advance(ms);
+    trial.finishRecording();
+    await flush();
+    for (let i = 0; i < 60 && phase() !== 'idle'; i++) { clock.advance(1000); await flush(); }
+  };
+  return { clock, session, trial, track, sources, attach, phase, tryOnce };
+}
+
+describe('a session and a try, one at a time', () => {
+  it('a running try locks what a session locks', async () => {
+    const { session, trial, attach } = await setup();
+    const detach = attach();
+    const locked = () => [session.occupancy.get(), useLineUpStore.getState().locked];
+    expect(locked()).toEqual([null, false]);
+
+    const starting = trial.record('speaker');
+    expect(locked()).toEqual(['trial', true]);
+    await starting;
+    expect(trial.state.getState().phase).toBe('recording');
+    expect(locked()).toEqual(['trial', true]);
+    expect(await useLineUpStore.getState().replace({ transcription: 'local_inference', translation: 'bing', speech: 'edge' })).toBe(false);
+
+    await trial.stop();
+    await flush();
+    expect(locked()).toEqual([null, false]);
+    detach();
+  });
+
+  it('a running try keeps the readiness checks for later, as a session does', async () => {
+    const { trial, attach, clock } = await setup();
+    attach();
+    clock.advance(5000);
+    await flush();
+    await trial.record('speaker');
+    const check = vi.fn(async () => {});
+    useProviderStore.setState({ refreshReadiness: check } as never);
+    useProviderStore.getState().forgetReadiness(fakeProvider);
+    clock.advance(2000);
+    expect(check).not.toHaveBeenCalled();
+
+    await trial.stop();
+    await flush();
+    clock.advance(2000);
+    expect(check).toHaveBeenCalledTimes(1);
+  });
+
+  it('Start is refused during a try, and a try during a session', async () => {
+    const { session, trial, attach, sources } = await setup();
+    attach();
+    await trial.record('speaker');
+    expect(session.subtitle.get()).toMatchObject({
+      canStart: false, idle: { kind: 'unready', code: 'trial_running', message: 'A trial is running. Stop it to start a session.' },
+    });
+    await session.start('button');
+    expect(session.runner.state.getState()).toEqual({ phase: 'idle' });
+    expect(sources).toHaveLength(1);
+
+    await trial.stop();
+    await flush();
+    expect(session.subtitle.get().canStart).toBe(true);
+    await session.start('button');
+    expect(session.runner.state.getState().phase).toBe('running');
+    expect(trial.refusal('speaker')).toEqual({ code: 'session' });
+    await trial.record('speaker');
+    await trial.again();
+    expect(trial.state.getState().phase).toBe('idle');
+    expect(sources).toHaveLength(2);
+    await session.runner.stop();
+  });
+
+  it('a try waits for a session that still closes past its bound', async () => {
+    const { session, trial, clock, sources } = await setup();
+    await session.start();
+    let save!: () => void;
+    vi.mocked(autoSaveConversation).mockImplementationOnce(() => new Promise((resolve) => { save = () => resolve('saved'); }));
+    // A capture that never stops, then a save held past the runner's bound.
+    sources[0].stop = () => new Promise<void>(() => {});
+    void session.runner.stop();
+    await flush();
+    clock.advance(DEFAULT_CLOSE_TIMEOUT_MS);
+    await flush();
+    expect(session.runner.state.getState().phase).toBe('idle');
+    expect(trial.refusal('speaker')).toEqual({ code: 'session' });
+    await trial.record('speaker');
+    expect(sources).toHaveLength(1);
+    save();
+    await flush();
+    expect(trial.refusal('speaker')).toBeNull();
+  });
+
+  it('lets the app go at once when a try that closes past its bound is abandoned', async () => {
+    const { trial, attach } = await setup();
+    attach();
+    await trial.record('speaker');
+    let lingers = true;
+    Object.assign(trial.runner, { lingers: () => lingers, settled: () => new Promise<void>(() => {}) });
+    await trial.stop();
+    expect(trial.state.getState().phase).toBe('idle');
+    expect(useLineUpStore.getState().locked).toBe(true);
+    lingers = false;
+    trial.abandon();
+    expect(useLineUpStore.getState().locked).toBe(false);
+  });
+
+  it('pagehide abandons a running try', async () => {
+    const { trial, attach, sources } = await setup();
+    attach();
+    await trial.record('speaker');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(trial.state.getState().phase).toBe('idle');
+    await flush();
+    expect(sources[0].stopped).toBe(true);
+  });
+});
+
+describe("Electron's side of a try", () => {
+  function electronIpc() {
+    const sent: unknown[][] = [];
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
+    const ipc = {
+      invoke: async (channel: string, data?: unknown) => { sent.push(data === undefined ? [channel] : [channel, data]); },
+      receive: (channel: string, fn: (...args: unknown[]) => void) => { handlers.set(channel, fn); },
+      removeListener: () => {},
+    };
+    return { ipc, sent, close: () => handlers.get('app:close-requested')!() };
+  }
+
+  it('the busy flag is up during a try and falls when it settled', async () => {
+    const { ipc, sent } = electronIpc();
+    const { trial, attach, sources } = await setup({ ipc });
+    attach();
+    await trial.record('speaker');
+    expect(sent).toEqual([['app:session-busy', true]]);
+
+    let closed!: () => void;
+    sources[0].stop = () => new Promise<void>((resolve) => { closed = resolve; });
+    const stopping = trial.stop();
+    await flush();
+    expect(sent).toHaveLength(1);
+    closed();
+    await stopping;
+    await flush();
+    expect(sent).toEqual([['app:session-busy', true], ['app:session-busy', false]]);
+  });
+
+  it('a close request stops a try before it answers', async () => {
+    const { ipc, sent, close } = electronIpc();
+    const { trial, attach, sources } = await setup({ ipc });
+    attach();
+    await trial.record('speaker');
+    let closed!: () => void;
+    sources[0].stop = () => new Promise<void>((resolve) => { closed = resolve; });
+    const answering = close();
+    await flush();
+    expect(trial.state.getState().phase).toBe('finishing');
+    expect(sent).not.toContainEqual(['app:close-ready']);
+    closed();
+    await answering;
+    expect(sent).toContainEqual(['app:close-ready']);
+    expect(trial.state.getState().phase).toBe('idle');
+  });
+});
+
+describe('what a try leaves alone', () => {
+  it('a try leaves History, the conversation, live notes and session analytics untouched', async () => {
+    const history = new Proxy({}, { get: (_t, name) => (name === 'then' ? undefined : port) }) as HistoryPort;
+    const port = vi.fn(async () => undefined);
+    const liveNotes = vi.fn();
+    useSettingsStore.setState({ liveNotes: true });
+    useLogStore.getState().setEnabled(true);
+    const { session, trial, track, attach, tryOnce } = await setup({ history, historyEncoder: null, liveNotes: liveNotes as never });
+    attach();
+    usePanelNotesStore.getState().add({ severity: 'info', code: 'export_copied', message: 'copied' });
+    const notes = useLiveNotes.getState();
+    const view = session.view.get();
+    const logs = JSON.stringify(useLogStore.getState().allLogs);
+
+    await tryOnce();
+    // The try did run, and did say something.
+    const [tried] = trial.state.getState().tries;
+    expect(JSON.stringify(tried.trace)).toContain('お元気ですか');
+    expect(tried.heard.length).toBeGreaterThan(0);
+
+    expect(port).not.toHaveBeenCalled();
+    expect(session.runner.conversation.snapshot()).toEqual([]);
+    expect(session.view.get()).toBe(view);
+    expect(session.runner.state.getState()).toEqual({ phase: 'idle' });
+    expect(liveNotes).not.toHaveBeenCalled();
+    expect(useLiveNotes.getState()).toBe(notes);
+    expect(track).not.toHaveBeenCalled();
+    expect(autoSaveConversation).not.toHaveBeenCalled();
+    expect(usePanelNotesStore.getState().notes).toHaveLength(1);
+    expect(JSON.stringify(useLogStore.getState().allLogs)).toBe(logs);
+    // Nothing was even loaded that could play it.
+    expect(getAppAudio).not.toHaveBeenCalled();
+    usePanelNotesStore.getState().clear();
+  });
+
+  it("asks the punctuation model again for every try, and counts nothing for the session", async () => {
+    useSettingsStore.setState({ segmentationMode: 'sentences' });
+    const { session, trial, clock, phase, tryOnce } = await setup();
+    useProviderStore.getState().updateSettings(fakeProvider, { script: 'rewrite' });
+    const counted = vi.spyOn(session.frames, 'countModelCall');
+    await tryOnce();
+    const first = model.punctuate.mock.calls.length;
+    expect(first).toBeGreaterThan(0);
+    await trial.again();
+    for (let i = 0; i < 60 && phase() !== 'idle'; i++) { clock.advance(1000); await flush(); }
+    expect(model.punctuate.mock.calls.length).toBe(2 * first);
+    expect(counted).not.toHaveBeenCalled();
+    expect(session.punctuation.lastReady).toBe(false);
+  });
+});
+
+describe('the account', () => {
+  async function hosted() {
+    const made = await setup();
+    await useProviderStore.getState().load(fakeLeasedProvider);
+    runsOn('fake_leased');
+    const refetchQuota = vi.fn(async () => {});
+    const auth = { signedIn: true, userId: 'u1', getToken: async () => 't' };
+    made.session.setBridges({ refetchQuota, auth });
+    await useProviderStore.getState().refreshReadiness(fakeLeasedProvider, auth);
+    return { ...made, refetchQuota };
+  }
+
+  it("a hosted run's end still refetches the balance", async () => {
+    const { session, trial, refetchQuota } = await hosted();
+    await session.start();
+    await session.runner.stop();
+    expect(refetchQuota).toHaveBeenCalledTimes(1);
+    await flush();
+
+    const order: string[] = [];
+    refetchQuota.mockImplementation(async () => { order.push('refetch'); });
+    const acquire = fakeLeasedProvider.session!.acquire!;
+    vi.spyOn(fakeLeasedProvider.session!, 'acquire').mockImplementationOnce(async (...args) => {
+      const lease = await acquire(...args);
+      return { ...lease, release: async () => { await lease.release(); order.push('released'); } };
+    });
+    await trial.record('speaker');
+    expect(trial.state.getState().phase).toBe('recording');
+    await trial.stop();
+    await flush();
+    expect(order).toEqual(['released', 'refetch']);
+  });
+
+  it.each(['insufficient_balance', 'org_wallet_frozen'])('reads it again when the service refuses a try with %s', async (code) => {
+    const { trial, refetchQuota } = await hosted();
+    vi.spyOn(fakeLeasedProvider.session!, 'acquire').mockRejectedValueOnce(new AdapterStartError('Refused.', code));
+    await trial.record('speaker');
+    await flush();
+    expect(trial.runner.state.getState()).toMatchObject({ phase: 'idle', lastEnd: { notice: { code } } });
+    expect(refetchQuota).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves it alone when a try is refused for another reason', async () => {
+    const { trial, refetchQuota } = await hosted();
+    vi.spyOn(fakeLeasedProvider.session!, 'acquire').mockRejectedValueOnce(new AdapterStartError('Refused.', 'session_conflict'));
+    await trial.record('speaker');
+    await flush();
+    expect(refetchQuota).not.toHaveBeenCalled();
+  });
+});
+
+describe('muting', () => {
+  it('muting the microphone ends the recording of my side, which is kept', async () => {
+    const { trial, clock } = await setup();
+    await trial.record('speaker');
+    clock.advance(3000);
+    useAudioStore.setState({ isMicMuted: true });
+    expect(trial.state.getState()).toMatchObject({ phase: 'finishing', recording: { side: 'speaker' }, problem: null });
+    await trial.stop();
+  });
+
+  it('ends one that begins muted: the mute came while it connected', async () => {
+    const { trial, clock, phase } = await setup();
+    useProviderStore.getState().updateSettings(fakeProvider, { startDelayMs: 500 });
+    await useProviderStore.getState().refreshReadiness(fakeProvider, { signedIn: false, getToken: async () => null });
+    const starting = trial.record('speaker');
+    await flush();
+    useAudioStore.setState({ isMicMuted: true });
+    clock.advance(500);
+    await starting;
+    await flush();
+    expect(phase()).toBe('idle');
+    expect(trial.state.getState().problem).toBe('nothing-heard');
+  });
+
+  it("does not end the recording of the other side", async () => {
+    useAudioStore.setState({ mode: 'both' });
+    const { trial, phase } = await setup();
+    await trial.record('participant');
+    useAudioStore.setState({ isMicMuted: true });
+    expect(phase()).toBe('recording');
+    expect(opened.open.mock.calls).toEqual([['system']]);
+    useAudioStore.setState({ isParticipantMuted: true });
+    expect(phase()).not.toBe('recording');
+    await trial.stop();
+  });
+});
+
+describe('trialRefusal', () => {
+  it('is null when the side can be tried', async () => {
+    const { trial } = await setup();
+    expect(trial.refusal('speaker')).toBeNull();
+  });
+
+  it('session: one runs', async () => {
+    const { session, trial } = await setup();
+    await session.start();
+    expect(trial.refusal('speaker')).toEqual({ code: 'session' });
+    await session.runner.stop();
+    await flush();
+    expect(trial.refusal('speaker')).toBeNull();
+  });
+
+  it('muted: my side, and nothing is opened', async () => {
+    const { trial } = await setup();
+    useAudioStore.setState({ isMicMuted: true });
+    expect(trial.refusal('speaker')).toEqual({ code: 'muted' });
+    await trial.record('speaker');
+    expect(opened.open).not.toHaveBeenCalled();
+  });
+
+  it('transcribes-only: a side whose Translate is off', async () => {
+    const { trial } = await setup();
+    await useProviderStore.getState().load(sonioxProvider);
+    useAudioStore.setState({ mode: 'both' });
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: true, participant: false } };
+    useLineUpStore.setState({ stored: true, unstoredProvider: null, lineUp });
+    expect(trial.refusal('speaker')).not.toEqual({ code: 'transcribes-only' });
+    expect(trial.refusal('participant')).toEqual({ code: 'transcribes-only' });
+  });
+
+  it('face-to-face', async () => {
+    const { trial } = await setup();
+    const plan = fakeProvider.units[0];
+    const of = plan.capabilities.bind(plan);
+    vi.spyOn(plan, 'capabilities').mockImplementation((s) => ({ ...of(s), faceToFace: true }));
+    useAudioStore.setState({ mode: 'both', otherSide: 'beside' } as never);
+    useProviderStore.setState({ entries: { ...useProviderStore.getState().entries } });
+    expect(trial.refusal('speaker')).toEqual({ code: 'face-to-face' });
+  });
+
+  it("start: Start's own reason", async () => {
+    const { trial } = await setup();
+    useAudioStore.setState({ selectedInputDevice: null });
+    expect(trial.refusal('speaker')).toMatchObject({ code: 'start', notice: { code: 'no_microphone' } });
+  });
+
+  it('start: checks under way, a preset half applied, a side the mode does not run', async () => {
+    const { trial } = await setup();
+    expect(trial.refusal('participant')).toMatchObject({ code: 'start', notice: { code: 'no_legs' } });
+    usePresetStore.setState({ busy: true });
+    expect(trial.refusal('speaker')).toMatchObject({ code: 'start', notice: { code: 'readiness_pending' } });
+    usePresetStore.setState({ busy: false });
+    useProviderStore.setState({ readiness: { fake: { state: 'checking' } } } as never);
+    expect(trial.refusal('speaker')).toMatchObject({ code: 'start', notice: { code: 'readiness_pending' } });
+  });
+
+  it('needs-presses: a recording without the key cannot be replayed with one, and a new one can be made', async () => {
+    const { trial, tryOnce, sources, clock } = await setup();
+    await tryOnce();
+    useTurnModeStore.setState({ turnMode: 'push-to-talk' });
+    expect(trial.refusal('speaker')).toEqual({ code: 'needs-presses' });
+    await trial.again();
+    expect(trial.state.getState().phase).toBe('idle');
+    await trial.record('speaker');
+    expect(trial.state.getState().phase).toBe('recording');
+    expect(sources).toHaveLength(2);
+    clock.advance(100);
+    await trial.stop();
+  });
+
+  it('stale-recording: another microphone, cleaning or language, until it is set back', async () => {
+    const { trial, tryOnce } = await setup();
+    await tryOnce();
+    expect(trial.refusal('speaker')).toBeNull();
+    const audio = useAudioStore.getState();
+    const mic = { selectedInputDevice: audio.selectedInputDevice, noiseSuppressionMode: audio.noiseSuppressionMode, echoCancellationMode: audio.echoCancellationMode };
+    for (const change of [{ selectedInputDevice: { deviceId: 'mic-2', label: 'Other' } }, { noiseSuppressionMode: 'changed' }, { echoCancellationMode: 'changed' }]) {
+      useAudioStore.setState(change as never);
+      expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording' });
+      useAudioStore.setState(mic);
+      expect(trial.refusal('speaker')).toBeNull();
+    }
+    const { entries } = useProviderStore.getState();
+    useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, pair: { source: 'zh', target: 'ja' } } } });
+    expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording' });
+  });
+});
+
+describe('describe', () => {
+  /** The plan of a try as it runs over the stores as `change` leaves them. */
+  async function planOf(change: () => void = () => {}, side: 'speaker' | 'participant' = 'speaker') {
+    const { trial, tryOnce } = await setup();
+    change();
+    await tryOnce(3000, side);
+    return trial.state.getState().tries[0]?.plan;
+  }
+
+  it('names the units, the turn mode and the speed in effect', async () => {
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
+    expect(await planOf()).toEqual({
+      stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' },
+      streams: false, speaks: true, polish: false, turnMode: 'auto',
+      settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 },
+    });
+  });
+
+  it('speaks: not with the translation as text only', async () => {
+    expect((await planOf(() => useSettingsStore.setState({ textOnly: true }))).speaks).toBe(false);
+  });
+
+  it('speaks: for the other side only while I hear it', async () => {
+    const both = (participantSpeech: boolean) => () => {
+      useAudioStore.setState({ mode: 'both', selectedParticipantSource: { deviceId: 'app:1', label: 'Call' } } as never);
+      useRoutingStore.setState({ participantSpeech });
+    };
+    expect((await planOf(both(false), 'participant')).speaks).toBe(false);
+    expect((await planOf(both(true), 'participant')).speaks).toBe(true);
+  });
+
+  it('streams: what the unit says, else whether it cuts at silence only; and the value of each setting it names', async () => {
+    const unit = fakeProvider.units[0];
+    const of = unit.capabilities.bind(unit);
+    const spy = vi.spyOn(unit, 'capabilities');
+    spy.mockImplementation((s) => ({ ...of(s), boundaries: 'silence' }));
+    expect((await planOf()).streams).toBe(true);
+    spy.mockImplementation((s) => ({
+      ...of(s), boundaries: 'silence', streams: false,
+      latencySettings: [{ key: 'startDelayMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: 0, max: 1, step: 1, unit: 'ms' }, suggest: true, target: 'languages', labelKey: 'x' }],
+    }));
+    const plan = await planOf();
+    expect(plan.streams).toBe(false);
+    expect(plan.settings).toMatchObject({ 'fake.startDelayMs': 0 });
+  });
+});
+
+describe('getAppTrial', () => {
+  it("is one trial over the page's session, and what trialRefusal speaks for", async () => {
+    const { clock } = await setup();
+    configureAppSession({ clock, ipc: null, history: null, notes: null, liveNotes: null });
+    const trial = getAppTrial();
+    expect(getAppTrial()).toBe(trial);
+    expect(getAppSession().occupancy.trial()?.state).toBe(trial.state);
+    expect(trialRefusal('speaker')).toBeNull();
+    await trial.record('speaker');
+    expect(occupied.get()).toBe('trial');
+    expect(trialRefusal('speaker')).toBeNull();
+    await trial.stop();
+    await flush();
+    expect(occupied.get()).toBeNull();
+    await getAppSession().start();
+    expect(trialRefusal('speaker')).toEqual({ code: 'session' });
+    await getAppSession().runner.stop();
+  });
+});

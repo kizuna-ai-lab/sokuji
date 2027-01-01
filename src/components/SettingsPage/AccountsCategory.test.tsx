@@ -19,7 +19,7 @@ vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedI
 const panel = vi.hoisted(() => ({ props: [] as Array<{ idle?: boolean; runPayer?: string }> }));
 vi.mock('../Auth/UserAccountInfo', () => ({ UserAccountInfo: (p: { idle?: boolean; runPayer?: string }) => { panel.props.push(p); return <div>account panel</div>; } }));
 const runState = vi.hoisted(() => ({ value: { phase: 'idle' } as { phase: string; payer?: string } }));
-vi.mock('../../app/useRun', () => ({ useRunState: () => runState.value }));
+vi.mock('../../app/useRun', () => ({ useOccupyingRun: () => runState.value }));
 vi.mock('../providers/ManagedAccountRow', () => ({ ManagedAccountRow: () => <div>account row</div> }));
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 const profile = vi.hoisted(() => ({ quota: { balance: 12_400_000 } as { balance?: number } | null }));

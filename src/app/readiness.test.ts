@@ -12,6 +12,7 @@ import { useLineUpStore } from '../stores/lineUpStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
 import { runsOn } from '../stores/lineUpStore.testing';
+import { createOccupancy, type Occupancy } from './occupied';
 import { driveReadiness, NETWORK_READINESS_DELAY_MS, READINESS_DELAY_MS } from './readiness';
 import { readinessPlan } from './session';
 
@@ -71,8 +72,9 @@ function planOfTwo(a: AnyProvider, b: AnyProvider): RunPlan {
   return { units: [ua, ub], byStage: { transcription: ua, translation: ua, speech: ub } };
 }
 
-function idleRunner(): { state: StoreApi<RunState> } {
-  return { state: createStore<RunState>(() => ({ phase: 'idle' })) };
+/** What a runner in this state makes of the app; idle unless the test drives the state. */
+function occupancyOf(state: StoreApi<RunState> = createStore<RunState>(() => ({ phase: 'idle' }))): Occupancy {
+  return createOccupancy({ state, settled: async () => {}, lingers: () => false });
 }
 
 const realRefresh = useProviderStore.getState().refreshReadiness;
@@ -100,9 +102,9 @@ describe('driveReadiness', () => {
   it('checks a loaded local provider whose readiness is unknown, once, READINESS_DELAY_MS after it starts', async () => {
     const { provider, check } = makeProbe();
     setupStore(provider);
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(READINESS_DELAY_MS - 1);
     await flush();
@@ -119,7 +121,7 @@ describe('driveReadiness', () => {
   it("watches each provider of the plan through this device's models", async () => {
     const { provider, watch } = makeProbe();
     setupStore(provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [provider], plan: readinessPlan, auth: () => auth, clock: createVirtualClock(0) });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [provider], plan: readinessPlan, auth: () => auth, clock: createVirtualClock(0) });
     await flush();
     expect(watch).toHaveBeenCalledWith(expect.any(Function), localModels, nativeModels);
     detach();
@@ -128,9 +130,9 @@ describe('driveReadiness', () => {
   it('is one check for a burst: three readiness resets within 100ms only push the delay out', async () => {
     const { provider, check } = makeProbe();
     setupStore(provider);
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -156,9 +158,9 @@ describe('driveReadiness', () => {
     const { provider } = makeProbe('probe', 'own-key');
     setupStore(provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -171,9 +173,9 @@ describe('driveReadiness', () => {
     const { provider } = makeProbe('probe', 'own-key');
     setupStore(provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -199,9 +201,9 @@ describe('driveReadiness', () => {
     const { provider } = makeProbe('probe', 'own-key');
     setupStore(provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -221,9 +223,9 @@ describe('driveReadiness', () => {
     const { provider } = makeProbe('probe', 'own-key');
     setupStore(provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     useProviderStore.setState({ legs: ['speaker'] }); // a notification that changes nothing
     clock.advance(0);
@@ -238,9 +240,9 @@ describe('driveReadiness', () => {
     const o2 = makeProbe('o2', 'own-key');
     setupStore(o1.provider, o2.provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [o1.provider, o2.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [o1.provider, o2.provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -261,9 +263,9 @@ describe('driveReadiness', () => {
     const ready = { state: 'ready' as const, models: [] };
     useProviderStore.setState({ readiness: { o2: ready } });
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [o1.provider, o2.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [o1.provider, o2.provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -285,9 +287,9 @@ describe('driveReadiness', () => {
     const l = makeProbe('l', 'local');
     setupStore(n.provider, l.provider);
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [n.provider, l.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [n.provider, l.provider], plan: readinessPlan, auth: () => auth, clock });
 
     runsOn('l'); // the same turn: n's at-once check is still pending
     clock.advance(0);
@@ -312,9 +314,9 @@ describe('driveReadiness', () => {
       refreshReadiness: refresh,
     });
     offered.list = [fakeProvider];
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [fakeProvider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [fakeProvider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -334,9 +336,9 @@ describe('driveReadiness', () => {
     setupStore(y.provider); // x is never loaded
     offered.list = [y.provider, x.provider];
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [y.provider, x.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [y.provider, x.provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -360,11 +362,11 @@ describe('driveReadiness', () => {
     const ready = { state: 'ready' as const, models: [] };
     useProviderStore.setState({ readiness: { m: ready, m2: ready, o: ready } });
     const { calls } = spyRefresh();
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
     let flipped: (() => void) | undefined;
     const watchSignIn = (fn: () => void) => { flipped = fn; return () => {}; };
-    const detach = driveReadiness({ runner, providers: () => [m.provider, m2.provider, o.provider], plan: readinessPlan, auth: () => auth, clock, watchSignIn });
+    const detach = driveReadiness({ occupied, providers: () => [m.provider, m2.provider, o.provider], plan: readinessPlan, auth: () => auth, clock, watchSignIn });
 
     flipped!();
     const { readiness } = useProviderStore.getState();
@@ -386,7 +388,7 @@ describe('driveReadiness', () => {
     setupStore(provider);
     spyRefresh();
     const off = vi.fn();
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [provider], plan: readinessPlan, auth: () => auth, clock: createVirtualClock(0), watchSignIn: () => off });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [provider], plan: readinessPlan, auth: () => auth, clock: createVirtualClock(0), watchSignIn: () => off });
 
     expect(off).not.toHaveBeenCalled();
     detach();
@@ -397,9 +399,9 @@ describe('driveReadiness', () => {
     const { provider, check } = makeProbe();
     setupStore(provider);
     const runnerStore = createStore<RunState>(() => ({ phase: 'starting', participantSpeech: false, step: 'checking' }));
-    const runner = { state: runnerStore };
+    const occupied = occupancyOf(runnerStore);
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(1000);
     await flush();
@@ -418,9 +420,9 @@ describe('driveReadiness', () => {
   it("re-checks when the provider's own inputs change, even when ready", async () => {
     const { provider, check, fire } = makeProbe();
     setupStore(provider);
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -438,9 +440,9 @@ describe('driveReadiness', () => {
     const { provider, check, fire } = makeProbe();
     setupStore(provider);
     const runnerStore = createStore<RunState>(() => ({ phase: 'idle' }));
-    const runner = { state: runnerStore };
+    const occupied = occupancyOf(runnerStore);
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -464,9 +466,9 @@ describe('driveReadiness', () => {
     const probe1 = makeProbe('probe1');
     const probe2 = makeProbe('probe2');
     setupStore(probe1.provider, probe2.provider);
-    const runner = idleRunner();
+    const occupied = occupancyOf();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner, providers: () => [probe1.provider, probe2.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied, providers: () => [probe1.provider, probe2.provider], plan: readinessPlan, auth: () => auth, clock });
 
     expect(probe1.off).not.toHaveBeenCalled();
 
@@ -494,7 +496,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -516,7 +518,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -544,7 +546,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -568,7 +570,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -602,7 +604,7 @@ describe('driveReadiness over a plan of two providers', () => {
     let flipped: (() => void) | undefined;
     const watchSignIn = (fn: () => void) => { flipped = fn; return () => {}; };
     const two = planOfTwo(m1.provider, m2.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [m1.provider, m2.provider, m3.provider], plan: () => two, auth: () => auth, clock, watchSignIn });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [m1.provider, m2.provider, m3.provider], plan: () => two, auth: () => auth, clock, watchSignIn });
 
     flipped!();
     const { readiness } = useProviderStore.getState();
@@ -630,7 +632,7 @@ describe('driveReadiness over a plan of two providers', () => {
     let flipped: (() => void) | undefined;
     const watchSignIn = (fn: () => void) => { flipped = fn; return () => {}; };
     const two = planOfTwo(m1.provider, m2.provider);
-    const detach = driveReadiness({ runner: { state: runnerStore }, providers: () => [m1.provider, m2.provider], plan: () => two, auth: () => auth, clock, watchSignIn });
+    const detach = driveReadiness({ occupied: occupancyOf(runnerStore), providers: () => [m1.provider, m2.provider], plan: () => two, auth: () => auth, clock, watchSignIn });
 
     runnerStore.setState({ phase: 'running', participantSpeech: false, since: 0, legs: {} });
     flipped!();
@@ -668,7 +670,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const runnerStore = createStore<RunState>(() => ({ phase: 'idle' }));
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: { state: runnerStore }, providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(runnerStore), providers: () => [a.provider, b.provider], plan: () => two, auth: () => auth, clock });
 
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -699,7 +701,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     let current = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider, c.provider], plan: () => current, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider, c.provider], plan: () => current, auth: () => auth, clock });
 
     current = planOfTwo(a.provider, c.provider);
     useProviderStore.setState({ legs: ['speaker'] }); // a notification: the driver reads the plan again
@@ -729,7 +731,7 @@ describe('driveReadiness over a plan of two providers', () => {
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
     let current = planOfTwo(a.provider, b.provider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [a.provider, b.provider, c.provider], plan: () => current, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [a.provider, b.provider, c.provider], plan: () => current, auth: () => auth, clock });
     // Ready once the driver has read the plan: learning which stages each serves forgot what was known before.
     useProviderStore.setState({ readiness: { a: ready, b: ready, c: ready } });
 
@@ -771,7 +773,7 @@ describe("readinessPlan: the plan the app's driver checks", () => {
     runsOn('not_offered_here');
     const { calls } = spyRefresh();
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [first.provider, second.provider], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [first.provider, second.provider], plan: readinessPlan, auth: () => auth, clock });
 
     clock.advance(0);
     await flush();
@@ -800,7 +802,7 @@ describe('the stages each provider serves', () => {
     setupStore(a.provider, b.provider);
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider as unknown as AnyProvider, b.provider as unknown as AnyProvider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [], plan: () => two, auth: () => auth, clock });
     expect(useProviderStore.getState().stages).toEqual({ a: ['transcription', 'translation'], b: ['speech'] });
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -817,7 +819,7 @@ describe('the stages each provider serves', () => {
     useLineUpStore.setState({ lineUp: { transcription: 'a', translation: 'bing', speech: 'b', summarisation: null }, stored: true, unstoredProvider: null });
     const clock = createVirtualClock(0);
     const two = planOfTwo(a.provider as unknown as AnyProvider, b.provider as unknown as AnyProvider);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: () => two, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [], plan: () => two, auth: () => auth, clock });
     clock.advance(READINESS_DELAY_MS);
     await flush();
     for (const check of [a.check, b.check]) expect(check.mock.calls.map((call) => (call as unknown[])[2])).toEqual([expect.not.objectContaining({ stageIds: expect.anything() })]);
@@ -836,7 +838,7 @@ describe('the stages each provider serves', () => {
     const a = makeProbe('a');
     setupStore(a.provider);
     const clock = createVirtualClock(0);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: readinessPlan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [], plan: readinessPlan, auth: () => auth, clock });
     expect(useProviderStore.getState().stages).toEqual({});
     clock.advance(READINESS_DELAY_MS);
     await flush();
@@ -854,7 +856,7 @@ describe('the stages each provider serves', () => {
     const [pa, pb, pc] = [a, b, c].map((probe) => probe.provider as unknown as AnyProvider);
     // `a` transcribes and translates throughout; the voice goes from `b` to `c`, then `a` takes every stage.
     let plan: RunPlan = planOfTwo(pa, pb);
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: () => plan, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [], plan: () => plan, auth: () => auth, clock });
     clock.advance(0);
     await flush();
     expect([calls('a'), calls('b'), calls('c')]).toEqual([1, 1, 0]);
@@ -897,7 +899,7 @@ describe('the stages each provider serves per leg (per-side Translate)', () => {
     const ua: PlannedUnit = { provider: a.provider as unknown as AnyProvider, unit: unitsOf(a.provider as unknown as AnyProvider)[0], stages: ['transcription'] };
     const alone: RunPlan = { units: [ua], byStage: { transcription: ua } };
     let legPlans: Partial<Record<'speaker' | 'participant', RunPlan>> = { speaker: alone, participant: full };
-    const detach = driveReadiness({ runner: idleRunner(), providers: () => [], plan: () => full, legPlans: () => legPlans, auth: () => auth, clock });
+    const detach = driveReadiness({ occupied: occupancyOf(), providers: () => [], plan: () => full, legPlans: () => legPlans, auth: () => auth, clock });
     expect(useProviderStore.getState().legStages).toEqual({
       a: { speaker: ['transcription'], participant: ['transcription', 'translation'] },
       b: { speaker: [], participant: ['speech'] },

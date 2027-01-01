@@ -29,6 +29,8 @@ export interface Runner {
   stop(method?: ControlMethod): Promise<void>;
   /** Resolves once no ending is in flight and none still unwinds past its bound (what an Electron close awaits); at once when there is neither. */
   settled(): Promise<void>;
+  /** The state says idle, but an ending that outlived its bound still holds its sources and its lease. */
+  lingers(): boolean;
   /** `pagehide`: closes every leg and source synchronously — the run's, or those of an ending still unwinding past its bound; no auto-save, no end analytics. Idle with neither: does nothing. */
   abandon(): void;
   press(): void;
@@ -375,6 +377,7 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       // An ending in flight may overrun into a lingering one: wait until neither is left.
       for (let wait = ending ?? lingering?.done; wait; wait = ending ?? lingering?.done) await wait;
     },
+    lingers: () => lingering !== null,
     abandon: () => {
       startEpoch += 1;
       starting = null;

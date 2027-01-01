@@ -13,7 +13,7 @@ const shortfall = vi.hoisted(() => ({ value: false }));
 // The button reads the run for the payer prefix; the real module pulls the whole
 // app session, which these tests do not build.
 const run = vi.hoisted(() => ({ value: { phase: 'idle' } as { phase: string; payer?: 'organization' | 'personal' } }));
-vi.mock('../../app/useRun', () => ({ useRunState: () => run.value }));
+vi.mock('../../app/useRun', () => ({ useOccupyingRun: () => run.value }));
 vi.mock('./useBalanceShortfall', () => ({ useBalanceShortfall: () => shortfall.value }));
 
 // providerStore imports ServiceFactory at module scope, which chains into

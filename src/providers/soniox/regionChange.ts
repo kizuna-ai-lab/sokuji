@@ -5,7 +5,7 @@
  * copied across regions.
  */
 import { currentAuth } from '../../app/currentAuth';
-import { currentRunPhase } from '../../app/runPhase';
+import { occupied } from '../../app/occupied';
 import type { AnyProvider } from '../../lib/provider/types';
 import type { AuthContext } from '../../lib/run/types';
 import { asSonioxRegion, type SonioxRegion } from '../../lib/soniox/regions';
@@ -33,7 +33,7 @@ const entryOf = (p: AnyProvider) => useProviderStore.getState().entries[p.id];
  * `apply` makes the change in place of the settings write here, when more goes with it; false when it did not.
  */
 export async function requestSonioxRegionChange(p: AnyProvider, from: SonioxRegion, to: SonioxRegion, auth?: AuthContext, apply?: () => boolean): Promise<boolean> {
-  if (from === to || currentRunPhase() !== 'idle') return false;
+  if (from === to || occupied.get() !== null) return false;
   const entry = entryOf(p);
   if (!entry) return false;
   const warning = sonioxRegionWarning(entry.settings as SonioxSettings, from, to);
@@ -47,7 +47,7 @@ export async function requestSonioxRegionChange(p: AnyProvider, from: SonioxRegi
     });
     if (!ok) return false;
     // The page moved while the question was open: a run began, or the region changed elsewhere.
-    if (currentRunPhase() !== 'idle') return false;
+    if (occupied.get() !== null) return false;
     const now = entryOf(p);
     if (!now || asSonioxRegion((now.settings as SonioxSettings).region) !== from) return false;
   }

@@ -147,6 +147,9 @@ vi.mock('../Settings/shared/WarningModal', () => ({
 }));
 
 import { configureAppSession, getAppSession } from '../../app/session';
+import { createStore } from 'zustand/vanilla';
+import type { RunState } from '../../lib/session/types';
+import type { TrialState } from '../../lib/trial/types';
 import { createVirtualClock } from '../../lib/contract/clock';
 import { PunctuationRuntime } from '../../lib/segmentation/PunctuationRuntime';
 import type { LanguagePair } from '../../lib/run/types';
@@ -1084,6 +1087,26 @@ describe('the ears strip (face-to-face)', () => {
     expect(radios()[0].closest('label')?.getAttribute('title')).toBe('modePicker.switchDisabled');
     openPopover();
     await stop();
+  });
+
+  it('keeps Start and the mode picker off while a try of the latency trial runs, and says why', async () => {
+    const state = createStore<TrialState>(() => ({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null }));
+    const run = createStore<RunState>(() => ({ phase: 'idle' }));
+    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false }, stop: async () => {}, abandon: () => {} });
+    act(() => { useAudioStore.setState({ mode: 'speaker' }); });
+    const { container } = await renderPanel();
+    expect(mainAction(container).disabled).toBe(false);
+
+    act(() => { state.setState({ phase: 'recording' }); });
+    expect(mainAction(container).disabled).toBe(true);
+    expect(container.querySelector('.status-line')?.getAttribute('data-status')).toBe('unready:trial_running');
+    expect(container.querySelector('.status-line__text')?.textContent).toBe('notices.trial_running');
+    fireEvent.click(container.querySelectorAll<HTMLElement>('.mode-picker__segment')[1]);
+    expect(useAudioStore.getState().mode).toBe('speaker');
+
+    await act(async () => { state.setState({ phase: 'idle' }); });
+    await vi.waitFor(() => expect(mainAction(container).disabled).toBe(false));
+    expect(container.querySelector('.status-line')).toBeNull();
   });
 
   describe('the one-time popover on the first pick of Both', () => {

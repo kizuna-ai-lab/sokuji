@@ -1793,6 +1793,7 @@
     "leg_closed": "The provider ended the session.",
     "source_ended": "The audio source went away (unplugged, closed or stopped).",
     "still_stopping": "The last session is still stopping; try again in a moment.",
+    "trial_running": "A trial is running. Stop it to start a session.",
     "connection_restored": "Connection lost and restored",
     "review_audio_expired": "Review before speaking skipped waiting sentences because its audio buffer filled; skipped speech is not played.",
     "review_audio_unmatched": "Review before speaking did not play a short piece of speech, because it may belong to a sentence you did not send.",

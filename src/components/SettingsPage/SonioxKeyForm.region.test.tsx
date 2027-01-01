@@ -16,7 +16,7 @@ vi.mock('../../providers/soniox/voiceFieldReconcile', () => ({ reconcileSonioxVo
 
 import '../../locales';
 import { saveKey } from '../../app/apiKeys';
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import type { KeyRegions } from '../../providers/soniox/keyRegion';
 import { setVaultBackend } from '../../services/vault/backend';
@@ -34,7 +34,7 @@ const inJapan = async (): Promise<KeyRegions> => ({ accepted: ['jp'], unreachabl
 
 beforeEach(async () => {
   setVaultBackend(memoryBackend());
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   useRegionChangeStore.setState({ question: null });
   runsOn('soniox');
   useProviderStore.setState({ entries: {}, intent: undefined, readiness: {} });

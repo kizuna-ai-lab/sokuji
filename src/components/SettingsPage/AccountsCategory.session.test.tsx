@@ -18,13 +18,13 @@ const authState = vi.hoisted(() => ({ signedIn: true }));
 vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: authState.signedIn, getToken: async () => null }) }));
 vi.mock('../Auth/UserAccountInfo', () => ({ UserAccountInfo: () => <div>account panel</div> }));
 const run = vi.hoisted(() => ({ value: { phase: 'idle' } as { phase: string; payer?: 'organization' | 'personal' } }));
-vi.mock('../../app/useRun', () => ({ useRunState: () => run.value }));
+vi.mock('../../app/useRun', () => ({ useOccupyingRun: () => run.value }));
 vi.mock('../providers/ManagedAccountRow', () => ({ ManagedAccountRow: () => <button type="button">Sign in</button> }));
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 const profile = vi.hoisted(() => ({ quota: { balance: 12_400_000 } as { balance?: number } | null }));
 vi.mock('../../contexts/UserProfileContext', () => ({ useOptionalUserProfile: () => ({ quota: profile.quota }) }));
 
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { AccountsCategory } from './AccountsCategory';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -41,7 +41,7 @@ beforeEach(() => {
   authState.signedIn = true;
   profile.quota = { balance: 12_400_000 };
   localStorage.clear();
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   useAccountStore.setState({ account: null });
   useModelStore.setState({ initialized: true } as never);
   runsOn('soniox');

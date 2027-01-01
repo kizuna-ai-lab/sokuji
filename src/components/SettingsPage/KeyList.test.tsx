@@ -22,7 +22,7 @@ vi.mock('../../providers/registry', async (importOriginal) => {
 });
 vi.mock('../providers/useAuthContext', () => ({ useAuthContext: () => ({ signedIn: false, getToken: async () => null }) }));
 vi.mock('../Auth/UserAccountInfo', () => ({ UserAccountInfo: () => <div /> }));
-vi.mock('../../app/useRun', () => ({ useRunState: () => ({ phase: 'idle' }) }));
+vi.mock('../../app/useRun', () => ({ useOccupyingRun: () => ({ phase: 'idle' }) }));
 vi.mock('../providers/ManagedAccountRow', () => ({ ManagedAccountRow: () => <div /> }));
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 vi.mock('../../contexts/UserProfileContext', () => ({ useOptionalUserProfile: () => ({ quota: null }) }));

@@ -43,7 +43,8 @@ import { SubtitleTakeover } from '../Subtitle/SubtitleTakeover';
 import type { SubtitleControls } from '../Subtitle/SubtitleView';
 import { uiLanguage } from '../Subtitle/uiLanguage';
 import { configureAppSession, getAppSession, type LoadedAudio } from '../../app/session';
-import { useAppSessionBridges, useRunPhase } from '../../app/useAppSession';
+import { useAppSessionBridges } from '../../app/useAppSession';
+import { useSessionLocked } from '../../app/useRun';
 import { loadSessionStores } from '../../app/loadStores';
 import { SessionControls } from './SessionControls';
 import { tallied, type WireTally } from './wireTally';
@@ -323,7 +324,6 @@ export function SpinePreview() {
   }, [providers]);
   const session = getAppSession();
   const { runner } = session;
-  const phase = useRunPhase();
   const turnMode = useTurnModeStore((s) => s.turnMode);
   // The plan a start would run, ready once the line-up and its providers' entries have loaded: the gate of the URL's
   // settings and of autostart.
@@ -501,7 +501,7 @@ export function SpinePreview() {
 
   const sealProbe = useSealProbe();
   const settingsMode = param('settings');
-  const locked = phase !== 'idle';
+  const locked = useSessionLocked();
 
   return (
     <AuthStandIn.Provider value={param('signedin') === '1' ? PREVIEW_SIGNED_IN : null}>

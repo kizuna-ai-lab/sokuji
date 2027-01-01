@@ -1173,6 +1173,7 @@ describe('runner — stopping', () => {
     clock.advance(3000);
     await stopped;
     expect(runner.state.getState()).toEqual({ phase: 'idle', lastEnd: { reason: 'user' } });
+    expect(runner.lingers()).toBe(true);
     const opens = sources.length;
     void runner.start();
     await flush();
@@ -1186,6 +1187,8 @@ describe('runner — stopping', () => {
       { action: 'start', method: 'button' }, { action: 'stop', method: 'button' }, { action: 'start', method: 'button' },
     ]);
     finishStop();
+    await runner.settled();
+    expect(runner.lingers()).toBe(false);
   });
 
   it("hands onRunEnded the overrun run's own legs once its unwind finishes, even after a start was tried meanwhile", async () => {

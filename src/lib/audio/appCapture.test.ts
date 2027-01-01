@@ -28,7 +28,7 @@ vi.mock('./capture/echoWatch', () => ({
 import useAudioStore from '../../stores/audioStore';
 import { useScreenContextStore } from '../../stores/screenContextStore';
 import { createSampler } from '../screen/sampler';
-import { createAppCapture, micSettings, systemAudioSettings, tabSettings } from './appCapture';
+import { createAppCapture, micSettings, openAppSource, systemAudioSettings, tabSettings } from './appCapture';
 import { LEVEL_BARS } from './levelMeter';
 import type { Playback } from './playback';
 
@@ -263,5 +263,16 @@ describe('the settings the sources follow', () => {
     opened.calls.length = 0;
     await createAppCapture(fakePlayback(), 'electron', { participantBeside: () => false }).openSource('participant', live());
     expect(opened.calls).toEqual(['system']);
+  });
+});
+
+describe('openAppSource', () => {
+  it("opens each platform's source of a side alone, with no echo watch over it", async () => {
+    await openAppSource('speaker', live(), 'web');
+    await openAppSource('participant', live(), 'electron');
+    await openAppSource('participant', live(), 'extension');
+    expect(opened.calls).toEqual(['mic', 'system', 'tab']);
+    expect(watch.attached).toEqual([]);
+    await expect(openAppSource('participant', live(), 'web')).rejects.toThrow('no participant source');
   });
 });

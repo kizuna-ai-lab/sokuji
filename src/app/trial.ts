@@ -1,0 +1,229 @@
+/**
+ * The page's latency trial: the one trial session over the app's own ports, sharing with the page's session what may
+ * exist once — the microphone, the account, the local models — and nothing else: a try reaches no device to play on,
+ * no History, no notes and no analytics.
+ */
+import { routesFor } from '../lib/audio/routes';
+import { createAppRouting } from '../lib/audio/appAudio';
+import { openAppSource } from '../lib/audio/appCapture';
+import { createStretchWorker } from '../lib/audio/speed/stretch/stretchWorker';
+import type { RoutingSource } from '../lib/audio/playback';
+import type { LegName } from '../lib/conversation/types';
+import { RUN_STAGES, type RunStage } from '../lib/lineup/types';
+import { accountOf, capabilitiesOf, legTranslates, planForLeg, transcriptionAccount, unitFor } from '../lib/plan/read';
+import { planFromStores } from '../lib/plan/fromStores';
+import { usePresetStore } from '../lib/presets/store';
+import { memoizePunctuator } from './punctuation';
+import { appParticipantSpeech, appSpeed, ensureReadyFromStores, faceToFaceFromStores, legsFor, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, translateSidesForStores } from '../lib/session/appShape';
+import type { OpenSource } from '../lib/session/source';
+import { legSpeaks, type Refusal } from '../lib/session/shape';
+import type { RunShape } from '../lib/session/types';
+import { baseLang } from '../lib/segmentation/sentenceEnd';
+import { optimizesOn } from '../lib/textModel/optimizeScope';
+import { createTrialSession, type TrialSession } from '../lib/trial/session';
+import type { TryPlan } from '../lib/trial/types';
+import useAudioStore from '../stores/audioStore';
+import { localModels } from '../stores/localModels';
+import { nativeModels } from '../stores/nativeModels';
+import { useSettingsStore } from '../stores/settingsStore';
+import { useTurnModeStore } from '../stores/turnModeStore';
+import { getEnvironment } from '../utils/environment';
+import { prepareSpeechOptimize } from './loadStores';
+import { createBrowserNetwork } from './network';
+import { getAppSession, walletStaleAfter, type AppSession } from './session';
+
+export type TrialRefusal =
+  | { code: 'session' | 'muted' | 'transcribes-only' | 'face-to-face' | 'needs-presses' | 'stale-recording' }
+  | { code: 'start'; notice: Refusal };
+
+export interface AppTrial extends TrialSession {
+  /** Why `side` cannot be tried now, or null; see `trialRefusal`. */
+  refusal(side: LegName): TrialRefusal | null;
+}
+
+/** Start is off with no reason of its own yet: a check under way, settings still loading, a preset half applied. */
+const PENDING: Refusal = { code: 'readiness_pending', message: 'The services are still being checked.' };
+
+const mutedOn = (side: LegName): boolean => {
+  const { isMicMuted, isParticipantMuted } = useAudioStore.getState();
+  return side === 'speaker' ? isMicMuted : isParticipantMuted;
+};
+
+/** What the sound of a recording depends on: the language spoken, where it came from, and how the microphone was cleaned. */
+function stampOf(side: LegName): string {
+  const audio = useAudioStore.getState();
+  const found = planFromStores();
+  const pair = found.state === 'ready' ? transcriptionAccount(found).pair : null;
+  const language = side === 'speaker' ? pair?.source : pair?.target;
+  return JSON.stringify([
+    language ? baseLang(language) : null,
+    ...(side === 'speaker'
+      ? [audio.selectedInputDevice?.deviceId ?? null, audio.noiseSuppressionMode, audio.echoCancellationMode]
+      : [audio.selectedParticipantSource?.deviceId ?? null]),
+  ]);
+}
+
+function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) => TryPlan {
+  return (shape, side) => {
+    const plan = planForLeg(shape, side);
+    const transcriber = capabilitiesOf(shape, 'transcription', side);
+    const translates = legTranslates(shape, side);
+    const stages = Object.fromEntries(RUN_STAGES.map((stage): [RunStage, string] => {
+      const planned = unitFor(plan, stage);
+      return [stage, planned ? `${planned.provider.id}:${planned.unit.id}` : ''];
+    })) as Record<RunStage, string>;
+    // The same conditions as the run's own optimizer, which takes the user's side only.
+    const polish = side === 'speaker' && translates && shape.optimizeSpeech === true && shape.optimizeModel !== undefined && optimizesOn(plan);
+    const settings: Record<string, string | number | boolean> = {};
+    for (const { provider, unit } of plan.units) {
+      const own = accountOf(shape, provider).settings;
+      for (const { key } of unit.capabilities(own).latencySettings ?? []) {
+        const value = (own as Record<string, unknown>)[key];
+        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') settings[`${provider.id}.${key}`] = value;
+      }
+    }
+    const speed = appSpeed.read();
+    settings.playbackSpeedMode = speed.mode;
+    if (speed.mode === 'auto') settings.autoMaxSpeed = speed.max;
+    else settings.fixedSpeed = speed.fixed;
+    if (polish) settings.optimizeSpeechProvider = useSettingsStore.getState().optimizeSpeechProvider;
+    return {
+      stages,
+      streams: transcriber.streams ?? transcriber.boundaries === 'silence',
+      // A voice that no route carries is made and never heard: waiting for it would only make the try longer.
+      speaks: translates && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape) && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0),
+      polish,
+      turnMode: shape.turnMode,
+      settings,
+    };
+  };
+}
+
+/** Builds the trial over a session's ports, and joins it: from then on each keeps the other from starting. */
+export function createAppTrial(session: AppSession): AppTrial {
+  const { occupancy, shared } = session;
+  const platform = getEnvironment();
+  const routing = createAppRouting(platform);
+  const { runtime } = session.punctuation;
+  /**
+   * Its own memo over the app's one model, and a new one for every try: an answer kept from the try before would come
+   * at once and make the same line-up look faster. Nothing here counts as the session's.
+   */
+  const freshPunctuator = () => memoizePunctuator((lang, text) => runtime.punctuate(lang, text).then((r) => r?.text ?? null));
+  let punctuate = freshPunctuator();
+  const source: OpenSource = (leg, signal) => openAppSource(leg, signal, platform);
+
+  const trial = createTrialSession({
+    clock: shared.clock,
+    platform,
+    network: createBrowserNetwork(),
+    prepareShape: (clock, signal) => prepareSpeechOptimize(session.auth(), clock, signal),
+    readShape: () => (shared.refused() ? null : readShapeFromStores(session.auth())),
+    planRefusal: () => (shared.refused() ? null : planRefusalFromStores()),
+    ensureReady: ensureReadyFromStores,
+    persistIfUnchanged,
+    participantSpeech: appParticipantSpeech,
+    speed: appSpeed,
+    openSource: shared.capture(source),
+    punctuate: (lang, text) => punctuate(lang, text),
+    // Not `punctuation.ready()`: that answer is the one the session's own start reports.
+    punctuationReady: () => runtime.enabled,
+    localModels,
+    nativeModels,
+    newSessionId: shared.newSessionId,
+    routing,
+    stretcher: () => createStretchWorker(),
+    stamp: stampOf,
+    describe: describeWith(routing),
+  });
+  // A muted source delivers nothing, and the recording would be shorter than the time that passed: muting ends it.
+  let recorded: LegName = 'speaker';
+  const endWhenMuted = () => {
+    if (trial.state.getState().phase === 'recording' && mutedOn(recorded)) trial.finishRecording();
+  };
+  useAudioStore.subscribe(endWhenMuted);
+  trial.state.subscribe((now, before) => { if (now.phase !== before.phase) endWhenMuted(); });
+
+  // A try spends the account's balance as a session does: read it again once the run has closed and its lease is back.
+  let wentLive = false;
+  trial.runner.state.subscribe((now, before) => {
+    if (now.phase === 'running') wentLive = true;
+    if (now.phase !== 'idle' || before.phase === 'idle') return;
+    const spent = wentLive;
+    wentLive = false;
+    if (spent || walletStaleAfter(now.lastEnd)) void trial.runner.settled().then(shared.refetchQuota);
+  });
+
+  const startRefusal = (): Refusal | null => {
+    if (usePresetStore.getState().busy) return PENDING;
+    const { canStart, idle } = session.subtitle.get();
+    if (canStart) return null;
+    if (idle.kind !== 'unready') return PENDING;
+    return { code: idle.code ?? 'not_ready', message: idle.message, ...(idle.params ? { params: idle.params } : {}) };
+  };
+
+  /** What keeps `side` from being recorded. */
+  const recordRefusal = (side: LegName): TrialRefusal | null => {
+    if (occupancy.sessionHolds()) return { code: 'session' };
+    if (occupancy.get() === 'trial') return null;
+    if (faceToFaceFromStores()) return { code: 'face-to-face' };
+    const found = runPlanFromStores();
+    if (found && !legsFor(useAudioStore.getState().mode).includes(side)) return { code: 'start', notice: { code: 'no_legs', message: 'The audio mode does not run this side.' } };
+    if (found && !legTranslates({ ...found, translateSides: translateSidesForStores() }, side)) return { code: 'transcribes-only' };
+    if (mutedOn(side)) return { code: 'muted' };
+    const notice = startRefusal();
+    return notice ? { code: 'start', notice } : null;
+  };
+
+  const refusal = (side: LegName): TrialRefusal | null => {
+    const why = recordRefusal(side);
+    if (why || occupancy.get() === 'trial') return why;
+    const { recording } = trial.state.getState();
+    if (recording?.side !== side) return null;
+    if (side === 'speaker' && useTurnModeStore.getState().turnMode !== 'auto' && recording.presses.length === 0) return { code: 'needs-presses' };
+    return stampOf(side) === recording.stamp ? null : { code: 'stale-recording' };
+  };
+
+  const app: AppTrial = {
+    ...trial,
+    async record(side) {
+      if (occupancy.get() === 'trial' || recordRefusal(side)) return;
+      recorded = side;
+      punctuate = freshPunctuator();
+      await trial.record(side);
+    },
+    async again() {
+      const { recording } = trial.state.getState();
+      if (!recording || occupancy.get() === 'trial' || refusal(recording.side)) return;
+      punctuate = freshPunctuator();
+      await trial.again();
+    },
+    abandon() {
+      trial.abandon();
+      occupancy.recheck();
+    },
+    clear() {
+      trial.clear();
+      occupancy.recheck();
+    },
+    refusal,
+  };
+  occupancy.join(app);
+  return app;
+}
+
+let trial: AppTrial | null = null;
+
+/** The page's one trial, built on the first call over the page's session. */
+export function getAppTrial(): AppTrial {
+  trial ??= createAppTrial(getAppSession());
+  return trial;
+}
+
+/**
+ * Why `side` cannot be tried now; null when it can, and while a try runs. `needs-presses` and `stale-recording` are
+ * about the kept recording alone: it cannot be replayed, while a new one can be made.
+ */
+export function trialRefusal(side: LegName): TrialRefusal | null {
+  return getAppTrial().refusal(side);
+}

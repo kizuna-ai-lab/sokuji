@@ -5,7 +5,7 @@
  */
 import type { AnalyticsEvents } from '../analytics';
 import { reportWarning } from '../diagnostics/report';
-import { currentRunPhase } from '../../app/runPhase';
+import { occupied } from '../../app/occupied';
 import { requestSonioxRegionChange } from '../../providers/soniox/regionChange';
 import { loadedProvider, useProviderStore } from '../../stores/providerStore';
 import { useRegionRecommendationStore } from '../../stores/regionRecommendationStore';
@@ -44,7 +44,7 @@ async function changeRegion(r: RegionChangeRequest): Promise<boolean> {
   const family = REGION_FAMILY_OF[id];
   const provider = loadedProvider(id);
   const entry = useProviderStore.getState().entries[id];
-  if (!provider || !entry || currentRunPhase() !== 'idle') return false;
+  if (!provider || !entry || occupied.get() !== null) return false;
   const to = REGION_FAMILIES[family].narrow(r.to);
   const from = currentRegion(id, entry.settings);
   if (to === from) return false;
