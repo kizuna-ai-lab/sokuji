@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, newUserData, type Sokuji } from '../support/app';
 import { readHistory, type StoredRecord } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { downloadNative } from '../support/native';
 import { clip, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
@@ -213,7 +214,7 @@ test('@real native session: all three stages on the native engine, each translat
     await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
     const account = page.getByRole('group', { name: 'Google Gemini', exact: true });
     await account.getByRole('button', { name: 'Add key' }).click();
-    await account.getByLabel('API key', { exact: true }).fill(key);
+    await enterSecret(account.getByLabel('API key', { exact: true }), key);
     await account.getByRole('button', { name: 'Validate' }).click();
     await page.keyboard.press('Escape');
 

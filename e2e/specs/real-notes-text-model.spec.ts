@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, newUserData } from '../support/app';
 import { readNotes } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { seedHistory, type SeedSentence } from '../support/seed';
 import { expect, test } from '../support/test';
 
@@ -54,7 +55,7 @@ async function addKey(page: Page, row: string, key: string): Promise<void> {
   await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
   const group = page.getByRole('group', { name: row, exact: true });
   await group.getByRole('button', { name: 'Add key' }).click();
-  await group.getByLabel('API key', { exact: true }).fill(key);
+  await enterSecret(group.getByLabel('API key', { exact: true }), key);
   await group.getByRole('button', { name: 'Validate' }).click();
   await page.keyboard.press('Escape');
 }

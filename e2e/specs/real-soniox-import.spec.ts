@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { baseStorage, REPO } from '../support/app';
+import { enterSecret } from '../support/keys';
 import { expect, test } from '../support/test';
 import { transcriptionLineUp } from '../support/transcription';
 
@@ -51,7 +52,7 @@ test('@real a Japanese file imported through Soniox is transcribed and translate
     await page.locator('[data-tour="settings-button"]').click();
     await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
     await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
-    await page.getByPlaceholder('Soniox API key').fill(KEY);
+    await enterSecret(page.getByPlaceholder('Soniox API key'), KEY);
     await page.getByRole('button', { name: 'Save and find its region' }).click();
     await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
     await page.keyboard.press('Escape');

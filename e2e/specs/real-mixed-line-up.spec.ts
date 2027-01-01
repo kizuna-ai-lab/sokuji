@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -158,7 +159,7 @@ async function addSonioxKey(page: Page): Promise<void> {
   await page.locator('[data-tour="settings-button"]').click();
   await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
   await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
-  await page.getByPlaceholder('Soniox API key').fill(KEY);
+  await enterSecret(page.getByPlaceholder('Soniox API key'), KEY);
   await page.getByRole('button', { name: 'Save and find its region' }).click();
   await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
   await page.keyboard.press('Escape');
@@ -174,8 +175,8 @@ async function signIn(page: Page): Promise<boolean> {
   if (await button.count() === 0) return false;
   await button.click();
   await page.locator('.account-popover__btn', { hasText: /^Sign In$/ }).click();
-  await page.locator('input[type="email"]').fill(EMAIL);
-  await page.locator('input[type="password"]').fill(PASSWORD);
+  await enterSecret(page.locator('input[type="email"]'), EMAIL);
+  await enterSecret(page.locator('input[type="password"]'), PASSWORD);
   await page.locator('button[type="submit"]').click();
   // Signed in: the title bar no longer offers it.
   await expect(button).toHaveCount(0, { timeout: 60_000 });
@@ -295,7 +296,7 @@ async function addKey(page: Page, row: string, key: string): Promise<void> {
   await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
   const group = page.getByRole('group', { name: row, exact: true });
   await group.getByRole('button', { name: 'Add key' }).click();
-  await group.getByLabel('API key', { exact: true }).fill(key);
+  await enterSecret(group.getByLabel('API key', { exact: true }), key);
   await group.getByRole('button', { name: 'Validate' }).click();
   await page.keyboard.press('Escape');
 }
