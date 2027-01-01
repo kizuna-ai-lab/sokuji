@@ -297,6 +297,9 @@ tunable colour.
 Recognition and translation are placed per row, the voice's lanes per piece. A row may be spoken in several pieces, and
 nothing tells which words of the original a piece belongs to, so the timeline does not claim it.
 
+The two rows above read for a voice that waits for a free engine first. One that gathers the sentence first
+(`completeAt` before `freeAt`) has the wait from `receivedAt` to `completeAt`, then the queue from there to `freeAt`.
+
 Gaps under 100 ms are not drawn. A translation that is spoken while it is still growing starts its voice lanes before
 the translation is complete; the lanes may overlap, and that is the truth of it.
 
