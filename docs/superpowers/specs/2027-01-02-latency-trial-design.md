@@ -42,6 +42,7 @@ same settings with a new way of saying it.
 | One timeline, its lanes from top to bottom, the last one the sound that is heard; not one row per sentence | owner, 2027-01-01 (mock-up v3) |
 | It works for streaming services that never cut | owner, 2027-01-01 (mock-up v3) |
 | The speech stays one continuous waveform; each cut is a line on it, and the user is told that cutting can be tuned | owner, 2027-01-01 (mock-up v3) |
+| Push-to-talk, push-to-translate and translating only the other side can be tried too; face-to-face cannot | owner, 2027-01-01 |
 
 Everything below that is not in this table is a proposal.
 
@@ -65,7 +66,7 @@ Everything below that is not in this table is a proposal.
 - Measuring the meeting app or the other side's network. The page says so.
 - Judging translation quality. The text is shown, never scored.
 - Searching for the best settings automatically, or running several settings in one go.
-- Trying the other side's direction, push-to-talk, push-to-translate, face-to-face, or typed text (§6.5).
+- Trying face-to-face or typed text, or both sides in one try (§6.5).
 - Keeping tries after the app closes, or exporting them.
 
 **Anti-goals** (a failure even if it works)
@@ -129,8 +130,8 @@ long it goes on after you stop.
 | Port | In a trial |
 |---|---|
 | `readShape`, `prepareShape`, `ensureReady`, `planRefusal`, local and native models, punctuation, `network`, `platform`, `clock` | the app's own, unchanged; `readShape` with the overrides of §6.4 |
-| `openSource('speaker')` | the microphone, teed into the recording (first try), or the recording (later tries) |
-| `openSource('participant')` | `silentSource()`, when the line-up runs both sides |
+| `openSource` of the tried side | its own source (the microphone, or the other side's chosen source), teed into the recording (first try), or the recording (later tries) |
+| `openSource` of the other one | `silentSource()`, when the line-up runs both sides |
 | `playback` | `TrialPlayback` (§6.3) |
 | `speed` | the app's setting |
 | `trace` (new, §7.1) | the try's trace |
@@ -150,7 +151,7 @@ long it goes on after you stop.
   service that needs silence to close the last sentence gets it.
 - If a chunk was ever more than 250 ms late, the try is marked "disturbed: this computer was busy", and no hint is
   drawn from it.
-- The recording carries the microphone's processing. Changing the source language, the microphone, noise suppression or
+- The recording carries its source's processing. Changing the source language, the microphone, the other side's source, noise suppression or
   echo cancellation therefore asks for a new recording, and the page says which change caused it.
 
 ### 6.3 Trial playback
@@ -169,13 +170,32 @@ they are what is being measured.
 Both sides stay open when the line-up has both, with a silent other side. Some services share one connection between the
 sides and cut differently on it, so running the user's side alone would measure a different session.
 
-### 6.5 When it is offered
+### 6.5 Which side, which turn mode, and when it is not offered
 
-Unavailable, with the reason beside the button: during a session; while the microphone is muted in the app (a trial
-never goes round the user's mute); in push-to-talk and push-to-translate; when only the
-other side is translated; when my side only transcribes; face-to-face; and whenever Start itself is unavailable, with
-Start's own
-reason. With the translation set to text only, the trial works, and the lanes end at "Translation shown".
+**Side.** A trial tries one side. With only one side translated, it is that one. With both, the panel asks "What I say"
+or "What the other side says", my side first. For the other side the recording comes from its source as chosen in
+Settings (the whole system, an application, the tab), so something must be playing: a call, or a video in that language.
+The panel says so before recording. The lanes read "The other side says" and "I hear", and hints point to that side's
+settings and voice. Each side has its own recordings; a try compares only with tries of the same recording.
+
+**Push-to-talk and push-to-translate** (my side only; the other side always runs automatically). The user records as they
+would speak: a hold button in the panel, and the usual key, drive the trial runner's `press` and `release`. The recording
+runs through the pauses and keeps the time of each press and release, and a replay repeats them at the same times. The
+waveform shades the held parts; only they reach the service, as in a session. A release is drawn as an exact cut line
+that says "you let go here". Cuts the service makes inside a hold are drawn as usual, where the line-up allows them
+(`endpointsWhileHeld`). Push-to-translate sends the original voice out between holds; the trial lets "The other side
+hears" show and play it there.
+
+- A recording with presses can be tried again in automatic mode. One without them cannot be tried in a push mode; the
+  panel asks for a new recording.
+- The `cut` settings that do nothing in a push mode are not listed, so they are never suggested. What is left of that
+  wait is the user's own: "let go as soon as you finish", or hold for a shorter stretch.
+- A release still counts as in a session: a hold without voice is cancelled.
+
+**Not offered**, with the reason beside the button: during a session; my side while the microphone is muted in the app
+(a trial never goes round the user's mute); a side that only transcribes; face-to-face; and whenever Start itself is
+unavailable, with Start's own reason. With the translation set to text only, the trial works, and the lanes end at
+"Translation shown".
 
 ### 6.6 Ending
 
@@ -264,6 +284,7 @@ Services never report how long their own network or queue took, and the panel do
 | First sound | from the user's first word to the first translated sound |
 | Average until heard (cutting services) | for each row (a source segment and its translation): from the start of its original to the start of its first sound; the mean. With "about here" cuts, the original starts at the first sound in the recording after the previous cut, and the number is shown as "about" |
 | Longest silence (streaming services) | the longest gap between two translated sounds while the user is speaking, pauses of the user's own excluded |
+| After you let go (push modes) | for each hold: from the release to the first translated sound after it; the mean |
 | After you stop | from the user's last word to the end of the translated sound |
 | Cuts | the number of source segments |
 
@@ -334,6 +355,7 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 
 | The largest wait | Hint |
 |---|---|
+| Push modes: from the end of speech to the release | let go as soon as you finish |
 | From the end of speech to the cut | the setting that decides cuts, in the unit that cuts |
 | Wait for words | the unit's own wait, when it has one |
 | Queue | the voice's speed, up to the unit's `speedLimit`, and not at all when that is 1; then shorter sentences |
@@ -376,7 +398,7 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 
 | Case | What happens |
 |---|---|
-| No microphone permission, or it is unplugged while recording | the source's own notice; what was recorded is kept if it is over 2 s |
+| No microphone permission, or a source that ends while recording | the source's own notice; what was recorded is kept if it is over 2 s |
 | Nothing was said (no sound above the level) | "We did not hear anything", no try is made |
 | The service refuses, the key is wrong, the quota is used up | the run's own notice, with its own link |
 | The connection drops and comes back | the try goes on, marked "disturbed", no hint |
@@ -390,6 +412,8 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 - Each speech unit that sends `speechPiece`: the order of its times, a piece queued behind another, a piece with no
   sound.
   The conformance suite checks the order for every unit that sends it.
+- Push modes: presses are replayed at their times, and only held sound reaches the adapter.
+- The other side: its source is recorded and replayed, its settings are the ones suggested.
 - The replay source on a fake clock: pacing, catching up, silence after the end, the disturbed mark.
 - `TrialPlayback` against the app's playback: the same clips give the same schedule.
 - Isolation: after a try, History, the conversation, notes and session analytics are unchanged, and no output got sound.
