@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (key: string, fallback?: string | Record<string, unknown>) => (typeof fallback === 'string' ? fallback : key),
   }),
@@ -36,7 +37,7 @@ describe("OpenAI Realtime's turn detection (choice 17; ruling 4)", () => {
   it("the controls are the two mechanisms under the VAD heading; Normal's three knobs write the old fields, in their old ranges", () => {
     const update = vi.fn();
     const { container } = render(<RealtimeTurnDetectionControls {...props({}, update)} />);
-    expect(container.querySelector('#openai-vad-section > h2')?.textContent).toBe('VAD Settings');
+    expect(container.querySelector('#openai-vad-section > h2')?.textContent).toBe('VAD SettingsTrial');
     expect(screen.getByRole('button', { name: 'settings.normal' }).className).toContain('active');
     fireEvent.click(screen.getByRole('button', { name: 'settings.semantic' }));
     expect(update).toHaveBeenCalledWith({ turnDetectionMode: 'Semantic' });
@@ -68,7 +69,8 @@ describe("OpenAI Realtime's turn detection (choice 17; ruling 4)", () => {
 
   it('the controls lock while disabled', () => {
     render(<RealtimeTurnDetectionControls {...props({}, vi.fn(), true)} />);
-    for (const b of screen.getAllByRole('button')) expect(b).toBeDisabled();
+    // The way to the Trial tab only navigates: it stays.
+    for (const b of screen.getAllByRole('button')) if (!b.classList.contains('trial-way')) expect(b).toBeDisabled();
     for (const s of screen.getAllByRole('slider')) expect(s).toBeDisabled();
   });
 });

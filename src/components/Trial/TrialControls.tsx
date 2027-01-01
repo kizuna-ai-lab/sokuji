@@ -18,26 +18,25 @@ import { seconds } from './words';
 const COUNTDOWN_MS = 15_000;
 
 /** Records, runs the recording again, and says what the trial is doing or why it cannot. */
-export function TrialControls() {
+export function TrialControls({ focus, main }: { focus: KeptFocus; /** Whether the button to press next is here, and not in the next step. */ main: boolean }) {
   const { phase, recording, problem } = useTrialState();
   const { side, choice, pick } = useTrialSide();
-  const focus = useKeptFocus();
   return (
     <div className="trial-controls">
       {phase === 'idle' && choice && <SideChoice side={side} onPick={pick} />}
-      {phase === 'idle' ? <Ready side={side} recordingMs={recording?.side === side ? (recording.pcm.length * 1000) / SAMPLE_RATE : null} focus={focus} /> : <Busy phase={phase} focus={focus} />}
+      {phase === 'idle' ? <Ready side={side} recordingMs={recording?.side === side ? (recording.pcm.length * 1000) / SAMPLE_RATE : null} focus={focus} main={main} /> : <Busy phase={phase} focus={focus} />}
       {problem && <Problem problem={problem} />}
     </div>
   );
 }
 
-interface KeptFocus {
+export interface KeptFocus {
   arrive(actions: RefObject<HTMLElement | null>): void;
   leave(actions: RefObject<HTMLElement | null>): void;
 }
 
 /** The buttons of a trial that runs replace those of one that does not, and back: the focus goes from the ones to the others. */
-function useKeptFocus(): KeptFocus {
+export function useKeptFocus(): KeptFocus {
   const had = useRef(false);
   // Only ever remembers: StrictMode also runs this once for the buttons that came, which may still wait for the focus.
   const leave = useCallback((actions: RefObject<HTMLElement | null>) => { if (actions.current?.contains(document.activeElement)) had.current = true; }, []);
@@ -54,7 +53,7 @@ function useKeptFocus(): KeptFocus {
   return useMemo(() => ({ arrive, leave }), [arrive, leave]);
 }
 
-function Actions({ focus, children }: { focus: KeptFocus; children: ReactNode }) {
+export function Actions({ focus, children }: { focus: KeptFocus; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   // After every render: the buttons may not be enabled in the first.
   useLayoutEffect(() => focus.arrive(ref));
@@ -80,21 +79,30 @@ function SideChoice({ side, onPick }: { side: LegName; onPick(side: LegName): vo
   );
 }
 
+/** These two are about the kept recording: a new one can still be made. */
+export const onlyAboutRecording = ({ code }: TrialRefusal): boolean => code === 'needs-presses' || code === 'stale-recording';
+
+export function AgainButton({ main, disabled }: { main: boolean; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <button type="button" className={`trial-btn${main ? ' trial-btn--main' : ''}`} disabled={disabled} onClick={() => void getAppTrial().again()}>
+      <Repeat size={14} aria-hidden="true" />{t('trial.again', 'Try again, same recording')}
+    </button>
+  );
+}
+
 /** Nothing runs: the two ways to begin. `recordingMs`: how long the recording to run again is; null: there is none of this side. */
-function Ready({ side, recordingMs, focus }: { side: LegName; recordingMs: number | null; focus: KeptFocus }) {
+function Ready({ side, recordingMs, focus, main }: { side: LegName; recordingMs: number | null; focus: KeptFocus; main: boolean }) {
   const { t, i18n } = useTranslation();
   const trial = getAppTrial();
   const refusal = useTrialRefusal(side);
-  // These two are about the kept recording: a new one can still be made.
-  const onlyAgain = refusal?.code === 'needs-presses' || refusal?.code === 'stale-recording';
+  const onlyAgain = refusal !== null && onlyAboutRecording(refusal);
   const held = useTurnModeStore((s) => s.turnMode !== 'auto') && side === 'speaker';
   return (
     <>
       <Actions focus={focus}>
         {recordingMs !== null && (
-          <button type="button" className="trial-btn trial-btn--main" disabled={refusal !== null} onClick={() => void trial.again()}>
-            <Repeat size={14} aria-hidden="true" />{t('trial.again', 'Try again, same recording')}
-          </button>
+          <AgainButton main={main} disabled={refusal !== null} />
         )}
         <button type="button" className={`trial-btn${recordingMs === null ? ' trial-btn--main' : ''}`} disabled={refusal !== null && !onlyAgain} onClick={() => void trial.record(side)}>
           <Mic size={14} aria-hidden="true" />{recordingMs === null ? t('trial.record', 'Record') : t('trial.recordAgain', 'Record again')}

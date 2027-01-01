@@ -19,23 +19,19 @@ vi.mock('../../app/trial', () => ({
   getAppTrial: () => env.trial,
   trialRefusal: (side: string) => env.refusal[side] ?? null,
   trialSides: () => env.sides,
+  trialNow: (side: string) => (env.legs?.includes(side) ? { stages: {}, turnMode: 'auto', settings: env.settings, billed: 'no' } : null),
 }));
 vi.mock('../../app/session', () => ({
   getAppSession: () => ({
-    occupancy: { subscribe: () => () => {} },
+    occupancy: { get: () => null, sessionHolds: () => false, subscribe: () => () => {} },
     subtitle: { get: () => ({}), subscribe: () => () => {} },
   }),
 }));
-vi.mock('../../lib/session/appShape', () => ({ readShapeFromStores: () => (env.legs ? { legs: env.legs } : null) }));
 const track = vi.hoisted(() => vi.fn());
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: track }) }));
 vi.mock('../../lib/auth/openSitePage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/auth/openSitePage')>()),
   openSitePage: vi.fn(async () => 'opened'),
-}));
-vi.mock('../../lib/trial/sharedSettings', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../lib/trial/sharedSettings')>()),
-  tunableSettings: () => env.settings,
 }));
 
 import { fixture, recordingWith, type FixtureName } from '../../lib/trial/fixtures/load';
@@ -90,7 +86,11 @@ function shown(name: FixtureName, change: (t: Try) => Partial<Try> = () => ({}),
   return { ...render(<TrialTab />), t, rec };
 }
 const lanes = () => within(screen.getByRole('group', { name: 'Timeline' })).getAllByRole('group').map((g) => g.getAttribute('aria-label'));
-const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** The button of this name; at the top of the tab, where the next step has one of the same. */
+const button = (name: string | RegExp) => {
+  const all = screen.getAllByRole('button', { name });
+  return all.length === 1 ? all[0] : within(document.querySelector<HTMLElement>('.trial-controls')!).getByRole('button', { name });
+};
 const SETTING = { key: 'maxDelay', owner: { kind: 'provider', id: 'x' }, value: 2000, governs: 'cut', faster: 'lower', suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceDuration', stage: 'transcription', values: { kind: 'range', min: 0, max: 1, step: 1, unit: 'ms' } };
 
 describe('whether a side can be tried', () => {

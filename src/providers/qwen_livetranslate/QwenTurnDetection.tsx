@@ -1,6 +1,7 @@
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
 import { QWEN_PAUSE, type QwenSettings as S } from './settings';
 
@@ -25,6 +26,7 @@ export function QwenTurnDetectionControls({ settings, update, disabled = false }
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip')} position="top">{helpIcon}</Tooltip>
+        <TrialLink />
       </h2>
       <div className="setting-item">
         <div className="setting-label">

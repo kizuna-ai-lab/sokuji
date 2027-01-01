@@ -1,6 +1,7 @@
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
 import { ENDPOINT_LATENCY_LEVELS, ENDPOINT_MAX_DELAY_RANGE, ENDPOINT_SENSITIVITY_RANGE, type SonioxSettings as S } from './settings';
 
@@ -26,7 +27,7 @@ export function SonioxTurnDetectionControls({ settings, update, disabled = false
   };
   return (
     <div className="settings-section" id="soniox-endpoint-section">
-      <h2>{t('settings.sonioxEndpointTuning', 'Endpoint Detection Tuning')}</h2>
+      <h2>{t('settings.sonioxEndpointTuning', 'Endpoint Detection Tuning')}<TrialLink /></h2>
       <div className="setting-item">
         <div className="setting-label">
           <span>

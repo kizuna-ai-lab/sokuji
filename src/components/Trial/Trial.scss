@@ -12,6 +12,8 @@ $tunable: tk.$color-tunable-fill;
 $on-tunable: vars.$overlay-bg;
 // The column of names; NAME_WIDTH in useTimelineScale.ts.
 $lane-name: 140px;
+// Just under NARROW in useTimelineScale.ts.
+$narrow: 599px;
 
 .config-section.trial-tab {
   display: flex;
@@ -23,7 +25,7 @@ $lane-name: 140px;
 }
 
 .trial-controls, .trial-try { display: flex; flex-direction: column; gap: 8px; }
-.trial-try { padding-top: 12px; border-top: 1px solid vars.$border-subtle; }
+.trial-try { container: trial / inline-size; padding-top: 12px; border-top: 1px solid vars.$border-subtle; }
 .trial-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .trial-btn {
@@ -99,6 +101,7 @@ $lane-name: 140px;
   text-underline-offset: 2px;
   cursor: pointer;
   svg { flex: none; }
+  &:disabled { @include vars.disabled-state; }
   &:focus-visible { @include vars.focus-ring; }
 }
 
@@ -109,6 +112,11 @@ $lane-name: 140px;
   gap: 12px;
   &__numbers { flex: 1; min-width: 0; margin: 0; padding-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
   strong { font-weight: vars.$weight-semibold; }
+  // No room for the numbers between the two buttons: a line of their own below them.
+  @container trial (max-width: #{$narrow}) {
+    flex-wrap: wrap;
+    &__numbers { flex-basis: 100%; order: 1; padding-top: 0; }
+  }
 }
 
 // ---- The timeline ----
@@ -122,7 +130,7 @@ $lane-name: 140px;
   // A block the focus goes to does not stop under the column of names.
   scroll-padding-left: $lane-name;
 }
-.trial-grid { display: flex; flex-direction: column; gap: 4px; width: calc(#{$lane-name} + var(--trial-drawn)); }
+.trial-grid { position: relative; display: flex; flex-direction: column; gap: 4px; width: calc(#{$lane-name} + var(--trial-drawn)); }
 
 .trial-lane {
   display: flex;
@@ -155,6 +163,21 @@ $lane-name: 140px;
 .trial-axis .trial-lane__track { height: 18px; background: none; }
 .trial-axis .trial-lane__track span { position: absolute; font-size: 11px; line-height: 18px; color: vars.$text-muted; font-variant-numeric: tabular-nums; }
 
+// Where the sound is, under the column of names.
+.trial-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: $lane-name;
+  z-index: 2;
+  width: 2px;
+  margin-left: -1px;
+  background: vars.$text-primary;
+  transform: translateX(calc(var(--trial-ms) * var(--at, 0)));
+  pointer-events: none;
+}
+.trial-grid--playing .trial-lane__track { cursor: pointer; }
+
 // Names above the lanes, staying in view while the lanes scroll under them.
 .trial-timeline--narrow {
   .trial-scroll { scroll-padding-left: 0; }
@@ -162,6 +185,7 @@ $lane-name: 140px;
   .trial-lane { flex-direction: column; }
   .trial-lane__name { align-self: flex-start; width: auto; min-height: 16px; padding-bottom: 2px; }
   .trial-axis .trial-lane__name { display: none; }
+  .trial-playhead { left: 0; }
 }
 
 .trial-wave {
@@ -339,4 +363,30 @@ $lane-name: 140px;
   &__why { font-size: 12px; color: vars.$text-tertiary; }
   &__text { align-self: stretch; font-size: 13px; color: vars.$text-secondary; overflow-wrap: anywhere; }
   .trial-link { margin-top: 4px; }
+}
+
+// ---- What to do next, and the tries beside each other ----
+
+.config-section.trial-tab .trial-title { margin: 0; padding: 0; font-size: 13px; font-weight: vars.$weight-semibold; color: vars.$text-secondary; }
+
+.trial-next, .trial-tries { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid vars.$border-subtle; }
+.trial-next__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  p { flex: 1 1 320px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.5; color: vars.$text-secondary; }
+  strong { display: block; font-weight: vars.$weight-semibold; color: vars.$text-primary; }
+}
+
+.trial-tries {
+  &__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  &__scroll { overflow-x: auto; &:focus-visible { @include vars.focus-ring; } }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 6px 8px; text-align: start; vertical-align: top; white-space: nowrap; }
+  th { font-weight: vars.$weight-medium; color: vars.$text-muted; }
+  tbody tr { border-top: 1px solid vars.$border-subtle; cursor: pointer; &:hover { background: vars.$bg-hover; } }
+  tr.is-shown { background: color-mix(in srgb, vars.$color-primary 12%, transparent); }
+  &__changed { min-width: 140px; white-space: normal !important; }
+  &__mark { display: block; color: vars.$text-muted; }
 }

@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
 }));
 vi.mock('../../components/Tooltip/Tooltip', () => ({ default: () => null }));
@@ -21,7 +22,7 @@ describe("Qwen LiveTranslate's turn detection", () => {
   it('tunes the pause on a slider from half a second to six, writing its own field', () => {
     const update = vi.fn();
     const { container } = render(<QwenTurnDetectionControls {...props({ update })} />);
-    expect(container.querySelector('.settings-section > h2')?.textContent).toBe('VAD Settings');
+    expect(container.querySelector('.settings-section > h2')?.textContent).toBe('VAD SettingsTrial');
     const slider = screen.getByLabelText('Silence Duration') as HTMLInputElement;
     expect([slider.min, slider.max, slider.step, slider.value]).toEqual([String(QWEN_PAUSE.min), String(QWEN_PAUSE.max), String(QWEN_PAUSE.step), '2500']);
     expect(container.textContent).toContain('2500ms');

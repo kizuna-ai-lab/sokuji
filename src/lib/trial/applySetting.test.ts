@@ -62,6 +62,18 @@ describe('applySetting writes through the store that owns it, and undoes it', ()
     }
   });
 
+  it('stands while the value is the one it wrote, and not where it wrote nothing new', () => {
+    const { stands, undo } = applySetting(setting('speechWaitMs', { kind: 'provider', id: 'soniox' }, 400), 300);
+    expect(stands()).toBe(true);
+    useProviderStore.getState().updateSettings(sonioxProvider, { speechWaitMs: 700 });
+    expect(stands()).toBe(false);
+    useProviderStore.getState().updateSettings(sonioxProvider, { speechWaitMs: 300 });
+    undo();
+    expect(stands()).toBe(false);
+    const same = Number(settingsOf('soniox').speechWaitMs);
+    expect(applySetting(setting('speechWaitMs', { kind: 'provider', id: 'soniox' }, same), same).stands()).toBe(false);
+  });
+
   it('undo leaves a value the user has changed since', () => {
     const { undo } = applySetting(setting('speechWaitMs', { kind: 'provider', id: 'soniox' }, 400), 300);
     useProviderStore.getState().updateSettings(sonioxProvider, { speechWaitMs: 700 });

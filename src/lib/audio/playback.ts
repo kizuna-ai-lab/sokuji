@@ -55,6 +55,8 @@ export interface Playback extends PlaybackPort {
   /** Plays a clip on an outlet (me unless told otherwise), stopping the previous one; resolves when it ends or is stopped. */
   preview(clip: PreviewClip, outlet?: OutletName): Promise<void>;
   stopPreview(): void;
+  /** How much of the preview has played, in seconds; null while none plays. */
+  previewedS(): number | null;
   /** The microphone's chunk, processed: the original voice under the translation. The passthrough route and its ratio decide whether the meeting hears it. */
   passthrough(pcm: Int16Array): void;
   /** The translated speech as played, before any route: the echo monitor's reference. */
@@ -305,6 +307,8 @@ export function createPlayback(graph: AudioGraph, routing: RoutingSource, clock:
     },
 
     stopPreview,
+
+    previewedS: () => current?.playedS() ?? null,
 
     passthrough(pcm) {
       if (!live || !passthroughOpen) return;

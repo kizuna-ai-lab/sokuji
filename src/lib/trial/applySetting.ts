@@ -36,14 +36,16 @@ function write(s: TunableSetting, to: Value): void {
   }
 }
 
-export function applySetting(s: TunableSetting, to: Value): { undo(): void } {
+/** `stands`: the setting is still what was written, and that was a change. */
+export function applySetting(s: TunableSetting, to: Value): { undo(): void; stands(): boolean } {
   const before = valueIn(storeOf(s), s);
-  if (before === undefined) return { undo: () => {} };
+  if (before === undefined) return { undo: () => {}, stands: () => false };
   write(s, to);
   // A store may hold the value to its own range.
   const written = valueIn(storeOf(s), s);
   let done = false;
   return {
+    stands: () => !done && written !== before && valueIn(storeOf(s), s) === written,
     undo: () => {
       // A value changed since is the user's.
       if (!done && valueIn(storeOf(s), s) === written) write(s, before);

@@ -120,11 +120,11 @@ function aimOf(hint: Hint): WaitId | null {
 }
 
 /** Whether a setting was moved from `s.value` the way a hint asked: as far or not, but never the other way. */
-function movedToward(s: TunableSetting, to: TunableSetting['value'], ranWith: TunableSetting['value'] | undefined): boolean {
-  if (ranWith === to) return true;
+function movedToward(s: TunableSetting, to: TunableSetting['value'], then: TunableSetting['value'] | undefined): boolean {
+  if (then === to) return true;
   const { values } = s;
   const placeOf = (v: TunableSetting['value'] | undefined) => (values.kind === 'choice' ? values.slowToFast.indexOf(v as string) : typeof v === 'number' ? v : NaN);
-  const [from, asked, ran] = [s.value, to, ranWith].map(placeOf);
+  const [from, asked, ran] = [s.value, to, then].map(placeOf);
   if (values.kind === 'choice' && ran < 0) return false;
   return (asked - from) * (ran - from) > 0;
 }
@@ -163,6 +163,11 @@ function learned(tried: readonly Tried[]): { spent: ReadonlySet<string>; wholeSe
 
 // ---- The hint ----
 
+/** Whether `settings`, those in effect now, are what `t` ran with: none has moved, and each kind it was tuned by is still there. */
+export function ranWith({ plan }: Try, settings: readonly TunableSetting[]): boolean {
+  return settings.every((s) => plan.settings[settingId(s)] === s.value) && plan.tunes.every((kind) => settings.some((s) => s.governs === kind));
+}
+
 /**
  * What to change after `current`. `earlier`: the tries before it, oldest first, each with the hint that followed it.
  * `settings`: those in effect now (`tunableSettings`). Null: the try says nothing of them, for its times are doubtful,
@@ -172,8 +177,7 @@ export function suggest({ current, timeline, earlier, settings }: {
   current: Try; timeline: Timeline; earlier: readonly Tried[]; settings: readonly TunableSetting[];
 }): Hint | null {
   if (current.disturbed || current.end === 'failed' || rowsOf(timeline) === 0) return null;
-  if (settings.some((s) => current.plan.settings[settingId(s)] !== s.value)) return null;
-  if (current.plan.tunes.some((kind) => !settings.some((s) => s.governs === kind))) return null;
+  if (!ranWith(current, settings)) return null;
 
   const { spent, wholeSentences } = learned([...earlier, { try: current, timeline, hint: null }]);
   const unspent = (hint: Hint): Hint | null => (spent.has(hintKey(hint)) ? null : hint);

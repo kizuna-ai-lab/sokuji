@@ -1,11 +1,33 @@
 /** The timeline in words: what each lane, block and cut is, for its label and for the line under the timeline. */
 import type { TFunction } from 'i18next';
 import type { LegName } from '../../lib/conversation/types';
+import type { LatencySetting } from '../../lib/run/types';
+import { KIZUNA_POLISH } from '../../lib/textModel/kizunaPolish';
 import type { Block, Cut, LaneId } from '../../lib/trial/timeline';
+import { providerNameKey } from '../../providers/nameKey';
 
 /** Seconds as the interface's language writes them: "1.5". */
 export function seconds(ms: number, language: string, digits = 1): string {
   return new Intl.NumberFormat(language.replace('_', '-'), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.max(0, ms) / 1000);
+}
+
+/** The name a service has in the rest of the app. */
+export const serviceName = (t: TFunction, id: string): string => (id === KIZUNA_POLISH ? 'Kizuna AI' : t(providerNameKey(id), id));
+
+const LEVELS: readonly unknown[] = ['low', 'medium', 'high', 'auto'];
+
+/** A setting's value with its unit, no more exact than it is: "0.4 s", "1.8×", "High". `polish`: the value names a service. */
+export function valueName(t: TFunction, language: string, values: LatencySetting['values'], value: string | number | boolean, polish = false): string {
+  if (polish) return value === '' ? t('common.off', 'Off') : serviceName(t, String(value));
+  if (typeof value === 'boolean') return value ? t('common.on', 'On') : t('common.off', 'Off');
+  if (typeof value === 'string') return LEVELS.includes(value.toLowerCase()) ? t(`settings.${value.toLowerCase()}`, value) : value;
+  const number = (n: number) => new Intl.NumberFormat(language.replace('_', '-'), { maximumFractionDigits: 3 }).format(n);
+  switch (values.kind === 'range' ? values.unit : '') {
+    case 'ms': return t('trial.seconds', '{{n}} s', { n: number(value / 1000) });
+    case 's': return t('trial.seconds', '{{n}} s', { n: number(value) });
+    case 'x': return `${number(value)}×`;
+    default: return number(value);
+  }
 }
 
 export function laneName(t: TFunction, lane: LaneId | 'before', side: LegName): string {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fixture, recordingWith } from './fixtures/load';
 import { settingId, type TunableSetting } from './sharedSettings';
-import { suggest, type Hint } from './suggest';
+import { ranWith, suggest, type Hint } from './suggest';
 import { buildTimeline, type Block, type Cut, type LaneId, type Row, type Timeline } from './timeline';
 import type { TraceEntry, Try, TryPlan } from './types';
 
@@ -353,5 +353,14 @@ describe('suggest — what is not hinted', () => {
     // Polish was turned off: the longest wait of the try is gone.
     const polished = ran([block('polish', 800, { governs: 'polish' }), ...slow], { settings: [cut, polish] });
     expect(suggest({ current: polished.try, timeline: polished.timeline, earlier: [], settings: [cut] })).toBeNull();
+  });
+});
+
+describe('ranWith', () => {
+  it('the settings in effect are those of the try: none moved, and no kind it was tuned by is gone', () => {
+    const { try: t } = ran([], { settings: [cut, wait] });
+    expect(ranWith(t, [cut, wait])).toBe(true);
+    expect(ranWith(t, [cut, { ...wait, value: 300 }])).toBe(false);
+    expect(ranWith(t, [cut])).toBe(false);
   });
 });

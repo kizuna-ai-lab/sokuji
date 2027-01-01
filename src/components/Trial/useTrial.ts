@@ -6,15 +6,14 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { create, useStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
-import { currentAuth } from '../../app/currentAuth';
 import { occupied } from '../../app/occupied';
 import { getAppSession } from '../../app/session';
-import { getAppTrial, trialRefusal, trialSides, type TrialRefusal } from '../../app/trial';
+import { getAppTrial, trialNow, trialRefusal, trialSides, type TrialNow, type TrialRefusal } from '../../app/trial';
 import type { LegName } from '../../lib/conversation/types';
 import type { LatencyGoverns } from '../../lib/run/types';
-import { readShapeFromStores } from '../../lib/session/appShape';
 import { usePresetStore } from '../../lib/presets/store';
-import { settingId, tunableSettings, type TunableSetting } from '../../lib/trial/sharedSettings';
+import { settingId, type TunableSetting } from '../../lib/trial/sharedSettings';
+import type { Hint } from '../../lib/trial/suggest';
 import { buildTimeline, type Timeline } from '../../lib/trial/timeline';
 import type { Recording, TrialState, Try } from '../../lib/trial/types';
 import useAudioStore from '../../stores/audioStore';
@@ -23,6 +22,7 @@ import { useProviderStore } from '../../stores/providerStore';
 import { useRoutingStore } from '../../stores/routingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useSmartTurnStore } from '../../stores/smartTurnStore';
+import { useTurnDetectionStore } from '../../stores/turnDetectionStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import type { Zoom } from './useTimelineScale';
 
@@ -40,15 +40,37 @@ interface TrialView {
   place: { tryId: number | null; fromMs: number };
   /** The block or cut picked on a try, by its item's key. */
   picked: { tryId: number; key: string } | null;
+  /** The try picked in the table, until one newer than `newest` comes. */
+  shown: { tryId: number; newest: number } | null;
+  /** What was changed after a try, by its hint. */
+  applied: { tryId: number; setting: TunableSetting; to: TunableSetting['value']; undo(): void; stands(): boolean } | null;
 }
 
-const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0 }, picked: null };
+const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0 }, picked: null, shown: null, applied: null };
 
 /** Outside the tab, which is unmounted while another is open: the way to a setting and back loses nothing. */
 export const useTrialView = create<TrialView>(() => START);
 
-/** Tests: as on a fresh page. */
-export const resetTrialView = (): void => useTrialView.setState(START, true);
+/** The hint shown after each try, by its id: one that did not help is not given again. */
+const hints = new Map<number, Hint>();
+export const hintAfter = (tryId: number): Hint | null => hints.get(tryId) ?? null;
+export const keepHint = (tryId: number, hint: Hint): void => { hints.set(tryId, hint); };
+
+/** The recordings there were, oldest first: one keeps its letter when an older one is let go. */
+const lettered: number[] = [];
+export function letterOf(recordingId: number): string {
+  if (!lettered.includes(recordingId)) lettered.push(recordingId);
+  const at = lettered.indexOf(recordingId);
+  const letter = String.fromCharCode(65 + (at % 26));
+  return at < 26 ? letter : `${letter}${Math.floor(at / 26) + 1}`;
+}
+
+/** As on a fresh page: once everything was deleted, and for a test. */
+export function resetTrialView(): void {
+  hints.clear();
+  lettered.length = 0;
+  useTrialView.setState(START, true);
+}
 
 // ---- The trial ----
 
@@ -70,6 +92,7 @@ function subscribeGates(listener: () => void): () => void {
     useRoutingStore.subscribe(listener),
     useSettingsStore.subscribe(listener),
     useTurnModeStore.subscribe(listener),
+    useTurnDetectionStore.subscribe(listener),
     usePresetStore.subscribe(listener),
     useSmartTurnStore.subscribe(listener),
   ];
@@ -97,6 +120,20 @@ export function useTrialRefusal(side: LegName): TrialRefusal | null {
   return useGate(() => trialRefusal(side), side);
 }
 
+/** What a try of `side` would run with now; null while that is not known, or without that side. */
+export function useTrialNow(side: LegName): TrialNow | null {
+  return useGate(() => trialNow(side), side);
+}
+
+/** What holds the app. Meanwhile no setting is changed from here, and no try is played: a session's own sound is on the same device, and its microphone could take it in. */
+export function useHeld(): 'session' | 'trial' | null {
+  return useGate(() => {
+    const { occupancy } = getAppSession();
+    if (occupancy.sessionHolds()) return 'session';
+    return occupancy.get() === 'trial' ? 'trial' : null;
+  }, 'held');
+}
+
 /** The side to try, and whether the user has a choice. One that runs and does not translate is still named: its refusal says why. */
 export function useTrialSide(): { side: LegName; choice: boolean; pick(side: LegName): void } {
   const sides = useGate(trialSides, 'sides');
@@ -114,7 +151,7 @@ export interface ShownTry {
   running: boolean;
 }
 
-/** A running try, else the last one; null before the first. */
+/** A running try, else the one picked, else the last one; null before the first. */
 export function useShownTry(): ShownTry | null {
   const trial = getAppTrial();
   const { tries, recordings } = useTrialState();
@@ -135,11 +172,13 @@ export function useShownTry(): ShownTry | null {
     return () => clearInterval(id);
   }, [running, trial]);
   const last = tries[tries.length - 1];
+  const picked = useTrialView((s) => s.shown);
+  const shown = (picked && picked.newest === last?.id && tries.find((t) => t.id === picked.tryId)) || last;
   return useMemo(() => {
     if (running && live) return live;
-    const recording = last && recordings.find((r) => r.id === last.recordingId);
-    return recording ? { t: last, recording, running: false } : null;
-  }, [running, live, last, recordings]);
+    const recording = shown && recordings.find((r) => r.id === shown.recordingId);
+    return recording ? { t: shown, recording, running: false } : null;
+  }, [running, live, shown, recordings]);
 }
 
 const kept = new WeakMap<Try, { recording: Recording; timeline: Timeline }>();
@@ -166,9 +205,9 @@ export function tryBefore(t: Try, tries: readonly Try[]): Try | null {
  * side out. `release`: a wait after the key was let go.
  */
 function settingBehind(t: Try, governs: LatencyGoverns, release: boolean): TunableSetting | 'unused' | 'unknown' {
-  const shape = readShapeFromStores(currentAuth() ?? { signedIn: false, getToken: async () => null });
-  if (!shape?.legs.includes(t.side)) return 'unknown';
-  const of = tunableSettings(shape, t.side).filter((s) => s.governs === governs && settingId(s) in t.plan.settings && (!release || s.whileHeld === 'release'));
+  const now = trialNow(t.side);
+  if (!now) return 'unknown';
+  const of = now.settings.filter((s) => s.governs === governs && settingId(s) in t.plan.settings && (!release || s.whileHeld === 'release'));
   return of.find((s) => s.suggest) ?? of[0] ?? 'unused';
 }
 

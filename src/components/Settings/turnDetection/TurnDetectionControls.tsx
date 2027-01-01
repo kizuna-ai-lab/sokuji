@@ -7,6 +7,7 @@ import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleHelp, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import Tooltip from '../../Tooltip/Tooltip';
+import { TrialLink } from '../../Trial/TrialLink';
 import { formatBytes } from '../../../lib/local-inference/formatBytes';
 import { SMART_TURN_TOTAL_BYTES, useSmartTurnPhase, useSmartTurnStore } from '../../../stores/smartTurnStore';
 import { useTurnDetectionStore } from '../../../stores/turnDetectionStore';
@@ -220,6 +221,7 @@ export function TurnDetectionControls({ scope, disabled = false }: { scope: Turn
       <h2>
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip', 'Voice Activity Detection parameters. Controls how speech segments are detected and split. Changes take effect on next session start.')} position="top">{helpIcon}</Tooltip>
+        <TrialLink />
         {offDefault && (
           <button type="button" className="vad-settings__restore" onClick={restoreDefaults} disabled={disabled}>
             <RotateCcw size={12} />

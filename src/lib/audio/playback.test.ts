@@ -20,7 +20,7 @@ function fakeGraph() {
   const plays: Array<{ feed: string; pcm: Int16Array; at: number; onEnded: () => void; done: boolean }> = [];
   const routes: Edge[][] = [];
   const sinks: Array<Parameters<AudioGraph['setSinks']>[0]> = [];
-  const shots: Array<{ audio: Float32Array; sampleRate: number; stopped: boolean; end: () => void }> = [];
+  const shots: Array<{ audio: Float32Array; sampleRate: number; stopped: boolean; playedS: number; end: () => void }> = [];
   const resets = new Set<(at: number) => void>();
   const graph: AudioGraph & { readonly suspended: number; readonly closed: number } = {
     timeline: (feed) => ({
@@ -38,9 +38,9 @@ function fakeGraph() {
     playOnce(audio, sampleRate) {
       let end!: () => void;
       const ended = new Promise<void>((resolve) => { end = resolve; });
-      const shot = { audio, sampleRate, stopped: false, end };
+      const shot = { audio, sampleRate, stopped: false, playedS: 0, end };
       shots.push(shot);
-      return { ended, stop: () => { shot.stopped = true; end(); } };
+      return { ended, playedS: () => shot.playedS, stop: () => { shot.stopped = true; end(); } };
     },
     route: (edges) => { routes.push([...edges]); },
     setSinks: async (s) => { sinks.push(s); },
@@ -415,6 +415,18 @@ describe('createPlayback — preview', () => {
     expect(routes[routes.length - 1]).toContainEqual({ from: 'preview', to: 'me', gain: 1 });
     shots[1].end();
     await second;
+  });
+
+  it('says how much of the preview has played, and null with none', async () => {
+    const { graph, shots } = fakeGraph();
+    const playback = createPlayback(graph, routing().source);
+    expect(playback.previewedS()).toBeNull();
+    const playing = playback.preview({ audio: new Float32Array(10), sampleRate: 44100 });
+    shots[0].playedS = 1.5;
+    expect(playback.previewedS()).toBe(1.5);
+    playback.stopPreview();
+    expect(playback.previewedS()).toBeNull();
+    await playing;
   });
 
   it('plays one clip at a time and resolves when it ends', async () => {

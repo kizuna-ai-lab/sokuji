@@ -1,7 +1,8 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Block, Cut, LaneId, Timeline as TrialTimeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
+import type { Listening } from './Listen';
 import { Overview } from './Overview';
 import { BAR_MS, heardPeaks } from './peaks';
 import { isArrival, isResult, MOMENT_MS, type Item } from './timelineItems';
@@ -86,6 +87,27 @@ function Axis({ drawnMs, pxPerMs }: { drawnMs: number; pxPerMs: number }) {
   );
 }
 
+/** Where the sound is. Moved by the sound's own clock on every frame, past React: nothing else of the timeline changes. */
+function Playhead({ placeMs, onMove }: { placeMs(): number | null; onMove(ms: number): void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const move = useRef(onMove);
+  useEffect(() => { move.current = onMove; });
+  useEffect(() => {
+    let frame = 0;
+    const step = () => {
+      const ms = placeMs();
+      if (ms !== null) {
+        ref.current?.style.setProperty('--at', String(Math.round(ms)));
+        move.current(ms);
+      }
+      frame = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(frame);
+  }, [placeMs]);
+  return <span ref={ref} className="trial-playhead" aria-hidden="true" />;
+}
+
 export interface TimelineProps {
   t: Try;
   /** The recording as bars (`peaksOf`). */
@@ -103,10 +125,12 @@ export interface TimelineProps {
   scroller: RefObject<HTMLDivElement | null>;
   picked: string | null;
   onPick(key: string): void;
+  /** How it can be heard; null when it cannot. */
+  listen: Listening | null;
 }
 
 /** One try, top to bottom: what was said, who had it, what was heard. */
-export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengthMs, scale, scroller, picked, onPick }: TimelineProps) {
+export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengthMs, scale, scroller, picked, onPick, listen }: TimelineProps) {
   const { t } = useTranslation();
   const { narrow, pxPerMs, viewMs, drawnMs } = scale;
   const whole = scale.zoom === 'whole';
@@ -119,6 +143,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
   /** The last place it was put by the code: any other came from the user. */
   const put = useRef(0);
   const following = useRef(true);
+  const withSound = useRef(true);
   const scrollTo = useCallback((ms: number) => {
     const el = scroller.current;
     if (!el) return;
@@ -143,12 +168,32 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
     const el = scroller.current!;
     if (whole || Math.abs(el.scrollLeft - put.current) < 2) return;
     following.current = el.scrollLeft > put.current;
+    withSound.current = false;
     useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
   };
   const onGo = useCallback((ms: number) => {
     following.current = false;
+    withSound.current = false;
     scrollTo(ms - viewMs / 2);
   }, [scrollTo, viewMs]);
+  // The view turns with the sound like a page, until the user looks elsewhere: then once the sound comes into view again.
+  const playing = listen?.playing === true;
+  useLayoutEffect(() => { withSound.current = true; }, [playing]);
+  const onSound = (ms: number) => {
+    const el = scroller.current;
+    if (!el || whole) return;
+    const fromMs = el.scrollLeft / pxPerMs;
+    if (ms >= fromMs && ms <= fromMs + viewMs * 0.95) withSound.current = true;
+    else if (withSound.current) scrollTo(ms - viewMs * 0.1);
+  };
+  /** While it plays, a click on an empty place of a lane goes on from there. The keyboard has "Hear from here". */
+  const onSeek = (e: MouseEvent<HTMLElement>) => {
+    const target = e.target as Element;
+    const track = target.closest('.trial-lane__track');
+    if (!track || target.closest('button')) return;
+    withSound.current = true;
+    listen!.start(Math.max(0, (e.clientX - track.getBoundingClientRect().left) / pxPerMs));
+  };
 
   // ---- What is in the lanes ----
 
@@ -180,7 +225,8 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
     <div className={`trial-timeline${narrow ? ' trial-timeline--narrow' : ''}`}>
       {lengthMs > viewMs && <Overview peaks={said} lengthMs={lengthMs} viewMs={viewMs} items={items} onGo={onGo} onPick={onPick} />}
       <div ref={scroller} className="trial-scroll" data-testid="trial-scroll" role="group" aria-label={t('trial.timeline', 'Timeline')} onScroll={onScroll}>
-        <div className="trial-grid" style={{ '--trial-ms': `${pxPerMs}px`, '--trial-drawn': `${drawnMs * pxPerMs}px` } as CSSProperties}>
+        {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+        <div className={`trial-grid${playing ? ' trial-grid--playing' : ''}`} onClick={playing ? onSeek : undefined} style={{ '--trial-ms': `${pxPerMs}px`, '--trial-drawn': `${drawnMs * pxPerMs}px` } as CSSProperties}>
           {timeline.lanes.map((lane) => (
             <Lane key={lane} id={lane} name={laneName(t, lane, side)}>
               {lane === 'speech' && (
@@ -208,6 +254,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
             </Lane>
           )}
           <Axis drawnMs={drawnMs} pxPerMs={pxPerMs} />
+          {playing && <Playhead placeMs={listen.placeMs} onMove={onSound} />}
         </div>
       </div>
     </div>

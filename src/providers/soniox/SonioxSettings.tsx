@@ -3,6 +3,7 @@ import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { VoicePreviewContext } from '../../components/providers/VoicePreviewContext';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import { useAnalytics } from '../../lib/analytics';
 import type { SettingsProps } from '../../lib/provider/types';
 import { regionOptionLabel, useRegionLatencies } from '../../components/Region/regionLatency';
@@ -111,6 +112,7 @@ export function createSonioxSettingsView({ providerId, managed, useVoiceSource }
               <span>
                 {waitName}
                 <Tooltip content={t('settings.sonioxSpeechWaitTooltip', 'The translation arrives a few words at a time. Words that do not yet end a sentence wait up to this long for more before they are read aloud.\n\nShorter: the voice starts sooner but may sound choppier. Longer: smoother, but later.\n\nA finished sentence is read at once. Applies from the next session.')} position="top">{helpIcon}</Tooltip>
+                {' '}<TrialLink />
               </span>
               <span className="setting-value">{`${(settings.speechWaitMs / 1000).toFixed(1)} s`}</span>
             </div>

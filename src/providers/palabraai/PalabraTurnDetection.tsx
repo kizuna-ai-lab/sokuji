@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
 import { effectiveThreshold, SILENCE_THRESHOLD_RANGE, type PalabraSettings as S } from './settings';
 
@@ -22,7 +23,7 @@ export function PalabraTurnDetectionControls({ settings, update, disabled = fals
   const value = effectiveThreshold(settings);
   return (
     <div className="settings-section" id="palabra-vad-section">
-      <h2>{t('settings.vadSettings', 'VAD Settings')}</h2>
+      <h2>{t('settings.vadSettings', 'VAD Settings')}<TrialLink /></h2>
       <div className="setting-item">
         <div className="setting-label">
           <span>{label}</span>

@@ -12,12 +12,15 @@ import { numbersOf } from '../../lib/trial/numbers';
 import type { Timeline as TrialTimeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { BlockDetail } from './BlockDetail';
+import { ListenButton, ListenNotes, useListen } from './Listen';
+import { NextStep, useNextStep } from './NextStep';
 import { Timeline } from './Timeline';
 import { BAR_MS, peaksOf } from './peaks';
 import { endOf, itemsOf } from './timelineItems';
-import { Note, TrialControls } from './TrialControls';
+import { TriesTable } from './TriesTable';
+import { Note, TrialControls, useKeptFocus } from './TrialControls';
 import { TrialNotice } from './TrialNotice';
-import { timelineOf, tryBefore, useShownTry, useTrialState, useTrialView } from './useTrial';
+import { timelineOf, tryBefore, useShownTry, useTrialNow, useTrialSide, useTrialState, useTrialView } from './useTrial';
 import { useTimelineScale } from './useTimelineScale';
 import { seconds } from './words';
 import './Trial.scss';
@@ -28,15 +31,39 @@ export function TrialTab() {
   const lastEnd = useStore(getAppTrial().runner.state, (s) => (s.phase === 'idle' ? s.lastEnd : undefined));
   // A start that failed made no try to carry its notice.
   const failed = lastEnd && lastEnd.reason !== 'user' && lastEnd.notice !== shown?.t.notice ? lastEnd.notice : undefined;
+  const { tries, recording } = useTrialState();
+  const next = useNextStep();
+  const focus = useKeptFocus();
+  const newest = tries[tries.length - 1]?.id;
+  const show = (tryId: number) => {
+    useTrialView.setState({ shown: { tryId, newest: newest! } });
+    // The table can be a page below it.
+    document.querySelector('.trial-try')?.scrollIntoView?.({ block: 'nearest' });
+  };
   return (
     <div className="config-section trial-tab" id="trial-section">
       <p className="settings-page__intro">{t('trial.intro', 'Record something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
-      <TrialControls />
+      <TrialControls focus={focus} main={next === null} />
       {failed && <TrialNotice notice={failed} />}
       {/* No component is given the recording itself: React's development build reads every sample of a changed prop. */}
       {shown && <TryView t={shown.t} running={shown.running} timeline={timelineOf(shown.t, shown.recording)} said={peaksOf(shown.recording)} />}
+      {next && <NextStep key={next.t.id} next={next} other={shown?.t.id !== next.t.id} focus={focus} />}
+      {(tries.length > 0 || recording) && <TriesTable shownId={shown?.t.id ?? null} onShow={show} focus={focus} />}
+      <Cost />
       <p className="trial-foot">{t('trial.foot', 'Nobody in a meeting hears a trial. The recording stays in memory and is gone when the app closes. The delay your meeting app adds is not measured here.')}</p>
     </div>
+  );
+}
+
+/** What a try costs, where a service is paid for: said before the first one, and as long as it is so. */
+function Cost() {
+  const { t } = useTranslation();
+  const billed = useTrialNow(useTrialSide().side)?.billed ?? 'no';
+  if (billed === 'no') return null;
+  return (
+    <p className="trial-foot">{billed === 'twice'
+      ? t('trial.cost.twice', 'Each try is billed like a session of the same length, once for each side: both are connected.')
+      : t('trial.cost.once', 'Each try is billed like a session of the same length.')}</p>
   );
 }
 
@@ -57,9 +84,13 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
   const key = picked?.tryId === shown.id ? picked.key : null;
   const item = items.find((i) => i.key === key) ?? null;
   const pick = useMemo(() => (next: string) => useTrialView.setState({ picked: { tryId: shown.id, key: next } }), [shown.id]);
+  const sound = useListen(shown);
+  // A try in which nothing was heard has nothing to hear.
+  const listen = !running && shown.played?.length ? sound : null;
   return (
     <section className="trial-try">
       <div className="trial-head">
+        {listen && <ListenButton listen={listen} />}
         <p className="trial-head__numbers" data-testid="trial-numbers">
           <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
           <NumbersLine timeline={timeline} t={shown} running={running} />
@@ -72,11 +103,12 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
         )}
       </div>
       {!running && <Doubts t={shown} />}
+      {!running && <ListenNotes t={shown} listen={listen} />}
       <Timeline t={shown} said={said} timeline={timeline} items={items} before={before}
         lengthMs={lengthMs} scale={scale} scroller={scroller}
-        nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs : null} picked={key} onPick={pick} />
+        nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs : null} picked={key} onPick={pick} listen={listen} />
       <Legend timeline={timeline} t={shown} />
-      <BlockDetail t={shown} timeline={timeline} item={item} />
+      <BlockDetail t={shown} timeline={timeline} item={item} listen={listen} />
     </section>
   );
 }

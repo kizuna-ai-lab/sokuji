@@ -63,7 +63,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { occupied } from './occupied';
 import { configureAppSession, createAppSession, getAppSession, type AppSessionOptions } from './session';
-import { createAppTrial, getAppTrial, trialRefusal, trialSides } from './trial';
+import { createAppTrial, getAppTrial, trialNow, trialRefusal, trialSides } from './trial';
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 
@@ -663,6 +663,8 @@ describe('describe', () => {
       here: { transcription: false, translation: false, speech: false }, tunes: ['speed'], tunesRelease: false,
       streams: false, speaks: true, polish: false, turnMode: 'auto',
       settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 },
+      described: { autoMaxSpeed: { labelKey: 'audioPanel.speedMax', values: expect.objectContaining({ kind: 'range', unit: 'x' }) } },
+      rest: expect.any(String),
     });
   });
 
@@ -699,6 +701,83 @@ describe('describe', () => {
     expect(plan.streams).toBe(false);
     expect(plan.tunes).toEqual(['cut', 'speed']);
     expect(plan.settings).toEqual({ 'fake.startDelayMs': 0, 'turnDetection.minSilence': 1.4, playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
+  });
+});
+
+describe('the rest of the settings', () => {
+  it('differs between two tries whose other settings or languages differ, and not for one that is listed', async () => {
+    const { trial, tryOnce } = await setup();
+    const change = (next: object) => {
+      const { entries } = useProviderStore.getState();
+      useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, ...next } } });
+    };
+    await tryOnce();
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 });
+    await trial.record('speaker'); await trial.stop(); // Nothing was said: no try.
+    await tryOnce();
+    change({ settings: { ...(useProviderStore.getState().entries.fake.settings as object), somethingElse: 1 } });
+    await tryOnce();
+    change({ pair: { source: 'en', target: 'zh' } });
+    await tryOnce();
+    const rests = trial.state.getState().tries.map((t) => t.plan.rest);
+    expect(rests[1]).toBe(rests[0]);
+    expect(new Set(rests.slice(1)).size).toBe(3);
+  });
+
+  it('of a setting stored as an object only the listed member is left out', async () => {
+    const unit = fakeProvider.units[0];
+    const of = unit.capabilities.bind(unit);
+    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({
+      ...of(s),
+      latencySettings: [{ key: 'effort', member: 'level', governs: 'translate', faster: 'lower', values: { kind: 'choice', slowToFast: ['high', 'low'] }, suggest: false, target: 'languages', labelKey: 'x' }],
+    }));
+    const { trial, tryOnce } = await setup();
+    const effort = (next: object) => {
+      const { entries } = useProviderStore.getState();
+      useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, settings: { ...(entries.fake.settings as object), effort: next } } } });
+    };
+    effort({ level: 'high', typed: '' });
+    await tryOnce();
+    effort({ level: 'low', typed: '' });
+    await tryOnce();
+    effort({ level: 'low', typed: 'most' });
+    await tryOnce();
+    const [first, second, third] = trial.state.getState().tries.map((t) => t.plan.rest);
+    expect(second).toBe(first);
+    expect(third).not.toBe(second);
+  });
+});
+
+describe('trialNow', () => {
+  const kindOf = (kind: string) => vi.spyOn(fakeProvider as { kind: string }, 'kind', 'get' as never).mockReturnValue(kind as never);
+
+  it('says what a try would run with now; null for a side that does not run', async () => {
+    await setup();
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 });
+    expect(trialNow('speaker')).toMatchObject({
+      stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' }, turnMode: 'auto',
+      settings: [{ key: 'autoMaxSpeed', value: 1.8 }],
+    });
+    expect(trialNow('participant')).toBeNull();
+    runsOn(null);
+    useProviderStore.setState({ entries: {} });
+    expect(trialNow('speaker')).toBeNull();
+  });
+
+  it.each([['own-key', 'once'], ['managed', 'once'], ['local', 'no'], ['online', 'no']] as const)('billed: a %s service, %s', async (kind, billed) => {
+    await setup();
+    kindOf(kind);
+    expect(trialNow('speaker')?.billed).toBe(billed);
+  });
+
+  it('billed twice with both sides on connections of their own, once when they share one', async () => {
+    await setup();
+    kindOf('own-key');
+    useAudioStore.setState({ mode: 'both', selectedParticipantSource: { deviceId: 'app:1', label: 'Call' } } as never);
+    expect(trialNow('speaker')?.billed).toBe('twice');
+    const { entries } = useProviderStore.getState();
+    useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, settings: { ...(entries.fake.settings as object), bothModeSharedSession: true } } } });
+    expect(trialNow('speaker')?.billed).toBe('once');
   });
 });
 

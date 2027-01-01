@@ -68,7 +68,7 @@ export function createSilentGraph(clock: Clock): SilentGraph {
         };
       },
     }),
-    playOnce: () => ({ ended: Promise.resolve(), stop: () => {} }),
+    playOnce: () => ({ ended: Promise.resolve(), playedS: () => 0, stop: () => {} }),
     route: () => {},
     setSinks: async () => {},
     ttsTap: createPcmTap(),

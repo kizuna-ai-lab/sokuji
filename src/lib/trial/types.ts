@@ -2,7 +2,7 @@ import type { AdapterEvent } from '../contract/events';
 import type { Ref, TextRange } from '../contract/adapter';
 import type { LegName } from '../conversation/types';
 import type { RunStage } from '../lineup/types';
-import type { LatencyGoverns, RunNotice, TurnMode } from '../run/types';
+import type { LatencyGoverns, LatencySetting, RunNotice, TurnMode } from '../run/types';
 import type { PlayedClip } from './silentGraph';
 
 /**
@@ -59,6 +59,10 @@ export interface TryPlan {
   polish: boolean;
   turnMode: TurnMode;
   settings: Readonly<Record<string, string | number | boolean>>;
+  /** What a value in `settings` is called and counted in, so that a try can be read once its setting is no longer in effect. */
+  described?: Readonly<Record<string, Pick<LatencySetting, 'labelKey' | 'values'>>>;
+  /** Every other setting of the services that ran, and the languages, as one string: it only tells whether two tries differ there. */
+  rest?: string;
 }
 
 /** One run over a recording. Its times are run clock ms, but `ranMs`. */

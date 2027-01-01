@@ -2948,6 +2948,72 @@
       "open": "Changeable while a trial runs",
       "all": "Locked while a trial runs",
       "partly": "Partly locked while a trial runs"
+    },
+    "listen": {
+      "here": "Hear from here",
+      "stop": "Stop listening",
+      "hear": "Hear this try",
+      "letGo": "The sound of this try was let go to save memory, so it cannot be played. Its timeline and numbers stay.",
+      "session": "End the session to hear this try. Its sound would mix with the translation.",
+      "failed": "This try could not be played. Check \"My playback device\" on the Audio tab."
+    },
+    "next": {
+      "titleOf": "Next step after try {{n}}",
+      "title": "Next step",
+      "changed": "The settings have changed since this try.",
+      "turnedOff": "Turned off.",
+      "applied": "Changed to {{value}}.",
+      "undo": "Undo",
+      "open": "Open the setting",
+      "turnOff": "Turn off",
+      "change": "Change to {{value}}",
+      "whole": "A sentence was cut in the middle, so its translation may be broken in two. Cutting less readily keeps sentences whole, but the delay may grow.",
+      "wait": "The translation was there and waited {{n}} s on average for more words. A shorter wait speaks sooner, but may sound choppier.",
+      "speed": "A sentence waited {{n}} s on average for the one before it. Playing faster shortens this, but sounds more hurried.",
+      "polish": "Polishing took {{n}} s on average. Without it the translation comes sooner, but may read less naturally.",
+      "cut": "It took {{n}} s on average to decide that a sentence was over. Deciding sooner shortens the delay, but may cut a sentence in two.",
+      "service": "This took {{n}} s on average. Another model or service may be faster. Choose one and run the same recording again.",
+      "letGo": "You held on for {{n}} s on average after you had finished speaking. Let go as soon as you finish.",
+      "queueMine": "A sentence waited {{n}} s on average for the one before it. Say it in shorter sentences and record again.",
+      "queueTheirs": "A sentence waited {{n}} s on average for the one before it. If the other side can speak in shorter sentences, record again.",
+      "leftMine": "No setting here is likely to shorten the delay further. Say it in shorter sentences and record again, or try another model or service with the same recording.",
+      "leftTheirs": "No setting here is likely to shorten the delay further. Record again when the other side speaks in shorter sentences, or try another model or service with the same recording."
+    },
+    "link": {
+      "what": "Trial: see where the delay comes from"
+    },
+    "cost": {
+      "twice": "Each try is billed like a session of the same length, once for each side: both are connected.",
+      "once": "Each try is billed like a session of the same length."
+    },
+    "tries": {
+      "service": "Service: {{name}}",
+      "value": "{{setting}}: {{value}}",
+      "spoken": "Spoken",
+      "textOnly": "Text only",
+      "otherSettings": "Other settings",
+      "disturbed": "Disturbed",
+      "stopped": "Stopped early",
+      "unfinished": "Not finished",
+      "title": "Tries",
+      "deleteWhat": "Deletes the recordings and every try",
+      "delete": "Delete",
+      "try": "Try",
+      "recording": "Recording",
+      "changed": "What changed",
+      "cuts": "Cuts",
+      "first": "First",
+      "average": "Average",
+      "gap": "Longest silence",
+      "afterRelease": "After you let go",
+      "afterStop": "After the speech",
+      "afterStopTheirs": "After they stop",
+      "afterStopMine": "After you stop",
+      "nth": "Try {{n}}",
+      "nothing": "Nothing",
+      "gapOf": "silent for {{n}} s",
+      "about": "about {{n}} s",
+      "shared": "One try was cut short, so those of recording {{letter}} are compared over the first {{n}} s."
     }
   }
 }
