@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
-import { currentRunPhase } from '../app/runPhase';
+import { occupied } from '../app/occupied';
 import { isElectron } from '../utils/environment';
 
 export type UpdateStatus = 'idle' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'not-available' | 'error';
@@ -167,8 +167,8 @@ const useUpdateStore = create<UpdateStore>()(
         if (data.status === 'available') {
           update.bannerDismissed = false;
           // The update's notes open with the news: always for a check the user asked for, and for the app's own
-          // check only while no session is on, so that a session is never covered. The banner opens them later.
-          if (get().status !== 'available' && (get().lastCheckBy === 'user' || currentRunPhase() === 'idle')) update.dialogOpen = true;
+          // check only while no session and no try is on, so that neither is ever covered. The banner opens them later.
+          if (get().status !== 'available' && (get().lastCheckBy === 'user' || occupied.get() === null)) update.dialogOpen = true;
         }
         // The check is over: what is found later, with no check announced, is not the user's.
         if (data.status === 'available' || data.status === 'not-available' || data.status === 'error') update.lastCheckBy = 'auto';

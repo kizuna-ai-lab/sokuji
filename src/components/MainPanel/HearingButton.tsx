@@ -16,9 +16,11 @@ import { useNavigateToSettings } from '../../stores/settingsStore';
 import { OutletSelect } from '../Settings/shared/OutletSelect';
 import { useHearingRows } from './useHearingRows';
 import './HearingButton.scss';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 export const HearingButton: React.FC = () => {
   const { t } = useTranslation();
+  const { fixed: lockedByRun } = useLockWords();
   const locked = useSessionLocked();
   const h = useHearingRows(locked);
   const navigateToSettings = useNavigateToSettings();
@@ -38,7 +40,6 @@ export const HearingButton: React.FC = () => {
   const meLabel = t('audioPanel.meToo', 'I hear it too');
   const allOff = (!them || !h.themOn) && (!me || !h.meChecked);
   const label = t('mainPanel.whatIHear', 'What I hear');
-  const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
 
   const row = (key: string, text: string, checked: boolean, disabled: boolean, title: string | undefined, toggle: () => void, outlet: 'them' | 'me') => (
     <div className="hearing-popover__row" key={key}>

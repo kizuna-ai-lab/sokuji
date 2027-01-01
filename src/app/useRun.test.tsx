@@ -63,7 +63,12 @@ import { createFakeSource } from '../providers/fake/source';
 import { useProviderStore } from '../stores/providerStore';
 import { runsOn } from '../stores/lineUpStore.testing';
 import { configureAppSession, getAppSession } from './session';
-import { useRunParticipantSpeech, useSessionLocked } from './useRun';
+import { createStore } from 'zustand/vanilla';
+import type { RunState } from '../lib/session/types';
+import type { TrialState } from '../lib/trial/types';
+import { occupied } from './occupied';
+import { currentRunPhase } from './runPhase';
+import { useOccupyingRun, useRunParticipantSpeech, useRunPhase, useSessionLocked } from './useRun';
 
 const clock = createVirtualClock(0);
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -132,5 +137,29 @@ describe('useRunParticipantSpeech', () => {
 
     await act(async () => { await runner.stop(); });
     expect(result.current).toBeNull();
+  });
+});
+
+describe("a try of the latency trial", () => {
+  it("locks the settings and shows its own run to who asks for the occupying one; the run's phase stays the session's", async () => {
+    const state = createStore<TrialState>(() => ({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null }));
+    const run = createStore<RunState>(() => ({ phase: 'idle' }));
+    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false, releasing: () => null }, stop: async () => {}, abandon: () => {} });
+    const { result } = renderHook(() => ({ locked: useSessionLocked(), run: useOccupyingRun(), them: useRunParticipantSpeech(), phase: useRunPhase() }));
+    expect(result.current).toMatchObject({ locked: false, them: null, phase: 'idle' });
+
+    act(() => {
+      state.setState({ phase: 'connecting' });
+      run.setState({ phase: 'starting', participantSpeech: true, step: 'checking', payer: 'organization' });
+    });
+    expect(result.current).toMatchObject({ locked: true, them: true, phase: 'idle', run: { payer: 'organization' } });
+    expect([occupied.get(), currentRunPhase()]).toEqual(['trial', 'idle']);
+
+    await act(async () => {
+      run.setState({ phase: 'idle' }, true);
+      state.setState({ phase: 'idle' });
+      await flush();
+    });
+    expect(result.current).toMatchObject({ locked: false, them: null });
   });
 });

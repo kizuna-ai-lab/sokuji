@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { stored, setSetting, removeSettings, phase } = vi.hoisted(() => ({
-  stored: new Map<string, unknown>(), setSetting: vi.fn(), removeSettings: vi.fn(), phase: { now: 'idle' },
+const { stored, setSetting, removeSettings, occupant } = vi.hoisted(() => ({
+  stored: new Map<string, unknown>(), setSetting: vi.fn(), removeSettings: vi.fn(), occupant: { now: null as 'session' | 'trial' | null },
 }));
 vi.mock('../services/ServiceFactory', () => ({
   ServiceFactory: {
@@ -13,7 +13,7 @@ vi.mock('../services/ServiceFactory', () => ({
     }),
   },
 }));
-vi.mock('./runPhase', () => ({ currentRunPhase: () => phase.now, registerRunPhase: () => {} }));
+vi.mock('./occupied', async (importOriginal) => ({ ...(await importOriginal<typeof import('./occupied')>()), occupied: { get: () => occupant.now, subscribe: () => () => {} } }));
 
 import type { KeyEntry } from '../lib/keys/types';
 import { flushRecording, PRESETS_KEY, usePresetStore, type StoredPresets } from '../lib/presets/store';
@@ -51,7 +51,7 @@ async function launch(keys: KeyEntry[], presets: Record<string, Record<string, u
 
 beforeEach(() => {
   stored.clear();
-  phase.now = 'idle';
+  occupant.now = null;
   refuse = false;
   setSetting.mockReset().mockImplementation(async (k: string, v: unknown) => { stored.set(k, v); return { success: true }; });
   removeSettings.mockReset().mockImplementation(async (keys: string[]) => { for (const k of keys) stored.delete(k); return { success: true }; });
@@ -139,9 +139,9 @@ describe('chooseKey', () => {
     await chooseKey(SONIOX, 'us');
     useRegionChangeStore.setState({ ask: async () => false } as never);
     expect(await chooseKey(SONIOX, 'eu')).toBe('declined');
-    useRegionChangeStore.setState({ ask: async () => { phase.now = 'running'; return true; } } as never);
+    useRegionChangeStore.setState({ ask: async () => { occupant.now = 'session'; return true; } } as never);
     expect(await chooseKey(SONIOX, 'eu')).toBe('locked');
-    phase.now = 'idle';
+    occupant.now = null;
     useRegionChangeStore.setState({ ask: async () => { usePresetStore.setState({ busy: true }); return true; } } as never);
     expect(await chooseKey(SONIOX, 'eu')).toBe('locked');
     expect(stored.get('settings.soniox.keyId')).toBe('us');
@@ -250,9 +250,9 @@ it('does nothing during a session or while a preset is applied', async () => {
   await launch([key('one', 'k1'), key('two', 'k2')]);
   await chooseKey(GEMINI, 'one');
   const all = () => Promise.all([addKey(GEMINI, { values: { apiKey: 'x' } }), chooseKey(GEMINI, 'two'), replaceKey(GEMINI, 'one', { values: { apiKey: 'x' } }), removeKey(GEMINI, 'one')]);
-  phase.now = 'running';
+  occupant.now = 'session';
   expect(await all()).toEqual(['locked', 'locked', 'locked', 'locked']);
-  phase.now = 'idle';
+  occupant.now = null;
   usePresetStore.setState({ busy: true });
   expect(await all()).toEqual(['locked', 'locked', 'locked', 'locked']);
   expect(vault.document.keys).toEqual([key('one', 'k1'), key('two', 'k2')]);

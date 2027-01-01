@@ -30,6 +30,7 @@ import { useHearingRows } from '../../MainPanel/useHearingRows';
 import { useVbCablePresence } from '../../../stores/vbCableStore';
 import { useSessionSwitches, type SessionSwitch } from '../../SettingsPage/sessionSwitches';
 import { usePlaysOn } from '../../SettingsPage/switchNames';
+import { useLockWords } from '../shared/useLockWords';
 
 export interface SpeechOutputSectionProps {
   /** A run is live: Translation the other side hears and Translation I hear froze into its shape. */
@@ -141,7 +142,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
   const pushToTranslate = turnMode === 'push-to-translate';
 
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
-  const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
+  const { fixed: lockedByRun } = useLockWords();
   const previewOn = (outlet: OutletName) => {
     void getAppAudio()
       .then((app) => app.earPreview(outlet))

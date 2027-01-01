@@ -12,6 +12,8 @@ import { createGapCounter, type GapCount } from './gapCounter';
 
 interface SessionControlsProps {
   runner: Runner;
+  /** Start, as the app's session starts: refused while something else holds the app. */
+  start(): void;
   turnMode: TurnMode;
   /** The page's playback, once it has loaded. */
   audio?: AppAudio | null;
@@ -82,7 +84,7 @@ function usePlaybackProbe(
  * ear; the conversation is drawn by the list beside it (plan 1d-1). Its copy
  * is not localized.
  */
-export function SessionControls({ runner, turnMode, audio, capture }: SessionControlsProps) {
+export function SessionControls({ runner, start, turnMode, audio, capture }: SessionControlsProps) {
   const state = useStore(runner.state);
   const [text, setText] = useState('');
   const running = state.phase === 'running';
@@ -98,7 +100,7 @@ export function SessionControls({ runner, turnMode, audio, capture }: SessionCon
       <h2>Session (dev)</h2>
       <div className="setting-item">
         {state.phase === 'idle' ? (
-          <button type="button" className="validate-button" onClick={() => void runner.start()}>Start</button>
+          <button type="button" className="validate-button" onClick={() => start()}>Start</button>
         ) : (
           <button type="button" className="validate-button" disabled={state.phase === 'stopping'} onClick={() => void runner.stop()}>Stop</button>
         )}

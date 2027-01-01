@@ -16,7 +16,7 @@ import { memoryBackend } from '../../services/vault/memoryBackend';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRegionChangeStore } from '../../stores/regionChangeStore';
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { sonioxProvider } from '../../providers/soniox/provider';
 import type { KeyRegions } from '../../providers/soniox/keyRegion';
 import type { AnyProvider } from '../../lib/provider/types';
@@ -35,7 +35,7 @@ const pasteAndSave = (key: string) => {
 
 beforeEach(async () => {
   setVaultBackend(memoryBackend());
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   useRegionChangeStore.setState({ question: null });
   runsOn('soniox');
   useProviderStore.setState({ entries: {}, readiness: {} });

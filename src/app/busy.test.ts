@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createStore } from 'zustand/vanilla';
 import type { RunState } from '../lib/session/types';
 import { trackBusy } from './busy';
+import { createOccupancy } from './occupied';
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -17,7 +18,7 @@ describe('trackBusy', () => {
   it('says busy once when a start leaves idle, and nothing more while it runs', () => {
     const { state, settled } = fakeRunner();
     const sent: boolean[] = [];
-    trackBusy({ state, settled }, (busy) => sent.push(busy));
+    trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     state.setState({ phase: 'starting', step: 'checking' });
     state.setState({ phase: 'running', since: 0, legs: {} });
@@ -28,7 +29,7 @@ describe('trackBusy', () => {
   it('says not busy only once the ending has settled', async () => {
     const { state, resolvers, settled } = fakeRunner();
     const sent: boolean[] = [];
-    trackBusy({ state, settled }, (busy) => sent.push(busy));
+    trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     state.setState({ phase: 'starting', step: 'checking' });
     state.setState({ phase: 'stopping' });
@@ -43,7 +44,7 @@ describe('trackBusy', () => {
   it('stays busy through a start that begins before the last ending settled', async () => {
     const { state, resolvers, settled } = fakeRunner();
     const sent: boolean[] = [];
-    trackBusy({ state, settled }, (busy) => sent.push(busy));
+    trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     state.setState({ phase: 'starting', step: 'checking' });
     state.setState({ phase: 'idle' }); // ends, settle #0 pending
@@ -62,7 +63,7 @@ describe('trackBusy', () => {
   it('says not busy after a refused start', async () => {
     const { state, resolvers, settled } = fakeRunner();
     const sent: boolean[] = [];
-    trackBusy({ state, settled }, (busy) => sent.push(busy));
+    trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     state.setState({ phase: 'starting', step: 'checking' });
     state.setState({ phase: 'idle' });
@@ -76,7 +77,7 @@ describe('trackBusy', () => {
     state.setState({ phase: 'running', since: 0, legs: {} });
     const sent: boolean[] = [];
 
-    trackBusy({ state, settled }, (busy) => sent.push(busy));
+    trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     expect(sent).toEqual([true]);
 
@@ -90,7 +91,7 @@ describe('trackBusy', () => {
   it('sends nothing after unsubscribing', () => {
     const { state, settled } = fakeRunner();
     const sent: boolean[] = [];
-    const unsubscribe = trackBusy({ state, settled }, (busy) => sent.push(busy));
+    const unsubscribe = trackBusy(createOccupancy({ state, settled, lingers: () => false }), (busy) => sent.push(busy));
 
     unsubscribe();
     state.setState({ phase: 'starting', step: 'checking' });

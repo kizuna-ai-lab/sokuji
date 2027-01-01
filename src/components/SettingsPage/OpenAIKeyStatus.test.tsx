@@ -28,12 +28,12 @@ vi.mock('../../lib/notes/notesPricing', async (importOriginal) => ({
 }));
 vi.mock('../../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() }) }));
 vi.mock('../Auth/UserAccountInfo', () => ({ UserAccountInfo: () => <div /> }));
-vi.mock('../../app/useRun', () => ({ useRunState: () => ({ phase: 'idle' }), useRunParticipantSpeech: () => null }));
+vi.mock('../../app/useRun', () => ({ useOccupyingRun: () => ({ phase: 'idle' }), useRunParticipantSpeech: () => null }));
 vi.mock('../providers/ManagedAccountRow', () => ({ ManagedAccountRow: () => <div /> }));
 vi.mock('../../contexts/UserProfileContext', () => ({ useOptionalUserProfile: () => ({ quota: null }) }));
 vi.mock('../../utils/openExternalUrl', () => ({ openExternalUrl: () => {} }));
 
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { AccountsCategory } from './AccountsCategory';
 import { LineUpCategory } from './LineUpCategory';
 import { useProviderStore } from '../../stores/providerStore';
@@ -57,7 +57,7 @@ let run = 0;
 const key = (name: string) => `sk-${name}-${run}`;
 
 beforeEach(() => {
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   run += 1;
   calls = [];
   pending = [];

@@ -10,7 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, FileAudio, NotebookText, Smartphone, type LucideIcon } from 'lucide-react';
 import { appTrack } from '../../app/appTrack';
-import { useRunPhase } from '../../app/useRun';
+import { useRunPhase, useSessionLocked } from '../../app/useRun';
 import { notesServiceOf } from '../../lib/notes/notesService';
 import { setNotesSwitch } from '../../lib/notes/notesSwitches';
 import { cardItems, type CardItem, type PromptFacts } from '../../lib/prompts/coordinator';
@@ -177,9 +177,11 @@ const TryFeaturesCard: React.FC = () => {
   const closeCard = useFeaturePrompts((s) => s.closeCard);
   const markShown = useFeaturePrompts((s) => s.markShown);
   const phase = useRunPhase();
+  const busy = useSessionLocked();
   // Open, and drawn only at idle (never one frame into a session, which the effect below then closes it for) and not
-  // under another dialog that opened by itself meanwhile: hidden there, still open, and back when it goes.
-  const drawn = isElectron() && card !== null && facts !== null && phase === 'idle' && !facts.covered;
+  // under another dialog that opened by itself meanwhile, or while a latency trial's try has the app: hidden there,
+  // still open, and back when it goes.
+  const drawn = isElectron() && card !== null && facts !== null && !busy && !facts.covered;
 
   // Never during a session: a session started by any route closes an open card at once, counted as closed.
   useEffect(() => {

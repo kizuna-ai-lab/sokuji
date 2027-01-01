@@ -40,7 +40,7 @@ import { KeyList, type KeyForm } from './KeyList';
 import { SonioxKeyForm } from './SonioxKeyForm';
 import { ManagedAccountRow } from '../providers/ManagedAccountRow';
 import { UserAccountInfo } from '../Auth/UserAccountInfo';
-import { useRunState } from '../../app/useRun';
+import { useOccupyingRun } from '../../app/useRun';
 import { useShownPayer } from '../../app/useShownPayer';
 import { useKeyCheck } from '../providers/useKeyCheck';
 import { useAuthContext } from '../providers/useAuthContext';
@@ -86,7 +86,7 @@ export function AccountsCategory({ locked, openedBy = null }: CategoryBodyProps)
   const quota = useOptionalUserProfile()?.quota;
   const account = useAccountStore((s) => s.account);
   // The row and the account panel show the wallet the title bar shows (useShownPayer).
-  const run = useRunState();
+  const run = useOccupyingRun();
   const payer = useShownPayer(account);
   const balance = account?.status === 'known' && account.organization ? payerDisplayBalance(account, payer) : quota?.balance ?? quota?.remaining;
   // This device's models: how many are on disk, known once the store has looked.

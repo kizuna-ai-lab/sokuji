@@ -4,7 +4,7 @@
 // decoder and Opus encoder, the line-up's recognition service (for Kizuna AI's, its published terms and the account
 // that pays), and the notes after an import (as after a session).
 import { appTrack } from '../../../app/appTrack';
-import { currentRunPhase } from '../../../app/runPhase';
+import { occupied } from '../../../app/occupied';
 import { useAccountStore } from '../../../stores/accountStore';
 import useSettingsStore from '../../../stores/settingsStore';
 import { getAppVersion } from '../../../utils/conversationExport';
@@ -74,7 +74,7 @@ export function appFileJobs(): FileJobs {
     hostedTerms: () => fetchHostedFileTerms(),
     account: () => useAccountStore.getState().account,
     refreshAccount,
-    sessionRunning: () => currentRunPhase() !== 'idle',
+    sessionRunning: () => occupied.get() !== null,
     importFile: async (o) => importFile({
       port, file: o.file, myLanguage: o.myLanguage, options: o.options, service: o.service, hostedTerms: await importTerms(o.service, o.signal),
       appVersion: getAppVersion() ?? '', readDuration, decode: decodeFile, encoder: webCodecsOpusEncoder, clock: realClock,

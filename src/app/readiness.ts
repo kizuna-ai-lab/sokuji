@@ -2,7 +2,7 @@
  * The app's readiness driver (F1; 1e-3 ruling 16 for local providers; the
  * controller's timing ruling). Checks every provider of the plan a start
  * would run, of every kind, while its readiness is unknown, and only while
- * the runner is idle: a change seen mid-run is checked once idle again.
+ * nothing occupies the app, a session or a try: a change seen mid-run is checked once idle again.
  * Each provider keeps its own timer, so one provider's edit never pushes
  * out another's check.
  * - A local provider: every check after `READINESS_DELAY_MS`, as before;
@@ -30,18 +30,18 @@ import { checkLegStagesOf, checkStagesOf, providersIn } from '../lib/plan/read';
 import type { RunPlan } from '../lib/plan/types';
 import type { AnyProvider } from '../lib/provider/types';
 import type { AuthContext } from '../lib/run/types';
-import type { Runner } from '../lib/session/runner';
 import { useLineUpStore } from '../stores/lineUpStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
 import { useProviderStore } from '../stores/providerStore';
+import type { Occupancy } from './occupied';
 
 export const READINESS_DELAY_MS = 150;
 /** A judgement, not a measurement (choice 7): a pause in typing. */
 export const NETWORK_READINESS_DELAY_MS = 800;
 
 export interface ReadinessDriverDeps {
-  runner: Pick<Runner, 'state'>;
+  occupied: Pick<Occupancy, 'get' | 'subscribe'>;
   /** Every provider offered: a sign-in flip forgets each loaded managed one, in the plan or not. */
   providers(): readonly AnyProvider[];
   /** The plan whose providers are checked, once every entry of it has loaded; null while there is none. */
@@ -59,7 +59,7 @@ export interface ReadinessDriverDeps {
   networkDelayMs?: number;
 }
 
-export function driveReadiness({ runner, providers, plan, legPlans, auth, clock, watchSignIn, delayMs = READINESS_DELAY_MS, networkDelayMs = NETWORK_READINESS_DELAY_MS }: ReadinessDriverDeps): () => void {
+export function driveReadiness({ occupied, providers, plan, legPlans, auth, clock, watchSignIn, delayMs = READINESS_DELAY_MS, networkDelayMs = NETWORK_READINESS_DELAY_MS }: ReadinessDriverDeps): () => void {
   /** Each provider's pending check, by id. */
   const cancel = new Map<string, () => void>();
   /** The providers whose pending check was scheduled at once: a later reset reads the same live inputs when it runs, so it is not pushed out. */
@@ -72,7 +72,7 @@ export function driveReadiness({ runner, providers, plan, legPlans, auth, clock,
   const stale = new Set<string>();
   /** What each provider's last evaluation read of it: a store change that left both as they were was not about this provider. */
   const read = new Map<string, { entry: unknown; readiness: unknown }>();
-  const idle = () => runner.state.getState().phase === 'idle';
+  const idle = () => occupied.get() === null;
   const current = (): readonly AnyProvider[] => {
     const p = plan();
     return p ? providersIn(p) : [];
@@ -185,7 +185,7 @@ export function driveReadiness({ runner, providers, plan, legPlans, auth, clock,
   // The plan follows the line-up as well as the provider store's entries.
   const offLineUp = useLineUpStore.subscribe(evaluate);
   const offStore = useProviderStore.subscribe(evaluate);
-  const offRun = runner.state.subscribe(evaluate);
+  const offRun = occupied.subscribe(evaluate);
   const offSignIn = watchSignIn?.(signInChanged) ?? (() => {});
   evaluate();
   return () => {

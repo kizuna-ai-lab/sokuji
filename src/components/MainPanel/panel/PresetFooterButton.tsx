@@ -5,10 +5,12 @@ import { usePresetStore } from '../../../lib/presets/store';
 import { useNavigateToSettings } from '../../../stores/settingsStore';
 import { PresetMenu, type PresetAction } from '../../SessionPresets/PresetMenu';
 import '../../SessionPresets/SessionPresets.scss';
+import { useLockWords } from '../../Settings/shared/useLockWords';
 
 /** The main screen's footer button (shown with two or more presets): the current preset's name; its menu opens upward. */
 export function PresetFooterButton({ locked }: { locked: boolean }) {
   const { t } = useTranslation();
+  const lockWords = useLockWords();
   const navigateToSettings = useNavigateToSettings();
   const presets = usePresetStore((s) => s.presets);
   const current = usePresetStore((s) => s.current);
@@ -37,7 +39,7 @@ export function PresetFooterButton({ locked }: { locked: boolean }) {
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
-        title={disabled ? t('sessionPresets.locked', "Presets can't be switched during a session.") : name}
+        title={disabled ? lockWords.presets : name}
         onClick={() => setOpen((o) => !o)}
       >
         <span className="preset-footer-button__name">{name}</span>

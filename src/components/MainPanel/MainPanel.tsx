@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { Captions, MessageSquare } from 'lucide-react';
 import { appTrack } from '../../app/appTrack';
 import { getAppSession, type AppSession, type LoadedAudio } from '../../app/session';
-import { useRunState } from '../../app/useRun';
+import { useRunState, useSessionLocked } from '../../app/useRun';
 import { isDevelopment } from '../../config/analytics';
 import { useAnalytics } from '../../lib/analytics';
 import type { LegName } from '../../lib/conversation/types';
@@ -18,14 +18,11 @@ import { useStageUnit } from '../../lib/plan/fromStores';
 import { usePresetStore } from '../../lib/presets/store';
 import { BALANCE_BELOW_FLOOR, NO_MICROPHONE } from '../../lib/session/shape';
 import { ORG_BALANCE_HELD, ORG_INSUFFICIENT_BALANCE } from '../../lib/session/orgNotice';
-import { BILLING_ORG_PATH, BILLING_PATH, openSitePage } from '../../lib/auth/openSitePage';
-import { refreshSession } from '../../lib/auth/refreshSession';
 import type { RunEnd, RunState } from '../../lib/session/types';
 import { displayItems, lineRows, shownWhenTranscribing, type DisplayItem, type NoticeEntry } from '../../lib/view/filter';
 import { focusItems, focusShownWhenTranscribing, type FocusItem } from '../../lib/view/focus';
 import { transcribedOnly } from '../../lib/session/conversationSet';
-import { actionLabel, signedInTarget, type NoticeActionSpec } from '../../lib/view/noticeActions';
-import { currentAuth } from '../../app/currentAuth';
+import { actionLabel, type NoticeActionSpec } from '../../lib/view/noticeActions';
 import { isPanelNoteId, noticeActionSpec, panelNoteEntries, panelNoteOf } from '../../lib/view/panelNotes';
 import {
   useIsMicMuted,
@@ -51,9 +48,10 @@ import {
 import { useSetSubtitleEntryHint } from '../../stores/subtitleStore';
 import { useNewItemHighlightEnabled } from '../../stores/newItemHighlightStore';
 import { useCleanupUpdateListeners, useInitUpdateListeners } from '../../stores/updateStore';
-import { getEnvironment, isElectron, isExtension } from '../../utils/environment';
+import { getEnvironment, isExtension } from '../../utils/environment';
 import { useReadingTargets } from '../../lib/reading/useReadingTargets';
 import { ConversationList, type NoticeAction } from '../Conversation/ConversationList';
+import { runNoticeAction } from '../Conversation/runNoticeAction';
 import { FocusList } from '../Focus/FocusList';
 import { focusColours } from '../Focus/focusColours';
 import { useSideModes } from '../Display/useSideModes';
@@ -64,7 +62,6 @@ import { useReadable } from '../Conversation/useReadable';
 import { useVisibleEntries } from '../Conversation/useVisibleEntries';
 import { echoSource, useEchoNotice } from '../EchoNotice/useEchoNotice';
 import WarningModal from '../Settings/shared/WarningModal';
-import { openTtsSlot } from '../providers/openTtsSlot';
 import { Banners } from '../Banner/useBanners';
 import IdleHint from '../FeaturePrompts/IdleHint';
 import UpdateDialog from '../UpdateDialog/UpdateDialog';
@@ -180,6 +177,8 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const session = getAppSession();
   const { runner } = session;
   const run = useRunState();
+  // A try of the latency trial locks the settings as a run does; what this panel shows stays the session's.
+  const locked = useSessionLocked();
   const viewState = useReadable(session.view);
   const { lit, replaying } = useReadable(session.karaoke);
   const subtitle = useReadable(session.subtitle);
@@ -289,35 +288,9 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   // (ConversationList's per-notice cache keys off `noticeAction`).
   const trackRef = useRef(trackEvent);
   useEffect(() => { trackRef.current = trackEvent; });
-  const runNoticeAction = useCallback((spec: NoticeActionSpec, from: 'status_line' | 'notice') => {
+  const runAction = useCallback((spec: NoticeActionSpec, from: 'status_line' | 'notice') => {
     switch (spec.kind) {
-      case 'settings': navigateToSettings(spec.target); return;
-      case 'top-up':
-        // Straight to the billing page, signed in (the owner's call, 2026-11-23): it used to open the account
-        // popover, where Top up had to be clicked a second time.
-        trackRef.current('top_up_clicked', { source: from });
-        // An organization's owner lands on the organization's wallet.
-        openSitePage(spec.subject === 'organization' ? BILLING_ORG_PATH : BILLING_PATH, {
-          signedIn: currentAuth()?.signedIn === true,
-          onSessionExpired: () => {
-            trackRef.current('session_expired_detected', { source: 'one_time_token' });
-            // As the popover does: the session is re-checked, so nothing goes on claiming to be signed in.
-            refreshSession();
-            setAuthOverlay('sign-in', 'session_expired');
-          },
-        }).catch((e: unknown) => reportWarning('MainPanel', 'Could not open the billing page.', { cause: e }));
-        return;
-      case 'sign-in': {
-        // Signed out: the sign-in itself. Signed in and still refused: the account row of the provider it is about.
-        const row = signedInTarget(spec, currentAuth()?.signedIn === true);
-        if (row) navigateToSettings(row);
-        else setAuthOverlay('sign-in');
-        return;
-      }
       case 'system-settings': openWarning(spec.pane === 'screen-recording' ? 'screen-recording-denied' : 'audio-capture-denied'); return;
-      case 'show-in-folder': if (isElectron()) void window.electron.invoke('open-directory', spec.dir); return;
-      case 'engine-slot': openTtsSlot(spec.leg); return;
-      case 'windows-settings': if (isElectron()) void window.electron.invoke('open-windows-settings', spec.page); return;
       case 'open-history':
         // The saved row's only action: History at its record, and the row ends (spec 2026-12-01 ③).
         appTrack('prompt_clicked', { prompt: 'saved_to_history', action: 'open_record' });
@@ -330,7 +303,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
         }
         useFeaturePrompts.getState().endSavedRow();
         return;
-      default: { const _exhaustive: never = spec; return _exhaustive; }
+      default: runNoticeAction(spec, { from, reporter: 'MainPanel', navigateToSettings, setAuthOverlay, trackEvent: (name, properties) => trackRef.current(name, properties) });
     }
   }, [navigateToSettings, setAuthOverlay, openWarning, openHistory]);
   // A prompt's row taken away by its ×: the prompt ends with it.
@@ -350,14 +323,14 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
     const spec = noticeActionSpec(notice, notes);
     if (!spec) return null;
     const { key, fallback } = actionLabel(spec);
-    const action: NoticeAction = { label: t(key, fallback), run: () => runNoticeAction(spec, 'notice') };
+    const action: NoticeAction = { label: t(key, fallback), run: () => runAction(spec, 'notice') };
     const note = panelNoteOf(notice, notes);
     if (note?.prompt) {
       const { id, prompt } = note;
       action.dismiss = { label: t('common.dismiss', 'Dismiss'), run: () => dismissPromptNote(id, prompt) };
     }
     return action;
-  }, [t, notes, runNoticeAction, dismissPromptNote]);
+  }, [t, notes, runAction, dismissPromptNote]);
 
   // The start gate both surfaces read (the subtitle session), in words.
   const idle = subtitle.idle;
@@ -372,7 +345,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   // The stored settings are the run's: they are locked while it is live.
   const canSendText = speakerLive && transcription !== null && transcription.capabilities.textInput;
 
-  // Mode picker: the active segment toggles its device popover; another segment switches the mode while idle.
+  // Mode picker: the active segment toggles its device popover; another segment switches the mode while nothing runs.
   const [popover, setPopover] = useState<HTMLElement | null>(null);
   const onModeSegment = useCallback((target: AudioMode, el: HTMLElement) => {
     if (target === mode) {
@@ -381,15 +354,15 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       setPopover((open) => (open ? null : el));
       return;
     }
-    if (run.phase === 'idle') setMode(target);
+    if (!locked) setMode(target);
     // The first pick of Both opens its popover once, so face-to-face is not left to be found.
-    if (run.phase === 'idle' && target === 'both' && f2f.offered && !bothPopoverSeen) {
+    if (!locked && target === 'both' && f2f.offered && !bothPopoverSeen) {
       setBothPopoverSeen(true);
       setPopover(el);
       return;
     }
     setPopover(null);
-  }, [mode, popover, run.phase, setMode, f2f.offered, bothPopoverSeen, setBothPopoverSeen]);
+  }, [mode, popover, locked, setMode, f2f.offered, bothPopoverSeen, setBothPopoverSeen]);
 
   const { notice: echo, dismiss: dismissEcho } = useEchoNotice(
     useMemo(() => (audio ? echoSource(audio.capture.echo) : null), [audio]),
@@ -405,7 +378,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   );
   const setEntryHint = useSetSubtitleEntryHint();
   const status = useStatusLine({ run, idle, canStart: subtitle.canStart, dismissedEnd, echo });
-  const onStatusAction = useCallback((spec: NoticeActionSpec) => runNoticeAction(spec, 'status_line'), [runNoticeAction]);
+  const onStatusAction = useCallback((spec: NoticeActionSpec) => runAction(spec, 'status_line'), [runAction]);
   // The Start button is disabled while the balance blocks it, so no click says the user wanted to start: the line
   // that tells them why is counted instead, once each time it begins.
   const blockedBy = status?.words.kind === 'notice' && BALANCE_BLOCKS.has(status.words.code) ? status.words.code : null;
@@ -443,7 +416,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
   const footer = (site: 'basic' | 'advanced') => (
     <PanelFooter
       site={site} run={run} mode={mode} missingDevice={missingDevice}
-      canStart={subtitle.canStart && !presetBusy}
+      locked={locked} canStart={subtitle.canStart && !presetBusy}
       holdToTalk={speakerLive && subtitle.holdToTalk} held={ptt.held} micMuted={micMuted}
       pair={subtitle.pair} duration={duration} faceToFace={f2f.active} faceToFaceOffered={f2f.offered} ears={ears}
       // Ruling 11: `session.start` is the one start every surface calls — never a start while the gate is shut, the button is off then; this also holds for a click that beat its render (as the takeover's Start).
@@ -456,7 +429,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
       // The name only in the advanced layout of the desktop app: the side panel is as narrow as the basic footer.
       screenContext={screenContext.chip && { ...screenContext.chip, iconOnly: site === 'basic' || isExtension() }}
       preparing={screenContext.preparing}
-      preset={presetCount >= 2 ? <PresetFooterButton locked={run.phase !== 'idle'} /> : null}
+      preset={presetCount >= 2 ? <PresetFooterButton locked={locked} /> : null}
     />
   );
 
@@ -543,7 +516,7 @@ export default function MainPanel({ liveNotes }: MainPanelProps) {
           ? t('audioPanel.screenRecordingHasAlternative', 'You can avoid this permission entirely: pick a specific application as the participant source instead. Applications only appear in that list while they are playing audio.')
           : null}
       />
-      {popover && <ModeDevicePopover mode={mode} open anchorEl={popover} onClose={() => setPopover(null)} locked={run.phase !== 'idle'} />}
+      {popover && <ModeDevicePopover mode={mode} open anchorEl={popover} onClose={() => setPopover(null)} locked={locked} />}
       <SourcePicker {...screenContext.picker} />
     </div>
   );

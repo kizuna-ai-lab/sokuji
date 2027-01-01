@@ -16,6 +16,7 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLockWords } from '../shared/useLockWords';
 import VoiceLibrarySection, { type VoiceEntry } from './VoiceLibrarySection';
 import { languageLabel } from '../../../lib/language/label';
 import { downmixToMono, validateVoiceClip, type ClipValidationError } from '../../../lib/local-inference/native/nativeVoiceStores';
@@ -75,6 +76,7 @@ const PalabraVoiceSection: React.FC<PalabraVoiceSectionProps> = ({
   settings, onSelect, source, target, pairSource, participant, isSessionActive, sleep = realSleep,
 }) => {
   const { t, i18n } = useTranslation();
+  const { voice: voiceOnTrial } = useLockWords();
   // A test's `useTranslation` stub may carry no `i18n`; the app's always does.
   const uiLanguage = i18n?.language;
   const sourceRef = useRef(source);
@@ -420,7 +422,7 @@ const PalabraVoiceSection: React.FC<PalabraVoiceSectionProps> = ({
     if (!source) return;
     // A running session speaks in the voice it started with; deleting it would cut that off.
     if (isSessionActive && settings.voiceId === id) {
-      throw new Error(t('settings.palabraVoiceDeleteInUse', 'This voice is being used by the active session — end the session before deleting it'));
+      throw new Error(voiceOnTrial ?? t('settings.palabraVoiceDeleteInUse', 'This voice is being used by the active session — end the session before deleting it'));
     }
     // Its poll, if one runs, must not report the 404 its deletion causes.
     settledIds.current.add(id);

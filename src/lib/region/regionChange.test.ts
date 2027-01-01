@@ -9,7 +9,7 @@ vi.mock('../../services/ServiceFactory', () => ({
   },
 }));
 
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { kizunaQwenProvider } from '../../providers/qwen_livetranslate/kizuna';
 import { kizunaSonioxProvider } from '../../providers/soniox/kizuna';
 import { sonioxProvider } from '../../providers/soniox/provider';
@@ -26,7 +26,7 @@ const region = (id: string) => (useProviderStore.getState().entries[id].settings
 const realUpdateSettings = useProviderStore.getState().updateSettings;
 
 beforeEach(async () => {
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   useRegionChangeStore.setState({ question: null });
   useRegionRecommendationStore.setState({ records: {} });
   runsOn(null);
@@ -72,7 +72,7 @@ describe('requestRegionChange', () => {
     useProviderStore.setState({ entries: {} });
     await expect(requestRegionChange({ providerId: 'kizunaai_qwen', to: 'cn', origin: 'select' })).resolves.toBe(false);
     await useProviderStore.getState().load(kizunaQwenProvider);
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     await expect(requestRegionChange({ providerId: 'kizunaai_qwen', to: 'cn', origin: 'select' })).resolves.toBe(false);
     expect(region('kizunaai_qwen')).not.toBe('cn');
   });

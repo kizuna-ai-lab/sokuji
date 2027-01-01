@@ -19,6 +19,7 @@ import { useReviewSpeech, useSetReviewSpeech, useSetTextOnly, useTextOnly } from
 import { useTurnModeStore } from '../../stores/turnModeStore';
 import { useVbCablePresence } from '../../stores/vbCableStore';
 import { getEnvironment, isElectron } from '../../utils/environment';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 export type SwitchId = 'translateSpeaker' | 'translateParticipant' | 'otherHears' | 'reviewSpeech' | 'iHear' | 'meToo' | 'passthrough' | 'liveNotes' | 'notesAfter';
 
@@ -107,7 +108,7 @@ export function useSessionSwitches(locked: boolean): { switches: SessionSwitches
   const modeName = mode === 'speaker' ? t('modePicker.modeYou', 'Me') : mode === 'participant' ? t('modePicker.modeParticipants', 'Other') : t('modePicker.modeBoth', 'Both');
   const notInMode = t('audioPanel.lockedByMode', { mode: modeName, defaultValue: 'Not in "{{mode}}" mode. Your setting is kept.' });
   const blockedWholeSystem = t('audioPanel.blockedWholeSystem', 'All system sound is being captured: these playback options are off, so the translation is not translated again.');
-  const lockedByRun = t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.');
+  const { fixed: lockedByRun } = useLockWords();
   const needsOtherHears = t('audioPanel.needsOtherHears', 'Nothing to hear while the translation is not spoken. Your setting is kept.');
   const onlyTranscribes = t('audioPanel.onlyTranscribes', 'This side only transcribes.');
   const passthroughManaged = t('audioPanel.passthroughManagedByPushToTranslate');
