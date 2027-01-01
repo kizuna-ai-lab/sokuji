@@ -26,7 +26,7 @@ import { GPU_OUT_OF_MEMORY, humanizeTranslationError, isDeviceLost, isGpuOutOfMe
 import type { TranslationLike, TtsLike, TtsReady } from '../../lib/local-inference/sessions/engines';
 import { defaultEngines, type AsrInit, type AsrLike, type AsrResult, type LocalEngines, type TurnDetectorLike } from './engines';
 import { SentenceCut, runtimeOver } from '../../lib/segmentation/sentenceCut';
-import { speakTranslation, ttsLoadFailed, ttsMissing, ttsStopped, voiceFallback } from '../../lib/local-inference/sessions/speech';
+import { speakTranslation, SpokenPieces, ttsLoadFailed, ttsMissing, ttsStopped, voiceFallback } from '../../lib/local-inference/sessions/speech';
 import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../lib/local-inference/sessions/heardSpan';
 import type { LocalInferenceConfig, TtsUnavailableCode } from './config';
 
@@ -113,6 +113,8 @@ class LocalSession implements AdapterSession {
   /** Settles when the TTS worker dies (`ttsDied`): a `speak()` in flight stops waiting for its synthesis. */
   private readonly ttsDeath: Promise<void>;
   private ttsDeathSettle: () => void = () => {};
+  /** The pieces of the translation being spoken: a voice that dies ends the one being made. */
+  private pieces: SpokenPieces | null = null;
 
   private nextRef: Ref = 1;
   private utterances = 0;
@@ -881,6 +883,10 @@ class LocalSession implements AdapterSession {
     const { tts } = this;
     const ttsConfig = this.config.tts;
     if (!tts || !ttsConfig || !this.request.context.speech) return;
+    const { clock } = this.request;
+    const pieces = new SpokenPieces(clock, clock.now(), (piece) => this.emit('speechPiece', { ref, ...piece }));
+    // Before the synthesis is asked for: an engine may die while it is.
+    this.pieces = pieces;
     const spoken = speakTranslation(
       tts,
       text,
@@ -892,9 +898,14 @@ class LocalSession implements AdapterSession {
         frame: (direction, type, payload) => this.frame(direction, type, payload),
       },
       () => this.ended || this.tts !== tts,
-      this.request.clock,
+      clock,
+      pieces,
     );
-    await Promise.race([spoken, this.ttsDeath]);
+    try {
+      await Promise.race([spoken, this.ttsDeath]);
+    } finally {
+      this.pieces = null;
+    }
   }
 
   /**
@@ -912,6 +923,8 @@ class LocalSession implements AdapterSession {
     const notice = { code: 'tts_degraded' as const, message: ttsStopped(error) };
     if (this.live) this.emit('degraded', notice);
     else this.notices.push(notice);
+    // The sentence being made ends here, whether or not its synthesis ever settles.
+    this.pieces?.end();
   }
 
   /**

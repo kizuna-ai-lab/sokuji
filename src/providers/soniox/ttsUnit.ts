@@ -54,6 +54,7 @@ function legEvents(events: SpeechEvents, home?: LegName): AdapterEvents {
       if (ref !== undefined) events.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...at });
     },
     speechRanges: ({ ref, ranges }) => events.speechRanges({ ref, ranges, ...at }),
+    speechPiece: ({ voice: _voice, ...piece }) => events.speechPiece?.({ ...piece, ...at }),
     degraded: ({ code, message, cause, reason }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }) }),
     frame: (e) => events.frame(e),
     segmentOpened: stray('segmentOpened'),

@@ -5,6 +5,7 @@ import { describeCause } from '../../lib/diagnostics/describeCause';
 import { float32ToInt16, resampleFloat32 } from '../../utils/audio-conversion';
 import { splitSentences } from '../../utils/splitSentences';
 import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
+import type { SpokenPieces } from '../../lib/local-inference/sessions/speech';
 import type { NativeTtsLike } from './engines';
 import { SpeechPacer } from './preBuffer';
 
@@ -44,6 +45,7 @@ export async function speakNative(
   emit: NativeSpeechEmit,
   isEnded: () => boolean,
   clock: Clock,
+  pieces?: SpokenPieces,
 ): Promise<void> {
   const sentences = splitSentences(text, lang).filter((s) => s.trim());
   emit.frame('out', 'local.native.tts.start', { text, sentenceCount: sentences.length, modelId: opts.modelId, voice: opts.voice, speed: opts.speed });
@@ -54,7 +56,7 @@ export async function speakNative(
   const pacer = opts.streaming
     ? new SpeechPacer({
         rtf: opts.rtf, family: opts.family, speed: opts.speed, playbackRate: opts.speed / appliedSpeed(opts.family, opts.speed), now: () => clock.now(),
-        release: (int16) => { chunks.push({ index: emit.audio(int16), samples: int16.length }); },
+        release: (int16) => { pieces?.heard(); chunks.push({ index: emit.audio(int16), samples: int16.length }); },
       })
     : null;
 
@@ -65,6 +67,7 @@ export async function speakNative(
     searchFrom = nextSearchFrom;
     emit.frame('out', 'local.native.tts.sentence.start', { sentenceIndex: i, sentenceCount: sentences.length, text: sentence });
     const sentenceStart = clock.now();
+    pieces?.begin(range);
     chunks = [];
     let samples = 0;
     let generationTimeMs: number;
@@ -86,7 +89,10 @@ export async function speakNative(
         const int16 = float32ToInt16(resampleFloat32(result.samples, result.sampleRate, SAMPLE_RATE));
         samples = int16.length;
         generationTimeMs = result.generationTimeMs;
-        if (int16.length > 0) emit.audio(int16, range);
+        if (int16.length > 0) {
+          pieces?.heard();
+          emit.audio(int16, range);
+        }
       }
     } catch (error) {
       if (isEnded()) { pacer?.drop(); return; }
@@ -94,6 +100,7 @@ export async function speakNative(
       if (pacer) emit.frame('in', 'local.native.tts.prebuffer', { sentenceIndex: i, ...pacer.end() });
       emit.frame('in', 'local.native.tts.error', { error: describeCause(error), sentenceIndex: i });
       emit.degraded(`a sentence could not be spoken: ${describeCause(error)}`, error);
+      pieces?.end();
       continue;
     }
     if (isEnded()) { pacer?.drop(); return; }
@@ -102,6 +109,7 @@ export async function speakNative(
       const tiles = tileSpan(range, chunks.map((c) => c.samples), text);
       emit.ranges(chunks.map((c, k) => ({ index: c.index, range: tiles[k] })));
     }
+    pieces?.end();
     const audioDurationMs = Math.round((samples / SAMPLE_RATE) * 1000);
     const generateMs = generationTimeMs ?? clock.now() - sentenceStart;
     emit.frame('in', 'local.native.tts.sentence.end', {

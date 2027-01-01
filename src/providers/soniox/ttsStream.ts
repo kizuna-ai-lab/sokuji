@@ -47,7 +47,7 @@ import { SONIOX_REDUCE_SILENCE } from '../../lib/soniox/ttsCatalog';
 import { sonioxHosts, type SonioxRegion } from '../../lib/soniox/regions';
 import { every, realClock, pinnedRealClock, type Clock } from '../../lib/contract/clock';
 import { nativeSocket, sonioxProtocols, WS_OPEN, type OpenSocket, type SonioxWireDeps } from './socket';
-import type { TextRange } from '../../lib/contract/adapter';
+import type { SpeechPiece, TextRange } from '../../lib/contract/adapter';
 
 export interface SonioxTtsOptions {
   apiKey: string;
@@ -96,6 +96,9 @@ export interface SonioxTtsAudioInfo {
   speed?: number;
 }
 
+/** When a segment's first text came, when its stream opened, when its `text_end` went out and when its first audio came: `SpeechPiece`'s times. */
+export type SonioxTtsSegmentTimes = Pick<SpeechPiece, 'receivedAt' | 'freeAt' | 'completeAt' | 'firstAudioAt'>;
+
 /** How a TTS segment ended: its ref and the union of its chunks' spans
  *  (both undefined when the caller never tagged its text), and whether it
  *  finished cleanly (its own `terminated`, no error before it) or was cut
@@ -106,6 +109,10 @@ export interface SonioxTtsSegmentEnd {
   ref?: number;
   span?: TextRange;
   clean: boolean;
+  /** `drop()` let it go before it ended. */
+  dropped?: true;
+  /** A segment lost before its `text_end` was complete when it was lost. */
+  times: SonioxTtsSegmentTimes;
 }
 
 export interface SonioxTtsStreamHandlers {
@@ -164,6 +171,8 @@ interface QueuedItem {
   language?: string;
   /** When the text arrived — the segment's age counts from here even if it waited. */
   at?: number;
+  /** When the caller was handed the text: before `at` when it waited for a socket. */
+  receivedAt?: number;
   tag?: TextTag;
 }
 
@@ -190,9 +199,9 @@ export class SonioxTtsStream {
   private drainingStreamId: string | null = null; // ended segment, terminated pending
   /** Segments `drop()` let go: still draining on the server, heard from no more. */
   private readonly dropped = new Set<string>();
-  /** Per stream this component opened: the ref its text carries and the
-   *  union of its chunks' spans. Deleted at the stream's end. */
-  private readonly segments = new Map<string, { ref?: number; span?: TextRange; speed?: number }>();
+  /** Per stream this component opened: the ref its text carries, the
+   *  union of its chunks' spans and its times so far. Deleted at the stream's end. */
+  private readonly segments = new Map<string, { ref?: number; span?: TextRange; speed?: number } & Omit<SonioxTtsSegmentTimes, 'completeAt'> & { completeAt?: number }>();
   private queue: QueuedItem[] = [];
   private utteranceCounter = 0;
   private segmentCounter = 0;
@@ -266,7 +275,9 @@ export class SonioxTtsStream {
         } else if (data.audio && isLive && !wasDropped) {
           if (id === this.activeStreamId) this.activeHasAudio = true;
           const record = this.segments.get(id!);
-          this.handlers.onAudio?.(this.base64ToInt16(data.audio), { streamId: id!, ref: record?.ref, ...(record?.speed !== undefined ? { speed: record.speed } : {}), ...(record?.span ? { span: [record.span[0], record.span[1]] as TextRange } : {}) });
+          const pcm = this.base64ToInt16(data.audio);
+          if (record && pcm.length > 0) record.firstAudioAt ??= this.clock.now();
+          this.handlers.onAudio?.(pcm, { streamId: id!, ref: record?.ref, ...(record?.speed !== undefined ? { speed: record.speed } : {}), ...(record?.span ? { span: [record.span[0], record.span[1]] as TextRange } : {}) });
         }
         // terminated must always be processed, even when the same message also
         // carried an error — otherwise a combined error+terminated frame would
@@ -309,9 +320,11 @@ export class SonioxTtsStream {
     });
   }
 
-  sendText(text: string, language: string, tag?: TextTag): void {
+  /** `receivedAt`: when the caller was handed the text, if it held it until this socket opened. It is told in the segment's times and nothing else counts from it. */
+  sendText(text: string, language: string, tag?: TextTag, receivedAt?: number): void {
     if (!this.isOpen()) return;
-    const item: QueuedItem = { kind: 'text', text, language, tag, at: this.clock.now() };
+    const at = this.clock.now();
+    const item: QueuedItem = { kind: 'text', text, language, tag, at, receivedAt: receivedAt ?? at };
     if (this.drainingStreamId) {
       this.queue.push(item);
       return;
@@ -383,7 +396,7 @@ export class SonioxTtsStream {
       this.queue.unshift(item);
       return;
     }
-    if (!this.activeStreamId) this.openSegment(item.language!, item.at!, item.tag?.ref);
+    if (!this.activeStreamId) this.openSegment(item.language!, item.at!, item.receivedAt!, item.tag?.ref);
     this.ws!.send(JSON.stringify({ stream_id: this.activeStreamId, text: item.text, text_end: false }));
     const record = this.segments.get(this.activeStreamId!);
     if (record && item.tag) {
@@ -417,7 +430,7 @@ export class SonioxTtsStream {
     }, TTS_SEGMENT_TIMING.idleMs);
   }
 
-  private openSegment(language: string, firstTextAt: number, ref?: number): void {
+  private openSegment(language: string, firstTextAt: number, receivedAt: number, ref?: number): void {
     if (!this.utteranceOpen) {
       this.utteranceCounter += 1;
       this.segmentCounter = 0;
@@ -445,7 +458,7 @@ export class SonioxTtsStream {
     this.activeLanguage = language;
     this.activeHasAudio = false;
     this.activeRef = ref;
-    this.segments.set(streamId, { ref, ...(speed != null ? { speed } : {}) });
+    this.segments.set(streamId, { ref, ...(speed != null ? { speed } : {}), receivedAt, freeAt: this.clock.now() });
     // Rule 4. Counted from ARRIVAL: text that waited behind a draining segment
     // has already spent part of its budget.
     const left = Math.max(0, firstTextAt + TTS_SEGMENT_TIMING.maxAgeMs - this.clock.now());
@@ -460,6 +473,8 @@ export class SonioxTtsStream {
     if (!this.activeStreamId) return;
     this.clearSegmentTimers();
     this.ws!.send(JSON.stringify({ stream_id: this.activeStreamId, text: '', text_end: true }));
+    const record = this.segments.get(this.activeStreamId);
+    if (record) record.completeAt = this.clock.now();
     this.drainingStreamId = this.activeStreamId;
     this.activeStreamId = null;
     this.activeLanguage = null;
@@ -467,14 +482,18 @@ export class SonioxTtsStream {
     this.activeRef = undefined;
   }
 
-  /** A stream this component opened has ended: report its ref and the union
-   *  of its chunks' spans, then forget it — a stream reports at most once. */
+  /** A stream this component opened has ended: report its ref, the union
+   *  of its chunks' spans and its times, then forget it — a stream reports at most once. */
   private segmentEnded(streamId: string, clean: boolean): void {
-    this.dropped.delete(streamId);
+    const dropped = this.dropped.delete(streamId);
     const record = this.segments.get(streamId);
     if (!record) return;
     this.segments.delete(streamId);
-    this.handlers.onSegmentEnd?.({ streamId, ref: record.ref, span: record.span, clean });
+    const { ref, span, receivedAt, freeAt, completeAt = this.clock.now(), firstAudioAt } = record;
+    this.handlers.onSegmentEnd?.({
+      streamId, ref, span, clean, ...(dropped ? { dropped } : {}),
+      times: { receivedAt, freeAt, completeAt, ...(firstAudioAt === undefined ? {} : { firstAudioAt }) },
+    });
   }
 
   /**

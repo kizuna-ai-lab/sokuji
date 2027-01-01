@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TextRange } from '../../contract/adapter';
 import { createVirtualClock } from '../../contract/clock';
-import { locateSentence, speakTranslation } from './speech';
+import { locateSentence, speakTranslation, SpokenPieces, type SpokenPiece } from './speech';
 import { FakeTts } from '../../../providers/localInference/fakeEngines';
 import type { LocalInferenceConfig } from '../../../providers/localInference/config';
 
@@ -185,6 +185,30 @@ describe('speakTranslation', () => {
     );
     await expect(failing).rejects.toThrow('a consumer threw');
     expect(degraded).toEqual([]);
+  });
+});
+
+describe('the pieces of a spoken translation', () => {
+  it.each(['fake-tts-model', 'edge-tts'])('%s: each sentence is one, received with the translation and free at its own start', async (modelId) => {
+    const clock = createVirtualClock(1000);
+    const tts = new FakeTts();
+    tts.samplesPerSentence = 10;
+    tts.chunksPerSentence = 2;
+    tts.samplesPerChunk = 10;
+    tts.failOn.add(1);
+    // Each synthesis takes 300 ms.
+    for (const method of ['generate', 'generateStream'] as const) {
+      const made = tts[method].bind(tts) as (...args: unknown[]) => Promise<unknown>;
+      (tts as unknown as Record<string, unknown>)[method] = (...args: unknown[]) => { clock.advance(300); return made(...args); };
+    }
+    const pieces: SpokenPiece[] = [];
+    await speakTranslation(tts, 'One. Two. Three.', 'en', { modelId, speakerId: 0, speed: 1 }, { audio: () => {}, degraded: () => {} }, () => false, clock, new SpokenPieces(clock, 900, (p) => pieces.push(p)));
+    expect(pieces).toEqual([
+      { range: [0, 4], receivedAt: 900, freeAt: 1000, completeAt: 1000, firstAudioAt: 1300 },
+      // It failed: no sound, and still a piece.
+      { range: [5, 9], receivedAt: 900, freeAt: 1300, completeAt: 1300 },
+      { range: [10, 16], receivedAt: 900, freeAt: 1600, completeAt: 1600, firstAudioAt: 1900 },
+    ]);
   });
 });
 
