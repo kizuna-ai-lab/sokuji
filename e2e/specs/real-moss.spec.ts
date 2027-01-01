@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction } from '../support/app';
 import { readHistory } from '../support/history';
-import { enterSecret } from '../support/keys';
+import { enterSecret, secretAccepted } from '../support/keys';
 import { expect, test } from '../support/test';
 
 // Tagged @real: it talks to MOSS, so it is left out of `npm run e2e` and run with `npm run e2e:real`. It needs a MOSS
@@ -46,7 +46,7 @@ test('MOSS reads the translations of another service, and its voices are listed,
     await expect(row).toContainText('HTTP 403: iam api key auth failed', { timeout: 20_000 });
     await enterSecret(row.locator('input').first(), KEY);
     await row.getByRole('button', { name: 'Validate' }).click();
-    await expect(row).toContainText('Key saved', { timeout: 20_000 });
+    await secretAccepted(page, 'MOSS takes the key', async () => (await row.allTextContents()).join(' ').includes('Key saved'), 20_000);
     await page.keyboard.press('Escape');
 
     await expect(mainAction(page)).toBeEnabled({ timeout: 30_000 });

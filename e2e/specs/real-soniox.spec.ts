@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { baseStorage, mainAction } from '../support/app';
 import { readHistory } from '../support/history';
-import { enterSecret } from '../support/keys';
+import { enterSecret, sonioxKeyWorks } from '../support/keys';
 import { clip, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -44,7 +44,7 @@ test(`@real a ${MINUTES}-minute Soniox session hears and translates speech befor
     await page.getByRole('group', { name: 'Soniox', exact: true }).getByRole('button', { name: 'Add key' }).click();
     await enterSecret(page.getByPlaceholder('Soniox API key'), KEY);
     await page.getByRole('button', { name: 'Save and find its region' }).click();
-    await expect(page.locator('.soniox-key__line')).toContainText(/Key works · Belongs to /, { timeout: 60_000 });
+    await sonioxKeyWorks(page);
     await page.keyboard.press('Escape');
     // Finding the key's region asks every region, and the ones the key does not belong to refuse it: those refusals are expected.
     expect(sokuji.errors.filter((e) => !/status of 401/.test(e))).toEqual([]);
