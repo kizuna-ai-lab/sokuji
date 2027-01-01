@@ -12,7 +12,7 @@ import type { Timeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { useNavigateToSettings } from '../../stores/settingsStore';
 import { Actions, AgainButton, onlyAboutRecording, useKeptFocus, type KeptFocus } from './TrialControls';
-import { hintAfter, keepHint, timelineOf, useHeld, useTrialNow, useTrialRefusal, useTrialState, useTrialView } from './useTrial';
+import { hintAfter, keepHint, timelineOf, useHeld, useTrialNow, useTrialRefusal, useTrialSide, useTrialState, useTrialView } from './useTrial';
 import { laneName, seconds, valueName } from './words';
 
 interface Applied { setting: TunableSetting; to: TunableSetting['value']; undo(): void }
@@ -30,6 +30,7 @@ export type Next = { t: Try; earlier: Applied | null } & (
 export function useNextStep(): Next | null {
   const { phase, tries, recordings, recording } = useTrialState();
   const t = useMemo(() => tries.filter((other) => other.recordingId === recording?.id).pop() ?? null, [tries, recording]);
+  const { side } = useTrialSide();
   const now = useTrialNow(t?.side ?? 'speaker');
   const applied = useTrialView((s) => s.applied);
   const hint = useMemo(() => {
@@ -47,7 +48,8 @@ export function useNextStep(): Next | null {
     || (t.side === 'speaker' && now.turnMode !== t.plan.turnMode));
   useEffect(() => { if (t && hint && !differs) keepHint(t.id, hint); }, [t, hint, differs]);
 
-  if (phase !== 'idle' || !t) return null;
+  // Its buttons would run the other side than the one that is picked.
+  if (phase !== 'idle' || !t || t.side !== side) return null;
   const stands = applied?.stands() ? applied : null;
   if (stands?.tryId === t.id) return { t, earlier: null, kind: 'applied', setting: stands.setting, to: stands.to, undo: stands.undo };
   const at = { t, earlier: stands };

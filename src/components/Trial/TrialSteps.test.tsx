@@ -10,6 +10,7 @@ import type { Recording, TrialState, Try, TryPlan } from '../../lib/trial/types'
 const env = vi.hoisted(() => ({
   trial: null as unknown,
   refusal: null as unknown,
+  sides: ['speaker'],
   /** The plan in effect, by side; null: it is not known. */
   now: null as null | ((side: string) => unknown),
   holds: null as null | 'session' | 'trial',
@@ -21,7 +22,7 @@ vi.mock('../../services/ServiceFactory', () => ({
 vi.mock('../../app/trial', () => ({
   getAppTrial: () => env.trial,
   trialRefusal: () => env.refusal,
-  trialSides: () => ['speaker'],
+  trialSides: () => env.sides,
   trialNow: (side: string) => env.now?.(side) ?? null,
 }));
 vi.mock('../../app/session', () => ({
@@ -108,6 +109,7 @@ beforeEach(async () => {
     again: vi.fn(async () => {}), record: vi.fn(async () => {}), clear: vi.fn(() => trial.state.setState(IDLE, true)),
     hintApplied: vi.fn(),
   };
+  env.sides = ['speaker'];
   env.trial = { attempt: () => null, recordingSoFar: () => null, ...trial };
   resetTrialView();
   useTurnModeStore.setState({ turnMode: 'auto', pushKey: 'Space' });
@@ -280,7 +282,19 @@ describe('what to change next', () => {
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('lineup');
   });
 
+  it('with the other side picked there is no next step for this one: its buttons would run this one', () => {
+    env.sides = ['speaker', 'participant'];
+    shown();
+    expect(next()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'What the other side says' }));
+    expect(screen.queryByRole('region', { name: /^Next step/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again, same recording' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'What I say' }));
+    expect(next()).toBeTruthy();
+  });
+
   it('of the other side it never says that I speak', () => {
+    env.sides = ['participant'];
     for (const name of ['soniox-cut', 'separate-stages', 'stream', 'service-speaks'] as const) {
       shown({ name, settings: name === 'soniox-cut' ? undefined : [], change: (t) => ({
         side: 'participant', trace: t.trace.map((e) => ({ ...e, leg: 'participant' })), heard: t.heard.map((h) => ({ ...h, leg: 'participant', voice: 'participant' })),
