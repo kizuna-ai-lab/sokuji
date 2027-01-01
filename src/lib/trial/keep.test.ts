@@ -8,7 +8,7 @@ const recording = (id: number, mb: number): Recording => ({ id, side: 'speaker',
 const tryOf = (id: number, recordingId: number, mb: number): Try => ({
   id, recordingId, side: 'speaker', startedAt: 0, ranMs: 0, chunkMs: 100, trace: [], heard: [],
   played: [{ feed: 'speaker', atMs: 0, pcm: sound(mb) }],
-  plan: { stages: { transcription: '', translation: '', speech: '' }, here: { transcription: false, translation: false, speech: false }, tunes: [], streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {} },
+  plan: { stages: { transcription: '', translation: '', speech: '' }, here: { transcription: false, translation: false, speech: false }, tunes: [], tunesRelease: false, streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {} },
   end: 'quiet', disturbed: null,
 });
 const summary = ({ tries, recordings }: ReturnType<typeof keepWithin>) => ({

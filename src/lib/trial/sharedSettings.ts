@@ -13,6 +13,7 @@ import { optimizesOn } from '../textModel/optimizeScope';
 import { effectiveCheckAfter } from '../turn/smartTurn';
 import { TURN_DETECTION_DEFAULTS, TURN_DETECTION_RANGES } from '../turn/turnDetectionSettings';
 import { localModels } from '../../stores/localModels';
+import { useProviderStore } from '../../stores/providerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useSmartTurnStore } from '../../stores/smartTurnStore';
 
@@ -51,14 +52,16 @@ export function tunableSettings(shape: RunShape, side: LegName): readonly Tunabl
   const speaks = translates && legSpeaks(voice, side, shape);
   const held = side === 'speaker' && shape.turnMode !== 'auto';
   const inEffect = ({ governs, whileHeld }: LatencySetting): boolean => {
-    if (governs === 'cut') return !held || whileHeld === true;
+    if (governs === 'cut') return !held || whileHeld !== undefined;
     return STAGE[governs] === 'speech' ? speaks : translates;
   };
 
+  // What the run's own check listed, as its builders are told.
+  const { models } = useProviderStore.getState();
   const out: TunableSetting[] = [];
   for (const { provider, unit, stages } of plan.units) {
     const own = accountOf(shape, provider).settings;
-    for (const setting of unit.capabilities(own).latencySettings ?? []) {
+    for (const setting of unit.capabilities(own, models[provider.id] ?? []).latencySettings ?? []) {
       const stage = STAGE[setting.governs];
       const value = valueIn(own, setting);
       if (value !== undefined && stages.includes(stage) && inEffect(setting)) out.push({ ...setting, owner: { kind: 'provider', id: provider.id }, value, stage });

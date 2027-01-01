@@ -127,8 +127,12 @@ export interface LatencySetting {
   values:
     | { kind: 'range'; min: number; max: number; step: number; unit: 'ms' | 's' | 'x' | '' }
     | { kind: 'choice'; slowToFast: readonly (string | number | boolean)[] };
-  /** A `cut` setting that also works while a key is held to talk. Absent: the key alone decides there, and the setting does nothing. */
-  whileHeld?: true;
+  /**
+   * A `cut` setting that also works while a key is held to talk. `inside`: it cuts within a hold, and letting go cuts
+   * the rest at once. `release`: it also decides how soon what a release left open is cut. Absent: the key alone
+   * decides there, and the setting does nothing.
+   */
+  whileHeld?: 'inside' | 'release';
   /** False: shown and linked, never hinted: its effect is not measured. */
   suggest: boolean;
   /** A `navigateToSettings` target. */
@@ -191,7 +195,8 @@ export interface UnitDefinition<S = any, K = any, C = any> {
    * Must not read the settings `s`: the line-up catalog is derived from it once, without settings.
    */
   occupies(s: S, want: ReadonlySet<RunStage>): readonly RunStage[] | null;
-  capabilities(s: S): UnitCapabilities;
+  /** `models`: what its provider's check listed, where the caller knows: the model that runs may not be the saved one. */
+  capabilities(s: S, models?: readonly ModelOption[]): UnitCapabilities;
   build(context: SessionContext, s: S, shared: SharedSettings): C | ProviderRefusal;
   describe(c: C): { asrModel?: string; translationModel?: string; ttsModel?: string };
   /**

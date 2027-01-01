@@ -314,7 +314,7 @@ export function takesReasoning(model: string): boolean {
 }
 
 /** What changes the delay under these settings: the mechanism's own knob, and the reasoning of a model that takes it. */
-export function realtimeLatencySettings(s: RealtimeSettings): readonly LatencySetting[] {
+export function realtimeLatencySettings(s: RealtimeSettings, models: readonly ModelOption[]): readonly LatencySetting[] {
   const cut: LatencySetting = s.turnDetectionMode === 'Semantic'
     ? {
         key: 'semanticEagerness', governs: 'cut', faster: 'higher',
@@ -326,7 +326,7 @@ export function realtimeLatencySettings(s: RealtimeSettings): readonly LatencySe
         key: 'silenceDuration', governs: 'cut', faster: 'lower', values: { kind: 'range', ...REALTIME_SILENCE_RANGE, unit: 's' },
         suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceDuration',
       };
-  return takesReasoning(s.model)
+  return takesReasoning(effectiveRealtimeModel(s, models))
     ? [cut, {
         key: 'reasoningEffort', governs: 'translate', faster: 'lower', values: { kind: 'choice', slowToFast: [...REASONING_EFFORTS].reverse() },
         suggest: false, target: 'provider-options', labelKey: 'settings.reasoningEffort',

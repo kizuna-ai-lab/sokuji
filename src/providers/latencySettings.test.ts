@@ -77,8 +77,8 @@ describe('the latency settings of every provider', () => {
   it('whileHeld: only what still cuts under a held key', () => {
     expect(listed('soniox').some((s) => s.whileHeld)).toBe(false);
     expect(listed('soniox', { endpointsWhileHeld: true }).filter((s) => s.whileHeld).map((s) => s.governs)).toEqual(expect.arrayContaining(['cut']));
-    expect(listed('soniox', { endpointsWhileHeld: true }).filter((s) => s.governs === 'cut').every((s) => s.whileHeld)).toBe(true);
-    expect(one('palabraai', 'segmentConfirmationSilenceThreshold').whileHeld).toBe(true);
+    expect(listed('soniox', { endpointsWhileHeld: true }).filter((s) => s.governs === 'cut').every((s) => s.whileHeld === 'inside')).toBe(true);
+    expect(one('palabraai', 'segmentConfirmationSilenceThreshold').whileHeld).toBe('release');
     for (const id of ['qwen_livetranslate', 'openai', 'gemini']) expect(listed(id).some((s) => s.whileHeld)).toBe(false);
   });
 
@@ -86,6 +86,16 @@ describe('the latency settings of every provider', () => {
     const steps = (semanticEagerness: string) => one('openai', 'semanticEagerness', { turnDetectionMode: 'Semantic', semanticEagerness }).values;
     expect(steps('Auto')).toEqual({ kind: 'choice', slowToFast: ['Low', 'Auto', 'High'] });
     expect(steps('Low')).toEqual({ kind: 'choice', slowToFast: ['Low', 'Medium', 'High'] });
+  });
+
+  it('OpenAI: the reasoning of the model that runs, not of one that is no longer listed', () => {
+    const unit = getProvider('openai')!.units[0];
+    const reasons = (model: string, models?: string[]) =>
+      (unit.capabilities({ ...defaultsOf('openai'), model }, models?.map((id) => ({ id })) as never).latencySettings ?? []).some((s) => s.key === 'reasoningEffort');
+    expect(reasons('gpt-realtime-mini')).toBe(false);
+    expect(reasons('gpt-realtime-mini', ['gpt-realtime-mini', 'gpt-realtime-2'])).toBe(false);
+    expect(reasons('gpt-realtime-mini', ['gpt-realtime-2'])).toBe(true);
+    expect(reasons('gpt-realtime-2', ['gpt-realtime-mini'])).toBe(false);
   });
 
   it('Palabra: the top of the buffer never goes under what the target asks', () => {

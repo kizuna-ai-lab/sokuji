@@ -52,6 +52,8 @@ export interface TryPlan {
   here: Readonly<Record<RunStage, boolean>>;
   /** What the settings in effect could change: a wait is called tunable only when its kind is here. */
   tunes: readonly LatencyGoverns[];
+  /** Whether a setting that cuts also decides how soon the rest is cut once the key is let go (`LatencySetting.whileHeld`). */
+  tunesRelease: boolean;
   streams: boolean;
   speaks: boolean;
   polish: boolean;

@@ -643,7 +643,7 @@ describe('describe', () => {
     useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 });
     expect(await planOf()).toEqual({
       stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' },
-      here: { transcription: false, translation: false, speech: false }, tunes: ['speed'],
+      here: { transcription: false, translation: false, speech: false }, tunes: ['speed'], tunesRelease: false,
       streams: false, speaks: true, polish: false, turnMode: 'auto',
       settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 },
     });
@@ -682,6 +682,20 @@ describe('describe', () => {
     expect(plan.streams).toBe(false);
     expect(plan.tunes).toEqual(['cut', 'speed']);
     expect(plan.settings).toEqual({ 'fake.startDelayMs': 0, 'turnDetection.minSilence': 1.4, playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
+  });
+});
+
+describe('describe under a held key', () => {
+  it.each([['inside', false], ['release', true]] as const)('a cut that works there, %s: whether it decides the one after a release too', async (whileHeld, tunesRelease) => {
+    const unit = fakeProvider.units[0];
+    const of = unit.capabilities.bind(unit);
+    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({
+      ...of(s),
+      latencySettings: [{ key: 'startDelayMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: 0, max: 1, step: 1, unit: 'ms' }, whileHeld, suggest: true, target: 'languages', labelKey: 'x' }],
+    }));
+    const { trial, tryOnce } = await setup();
+    await tryOnce();
+    expect(trial.state.getState().tries[0].plan).toMatchObject({ tunes: ['cut', 'speed'], tunesRelease });
   });
 });
 

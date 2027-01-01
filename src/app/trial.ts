@@ -80,6 +80,7 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
       stages,
       here,
       tunes: [...new Set(tunable.map((t) => t.governs))],
+      tunesRelease: tunable.some((t) => t.whileHeld === 'release'),
       streams: transcriber.streams ?? transcriber.boundaries === 'silence',
       // A voice that no route carries is made and never heard: waiting for it would only make the try longer.
       speaks: translates && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape) && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0),

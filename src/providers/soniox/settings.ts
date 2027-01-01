@@ -68,13 +68,19 @@ export const SONIOX_DEFAULTS: SonioxSettings = {
   speechWaitMs: SPEECH_WAIT_MS.initial,
 };
 
+/** What each endpoint knob takes: its control, the config sent and the latency trial read these. */
+export const ENDPOINT_SENSITIVITY_RANGE = { min: -1, max: 1, step: 0.1 } as const;
+export const ENDPOINT_MAX_DELAY_RANGE = { min: 500, max: 3000, step: 100 } as const;
+/** From the default to the most aggressive. */
+export const ENDPOINT_LATENCY_LEVELS = [0, 1, 2, 3] as const;
+
 /** What decides when Soniox ends an utterance, in the order to try it. Under a held key only with `endpointsWhileHeld`. */
 export function sonioxCutSettings(s: Pick<SonioxSettings, 'endpointsWhileHeld'>): readonly LatencySetting[] {
-  const common: Pick<LatencySetting, 'governs' | 'target' | 'whileHeld'> = { governs: 'cut', target: 'turn-detection-tuning', ...(s.endpointsWhileHeld ? { whileHeld: true } : {}) };
+  const common: Pick<LatencySetting, 'governs' | 'target' | 'whileHeld'> = { governs: 'cut', target: 'turn-detection-tuning', ...(s.endpointsWhileHeld ? { whileHeld: 'inside' } : {}) };
   return [
-    { ...common, key: 'endpointSensitivity', faster: 'higher', values: { kind: 'range', min: -1, max: 1, step: 0.1, unit: '' }, suggest: true, labelKey: 'settings.sonioxEndpointSensitivity' },
-    { ...common, key: 'endpointMaxDelayMs', faster: 'lower', values: { kind: 'range', min: 500, max: 3000, step: 100, unit: 'ms' }, suggest: true, labelKey: 'settings.sonioxEndpointMaxDelay' },
-    { ...common, key: 'endpointLatencyAdjustmentLevel', faster: 'higher', values: { kind: 'choice', slowToFast: [0, 1, 2, 3] }, suggest: false, labelKey: 'settings.sonioxEndpointLatencyLevel' },
+    { ...common, key: 'endpointSensitivity', faster: 'higher', values: { kind: 'range', ...ENDPOINT_SENSITIVITY_RANGE, unit: '' }, suggest: true, labelKey: 'settings.sonioxEndpointSensitivity' },
+    { ...common, key: 'endpointMaxDelayMs', faster: 'lower', values: { kind: 'range', ...ENDPOINT_MAX_DELAY_RANGE, unit: 'ms' }, suggest: true, labelKey: 'settings.sonioxEndpointMaxDelay' },
+    { ...common, key: 'endpointLatencyAdjustmentLevel', faster: 'higher', values: { kind: 'choice', slowToFast: ENDPOINT_LATENCY_LEVELS }, suggest: false, labelKey: 'settings.sonioxEndpointLatencyLevel' },
   ];
 }
 

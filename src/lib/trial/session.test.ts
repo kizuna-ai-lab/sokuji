@@ -17,7 +17,7 @@ import type { TryPlan } from './types';
 
 const PLAN: TryPlan = {
   stages: { transcription: 'fake', translation: 'fake', speech: 'fake' },
-  here: { transcription: false, translation: false, speech: false }, tunes: [],
+  here: { transcription: false, translation: false, speech: false }, tunes: [], tunesRelease: false,
   streams: false, speaks: true, polish: false, turnMode: 'auto', settings: {},
 };
 

@@ -5,6 +5,7 @@ import { wholePlan } from '../plan/wholeUnit';
 import type { LatencySetting, UnitCapabilities } from '../run/types';
 import type { RunShape } from '../session/types';
 import { TURN_DETECTION_DEFAULTS } from '../turn/turnDetectionSettings';
+import { useProviderStore } from '../../stores/providerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 import { useSmartTurnStore } from '../../stores/smartTurnStore';
 import { polishes, settingId, tunableSettings } from './sharedSettings';
@@ -44,9 +45,18 @@ describe('tunableSettings', () => {
   });
 
   it('under a held key: only the cuts that still work there, and only on the side that holds it', () => {
-    const s = shape({ latencySettings: [own('pause'), own('hold', { whileHeld: true })], appCuts: () => true }, { turnMode: 'push-to-talk' });
+    const s = shape({ latencySettings: [own('pause'), own('hold', { whileHeld: 'inside' })], appCuts: () => true }, { turnMode: 'push-to-talk' });
     expect(ids(s)).toEqual(['svc.hold', 'autoMaxSpeed']);
     expect(ids(s, 'participant')).toEqual(['svc.pause', 'svc.hold', 'turnDetection.minSilence', 'autoMaxSpeed']);
+  });
+
+  it('a unit is told the models its own check listed', () => {
+    const models = [{ id: 'm' }] as never;
+    useProviderStore.setState({ models: { svc: models } });
+    const s = shape();
+    const capabilities = vi.spyOn(s.plan.units[0].unit, 'capabilities');
+    tunableSettings(s, 'speaker');
+    expect(capabilities).toHaveBeenCalledWith(expect.anything(), models);
   });
 
   it('a side that does not speak: neither the speed nor a voice’s wait', () => {

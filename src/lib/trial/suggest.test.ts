@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { fixture } from './fixtures/load';
+import { fixture, recordingWith } from './fixtures/load';
 import { settingId, type TunableSetting } from './sharedSettings';
 import { suggest, type Hint } from './suggest';
 import { buildTimeline, type Block, type Cut, type LaneId, type Row, type Timeline } from './timeline';
-import type { Try, TryPlan } from './types';
+import type { TraceEntry, Try, TryPlan } from './types';
 
 // ---- Settings as a unit would list them ----
 
@@ -35,7 +35,7 @@ function ran(blocks: readonly Block[], { timeline = {}, plan = {}, try: t = {}, 
       id: 1, recordingId: 1, side: 'speaker', startedAt: 0, ranMs: 9000, chunkMs: 100, trace: [], heard: [], played: null, end: 'quiet', disturbed: null,
       plan: {
         stages: { transcription: 'x:a', translation: 'x:b', speech: 'x:c' }, here: { transcription: false, translation: false, speech: false },
-        tunes: [...new Set(settings.map((s) => s.governs))], streams: false, speaks: true, polish: false, turnMode: 'auto',
+        tunes: [...new Set(settings.map((s) => s.governs))], tunesRelease: false, streams: false, speaks: true, polish: false, turnMode: 'auto',
         settings: Object.fromEntries(settings.map((s) => [settingId(s), s.value])), ...plan,
       },
       ...t,
@@ -113,6 +113,33 @@ describe('suggest — which wait', () => {
       .toMatchObject({ setting: cut, meanMs: 500 });
     // 550 ms in one row of two is 275 ms a row.
     expect(ask([block('recognise', 550, CUT)], [cut], { timeline: { rows } })).toMatchObject({ meanMs: null });
+  });
+
+  it('the wait for the cut after a release: the setting, where it decides that too', () => {
+    // Said until 2500, let go at 2900, and cut at 4100 by a service that does everything.
+    const recording = recordingWith([[500, 2500]], 4000, [{ downMs: 400, upMs: 2800 }]);
+    const entry = (ms: number, kind: string, more: object) => ({ at: 9900 + ms, leg: 'speaker', kind, ...more }) as TraceEntry;
+    const trace = [
+      entry(1100, 'segmentOpened', { payload: { ref: 1, side: 'source', origin: 'u1' } }),
+      entry(1100, 'segmentText', { payload: { ref: 1, text: 'We moved the meeting.' } }),
+      entry(4100, 'segmentClosed', { payload: { ref: 1, origin: 'u1' } }),
+      entry(4200, 'segmentOpened', { payload: { ref: 2, side: 'translation', origin: 'u1' } }),
+      entry(4200, 'segmentText', { payload: { ref: 2, text: '会議を変更しました。' } }),
+      entry(4700, 'audio', { ref: 2, samples: 24_000, silent: false }),
+      entry(5000, 'segmentClosed', { payload: { ref: 2, origin: 'u1' } }),
+    ];
+    const after = (whileHeld: 'inside' | 'release') => {
+      const f = fixture('push-to-talk').try;
+      const whole = { transcription: 'x:whole', translation: 'x:whole', speech: 'x:whole' };
+      const current: Try = { ...f, trace, heard: [], plan: { ...f.plan, stages: whole, tunes: ['cut'], tunesRelease: whileHeld === 'release', settings: { 'x.pause': 1500 } } };
+      const timeline = buildTimeline(current, recording);
+      const governed = timeline.blocks.filter((b) => b.part === 'cut-wait').map((b) => [b.lane, b.fromMs, b.toMs, b.governs]);
+      return { governed, hint: suggest({ current, timeline, earlier: [], settings: [{ ...cut, whileHeld }] }) };
+    };
+    expect(after('release').governed).toEqual([['service', 2500, 4100, 'cut']]);
+    expect(after('release').hint).toMatchObject({ kind: 'setting', setting: { key: 'pause' }, lane: 'service', meanMs: 1200, to: 900 });
+    expect(after('inside').governed).toEqual([['service', 2500, 4100, undefined]]);
+    expect(after('inside').hint).toEqual({ kind: 'speak', why: 'let-go-sooner', meanMs: 400 });
   });
 
   it('a wait the user can change comes before a longer one that only another service would', () => {
@@ -244,18 +271,46 @@ describe('suggest — what is not hinted', () => {
     expect(ask(slow, [now], {}, [first, disturbed])).toMatchObject({ setting: now });
   });
 
+  it('a setting moved the other way since did not take the hint', () => {
+    // 1500, hinted to 900, then run with 1800: nothing was learned of going lower.
+    const now = { ...cut, value: 1800 };
+    const before = [{ ...ran([block('recognise', 800, CUT)], { settings: [cut] }), hint: hintOf(cut, 900) }];
+    expect(ask(slow, [now], {}, before)).toMatchObject({ setting: now, to: 1000 });
+    // Further the same way is the hint's own way.
+    expect(ask(slow, [{ ...cut, value: 600 }], {}, before)).toMatchObject({ kind: 'speak' });
+    const choice = { ...ran(slow, { settings: [{ ...level, value: 'middle' }] }), hint: hintOf({ ...level, value: 'middle' }, 'high') };
+    expect(ask(slow, [level], {}, [choice])).toMatchObject({ setting: level, to: 'middle' });
+  });
+
+  it('whole sentences asked for, and cutting made more ready instead: a cut setting may still be hinted', () => {
+    const now = { ...sensitivity, value: 0.4 };
+    const before = [{ ...ran(slow, { settings: [sensitivity], timeline: { cuts: [inside()] } }), hint: hintOf(sensitivity, -0.5, 'whole-sentences') }];
+    expect(ask(slow, [now], {}, before)).toMatchObject({ purpose: 'sooner', setting: now });
+  });
+
+  it('another service is spent only by a try of another one', () => {
+    const waits = [block('translate', 900), block('voice', 700)];
+    const before = [{ ...ran(waits), hint: { kind: 'other-service', stage: 'translation', meanMs: 900 } as const }];
+    const stages = (translation: string, speech = 'x:c') => ({ plan: { stages: { transcription: 'x:a', translation, speech } } });
+    expect(ask(waits, [], {}, before)).toMatchObject({ stage: 'translation' });
+    expect(ask(waits, [], stages('x:b', 'y:c'), before)).toMatchObject({ stage: 'translation' });
+    expect(ask(waits, [], stages('y:b'), before)).toMatchObject({ stage: 'speech' });
+  });
+
+  it('another way to speak is spent only by a new recording', () => {
+    const release: Cut = { atMs: 1900, about: false, kind: 'release', row: 1, midSentence: false };
+    const given = { timeline: { cuts: [release] }, plan: { turnMode: 'push-to-talk' as const } };
+    const before = [{ ...ran([], given), hint: { kind: 'speak', why: 'let-go-sooner', meanMs: 900 } as const }];
+    // A replay holds the key as the recording did.
+    expect(ask([], [], given, before)).toMatchObject({ why: 'let-go-sooner' });
+    const again = { ...given, try: { recordingId: 2 } };
+    expect(ask([], [], again, before)).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: null });
+    expect(ask([], [], { ...again, timeline: { cuts: [{ ...release, atMs: 1600 }] } }, before)).toMatchObject({ why: 'let-go-sooner', meanMs: 600 });
+  });
+
   it('a hint nobody took says nothing of its setting', () => {
     const before = [{ ...ran([block('recognise', 800, CUT)], { settings: [cut] }), hint: hintOf(cut, 900) }];
     expect(ask(slow, [cut], {}, before)).toMatchObject({ setting: cut, to: 900 });
-  });
-
-  it('another service that was no faster, or sentences no shorter: the next wait', () => {
-    const waits = [block('translate', 900), block('queue', 800, { part: 'before-voice' }), block('voice', 700)];
-    const other = { ...ran(waits), hint: { kind: 'other-service', stage: 'translation', meanMs: 900 } as const };
-    const shorter = { ...ran(waits), hint: { kind: 'speak', why: 'shorter-sentences', meanMs: 800 } as const };
-    expect(ask(waits, [])).toMatchObject({ stage: 'translation' });
-    expect(ask(waits, [], {}, [other])).toEqual({ kind: 'speak', why: 'shorter-sentences', meanMs: 800 });
-    expect(ask(waits, [], {}, [other, shorter])).toMatchObject({ stage: 'speech' });
   });
 
   it('once whole sentences were asked for, no cut setting is hinted', () => {

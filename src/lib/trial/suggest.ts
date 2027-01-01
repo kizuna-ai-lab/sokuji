@@ -3,7 +3,7 @@
  * the longest that another service might. Nothing here knows a service by name; what a setting does is what its unit
  * says it governs. The same tries give the same hint.
  */
-import type { RunStage } from '../lineup/types';
+import { RUN_STAGES, type RunStage } from '../lineup/types';
 import type { LatencyGoverns, LatencySetting } from '../run/types';
 import { settingId, type TunableSetting } from './sharedSettings';
 import type { Block, LaneId, Timeline } from './timeline';
@@ -119,25 +119,43 @@ function aimOf(hint: Hint): WaitId | null {
   return governs === 'speed' ? 'queue' : governs === 'translate' ? 'translation' : governs;
 }
 
-/** The hints for this recording that were taken and did not help, and whether one of them asked for whole sentences. */
+/** Whether a setting was moved from `s.value` the way a hint asked: as far or not, but never the other way. */
+function movedToward(s: TunableSetting, to: TunableSetting['value'], ranWith: TunableSetting['value'] | undefined): boolean {
+  if (ranWith === to) return true;
+  const { values } = s;
+  const placeOf = (v: TunableSetting['value'] | undefined) => (values.kind === 'choice' ? values.slowToFast.indexOf(v as string) : typeof v === 'number' ? v : NaN);
+  const [from, asked, ran] = [s.value, to, ranWith].map(placeOf);
+  if (values.kind === 'choice' && ran < 0) return false;
+  return (asked - from) * (ran - from) > 0;
+}
+
+/** Whether `then` ran as the hint after `t` asked. */
+function took(hint: Hint, t: Try, then: Try): boolean {
+  // The same recording says the same words and holds the key as long: only a new one speaks otherwise.
+  if (hint.kind === 'speak') return then.recordingId !== t.recordingId;
+  if (then.recordingId !== t.recordingId) return false;
+  // Another line-up records no value for it.
+  if (hint.kind === 'setting') return movedToward(hint.setting, hint.to, then.plan.settings[settingId(hint.setting)]);
+  const stages = hint.stage === 'all' ? RUN_STAGES : [hint.stage];
+  return stages.some((stage) => then.plan.stages[stage] !== t.plan.stages[stage]);
+}
+
+/** The hints that were taken and did not help the recording of the last try, and whether one of them asked it for whole sentences. */
 function learned(tried: readonly Tried[]): { spent: ReadonlySet<string>; wholeSentences: boolean } {
+  const { recordingId } = tried[tried.length - 1].try;
   const spent = new Set<string>();
   let wholeSentences = false;
-  tried.forEach(({ timeline, hint }, i) => {
-    const after = tried.slice(i + 1);
-    if (!hint || after.length === 0) return;
-    if (hint.kind === 'setting') {
-      // Another line-up, or the value it had: nobody took the hint.
-      const ranWith = after[0].try.plan.settings[settingId(hint.setting)];
-      if (ranWith === undefined || ranWith === hint.setting.value) return;
-      if (hint.purpose === 'whole-sentences') wholeSentences = true;
-    }
-    const judge = after.find(({ try: t, timeline: then }) => !t.disturbed && t.end !== 'failed' && rowsOf(then) > 0);
-    if (!judge) return;
-    const meanMs = (t: Timeline) => waitsOf(t).waits.find((w) => w.id === aimOf(hint))?.meanMs ?? 0;
-    const helped = hint.kind === 'setting' && hint.purpose === 'whole-sentences'
-      ? cutsInside(judge.timeline) < cutsInside(timeline)
-      : meanMs(timeline) - meanMs(judge.timeline) >= SHRANK_MS;
+  tried.forEach(({ try: t, timeline, hint }, i) => {
+    const after = tried.slice(i + 1).filter((e) => e.try.recordingId === recordingId);
+    // A hint on how to speak is for the next recording, any other for the same one.
+    if (!hint || after.length === 0 || (hint.kind === 'speak' ? tried[i + 1] !== after[0] : t.recordingId !== recordingId)) return;
+    const whole = hint.kind === 'setting' && hint.purpose === 'whole-sentences';
+    if (whole && took(hint, t, after[0].try)) wholeSentences = true;
+    const judge = after.find(({ try: then, timeline: its }) => !then.disturbed && then.end !== 'failed' && rowsOf(its) > 0);
+    const aim = aimOf(hint);
+    if (!judge || aim === null || !took(hint, t, judge.try)) return;
+    const meanMs = (its: Timeline) => waitsOf(its).waits.find((w) => w.id === aim)?.meanMs ?? 0;
+    const helped = whole ? cutsInside(judge.timeline) < cutsInside(timeline) : meanMs(timeline) - meanMs(judge.timeline) >= SHRANK_MS;
     if (!helped) spent.add(hintKey(hint));
   });
   return { spent, wholeSentences };
@@ -157,7 +175,7 @@ export function suggest({ current, timeline, earlier, settings }: {
   if (settings.some((s) => current.plan.settings[settingId(s)] !== s.value)) return null;
   if (current.plan.tunes.some((kind) => !settings.some((s) => s.governs === kind))) return null;
 
-  const { spent, wholeSentences } = learned([...earlier.filter((e) => e.try.recordingId === current.recordingId), { try: current, timeline, hint: null }]);
+  const { spent, wholeSentences } = learned([...earlier, { try: current, timeline, hint: null }]);
   const unspent = (hint: Hint): Hint | null => (spent.has(hintKey(hint)) ? null : hint);
   const { waits, playingMs } = waitsOf(timeline);
 

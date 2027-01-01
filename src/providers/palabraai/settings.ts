@@ -97,7 +97,7 @@ export function palabraLatencySettings(s: Pick<PalabraSettings, 'desiredQueueLev
   return [
     {
       key: 'segmentConfirmationSilenceThreshold', governs: 'cut', faster: 'lower', values: { kind: 'range', ...SILENCE_THRESHOLD_RANGE, unit: 's' },
-      whileHeld: true, suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceThreshold',
+      whileHeld: 'release', suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceThreshold',
     },
     { ...buffer, key: 'desiredQueueLevelMs', values: { kind: 'range', ...DESIRED_QUEUE_RANGE, unit: 'ms' }, labelKey: 'settings.desiredQueueLevel' },
     {

@@ -323,7 +323,7 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     const spokenMs = row.spokenToMs;
     const firstMs = first(translations.map((tr) => tr.firstMs));
     const doneMs = last(translations.map((tr) => tr.lastMs));
-    const cutWait = { part: 'cut-wait' as const, ...(released ? {} : governs('cut')) };
+    const cutWait = { part: 'cut-wait' as const, ...(released && !plan.tunesRelease ? {} : governs('cut')) };
     if (spokenMs !== null && closedMs !== null) {
       wait('recognise', spokenMs, closedMs, facts, cutWait);
       for (const [lane, endMs] of [['understand', doneMs], ['service', first(translations.map((tr) => tr.soundMs))]] as const) {

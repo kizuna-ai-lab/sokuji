@@ -63,7 +63,10 @@ describe('wholeUnitOf', () => {
     expect(q.streams).toHaveBeenCalledWith(s);
     expect(q.latencySettings).not.toHaveBeenCalled();
     expect(caps.latencySettings).toEqual([setting]);
-    expect(q.latencySettings).toHaveBeenCalledWith(s);
+    expect(q.latencySettings).toHaveBeenCalledWith(s, []);
+    const models = [{ id: 'm' }] as never;
+    expect(wholeUnitOf(q).capabilities(s, models).latencySettings).toEqual([setting]);
+    expect(q.latencySettings).toHaveBeenLastCalledWith(s, models);
     const none = wholeUnitOf(parts()).capabilities(s);
     expect(none.streams).toBeUndefined();
     expect(none.latencySettings).toBeUndefined();
