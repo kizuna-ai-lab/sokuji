@@ -492,6 +492,15 @@ describe('createAudioGraph — clips', () => {
     expect(shot.playedS()).toBe(1);
   });
 
+  it('a one-shot that was stopped keeps how much of it had played', async () => {
+    const { ctx, graph } = await setup();
+    const shot = graph.playOnce(new Float32Array(24_000), 24_000);
+    ctx.advance(0.25);
+    shot.stop();
+    ctx.advance(5);
+    expect(shot.playedS()).toBeCloseTo(0.25);
+  });
+
   it('an empty one-shot has ended already and plays nothing', async () => {
     const { ctx, graph } = await setup();
     await expect(graph.playOnce(new Float32Array(0), 48000).ended).resolves.toBeUndefined();

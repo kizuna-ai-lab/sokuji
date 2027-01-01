@@ -158,7 +158,8 @@ audio away from any Sokuji already running on the machine.
 - `support/speech.ts` holds the repository's eight recorded Japanese sentences for a spec against a real service:
   `clip(name)`, `say(page, clip)`, and `heardAndTranslated(record, spoken)`, which counts them in a record.
 - `enterSecret(field, key)` (`support/keys.ts`) enters a real key or a password. Never `fill` one: the HTML report names that
-  step by its value, even with traces and screenshots off.
+  step by its value, even with traces and screenshots off. Then wait with `secretAccepted`, or `sonioxKeyWorks`: a failed
+  assertion on a locator puts what the page's fields hold into the report.
 - `forgetSecrets(userData)` deletes what a profile keeps of a key or a sign-in; call it in `finally` in a spec that
   typed a real key or signed in.
 - `fakeOpenAi(sokuji)` (`support/openai.ts`) answers the app's requests to api.openai.com from the test, in the page's network

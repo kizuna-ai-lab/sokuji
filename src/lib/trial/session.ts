@@ -133,8 +133,8 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
   let current: Attempt | null = null;
   let lastId = 0;
   let attempt: ReturnType<TrialSession['attempt']> = null;
-  /** A recording's chunk, samples: a replay sends what the microphone sent at a time. */
-  const chunks = new WeakMap<Recording, number>();
+  /** A recording's chunk, and its first one, which may be shorter, samples: a replay sends what the microphone sent at a time. */
+  const chunks = new WeakMap<Recording, { size: number; first: number }>();
 
   /** A subscriber that throws must not stop what follows: letting go of the run among it. */
   const set = (next: Partial<TrialState>) => {
@@ -187,7 +187,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
   const recordingOf = (a: Attempt, shape: RunShape, pcm: Int16Array): Recording => {
     const lengthMs = (pcm.length * 1000) / SAMPLE_RATE;
     const startedAt = a.source?.startedAt() ?? null;
-    const held = a.downMs === null || startedAt === null ? a.presses : [...a.presses, { downMs: a.downMs, upMs: clock.now() - startedAt }];
+    const held = a.downMs === null || startedAt === null ? a.presses : [...a.presses, { downMs: a.downMs, upMs: clock.now() - startedAt, toEnd: true }];
     const presses = held.map((p) => ({ ...p, upMs: Math.min(p.upMs, lengthMs) })).filter((p) => p.upMs > p.downMs);
     return { id: a.recordingId, side: a.side, pcm, presses, turnMode: shape.turnMode, stamp: a.stamp };
   };
@@ -201,7 +201,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     // With a key to hold, what was said without it reached nobody.
     else if (manual(a.shape, a.side) && recording.presses.length === 0) a.problem = 'no-press';
     else {
-      chunks.set(recording, a.chunk);
+      chunks.set(recording, { size: a.chunk, first: a.firstChunk ?? a.chunk });
       a.recording = recording;
     }
   };
@@ -248,6 +248,8 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     set({
       phase: 'idle',
       live: null,
+      // With a try, the try says it.
+      failure: !ended && !byUser ? lastEnd?.notice : undefined,
       ...(ended ? keeping(a, { ...ended, end: byUser ? 'stopped' : 'failed', ...(!byUser && lastEnd?.notice ? { notice: lastEnd.notice } : {}) }) : {}),
     });
   };
@@ -288,9 +290,10 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
 
   const recordingOver = (a: Attempt) => {
     if (a.over) return;
+    a.pressReplay?.finish();
     if (!a.replays) {
       // A key still down would hold the silence that follows.
-      release();
+      letGo(true);
       finishRecordingOf(a);
       if (!a.recording) {
         void conclude(a, 'stopped');
@@ -431,7 +434,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     openSource: async (leg, signal) => {
       const a = current;
       if (!a || leg !== a.side) return silentSource();
-      if (a.replays) a.source = replaySource(a.replays.pcm, clock, { chunkMs: (a.chunk * 1000) / SAMPLE_RATE });
+      if (a.replays) a.source = replaySource(a.replays.pcm, clock, { chunkMs: (a.chunk * 1000) / SAMPLE_RATE, first: chunks.get(a.replays)?.first });
       else a.source = a.mic = liveSource(await deps.openSource(leg, signal), clock);
       return gated(a, a.source);
     },
@@ -455,14 +458,17 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     inner.press();
   };
 
-  function release() {
+  /** `toEnd`: it is the end of the recording that lets the key go. */
+  function letGo(toEnd: boolean) {
     const a = current;
     if (!a || a.over || a.downMs === null) return;
     const startedAt = a.source?.startedAt() ?? null;
-    a.presses.push({ downMs: a.downMs, upMs: startedAt === null ? 0 : clock.now() - startedAt });
+    a.presses.push({ downMs: a.downMs, upMs: startedAt === null ? 0 : clock.now() - startedAt, ...(toEnd ? { toEnd } : {}) });
     a.downMs = null;
     inner.release();
   }
+
+  const release = () => letGo(false);
 
   const runner: Runner = { ...inner, press, release };
 
@@ -502,7 +508,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
       playback: createPlayback(silent.graph, routing, clock, { speed: () => deps.speed?.read() ?? SPEED_OFF, ...(stretcher ? { stretcher: stretcher() } : {}) }),
       shape: null, plan: null, source: null, mic: null, send: null,
       live: false, over: false, finishedAt: null,
-      chunk: (replays && chunks.get(replays)) ?? 0, firstChunk: null,
+      chunk: (replays && chunks.get(replays)?.size) ?? 0, firstChunk: null,
       presses: [], downMs: null, held: false, pressReplay: null,
       trace: [], heard: [], quiet: createQuietWatch(), reconnected: false,
       counts: new Map(), silentClips: new Set(),
@@ -514,7 +520,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     a.playback.onClipReport((r) => onClip(a, r));
     current = a;
     attempt = { side, replay: replays !== null };
-    set({ phase: 'connecting', live: null, problem: null });
+    set({ phase: 'connecting', live: null, problem: null, failure: undefined });
     if (current !== a || a.over) return;
     try {
       await Promise.race([inner.start(), done]);
@@ -578,7 +584,7 @@ export function createTrialSession(deps: TrialDeps): TrialSession {
     clear: () => {
       abandon();
       inner.clear();
-      set({ recording: null, recordings: [], tries: [], problem: null });
+      set({ recording: null, recordings: [], tries: [], problem: null, failure: undefined });
     },
   };
 }

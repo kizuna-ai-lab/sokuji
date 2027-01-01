@@ -238,6 +238,30 @@ describe('trial session — recording and replaying', () => {
     h.trial.abandon();
   });
 
+  it.each([['a shorter first chunk', 20], ['chunks of one size', 40]])('held sound is the same in a replay with %s', async (_, firstMs) => {
+    const h = setup({
+      openSource: async () => {
+        const source = talker(h.clock, 40);
+        let n = 0;
+        return Object.assign(source, { onPcm: ((listen) => (listener: (pcm: Int16Array) => void) => listen((pcm) => listener(n++ === 0 ? pcm.slice(0, (pcm.length * firstMs) / 40) : pcm)))(source.onPcm) });
+      },
+    });
+    h.config.turnMode = 'push-to-talk';
+    await h.trial.record('speaker');
+    h.advance(50);
+    h.trial.press();
+    h.advance(2000);
+    h.trial.release();
+    h.advance(500);
+    h.trial.finishRecording();
+    const first = h.leg();
+    await h.rest();
+    await h.trial.again();
+    await h.rest();
+    expect(h.leg()).not.toBe(first);
+    expect(join(h.leg().chunks)).toEqual(join(first.chunks));
+  });
+
   it('a try says how long its own first chunk was, when the microphone’s first was shorter than the rest', async () => {
     const h = setup({
       openSource: async () => {
@@ -250,7 +274,7 @@ describe('trial session — recording and replaying', () => {
     await h.rest();
     await h.trial.again();
     h.advance(1000);
-    expect([h.state().tries[0].chunkMs, h.state().live!.chunkMs]).toEqual([20, 40]);
+    expect([h.state().tries[0].chunkMs, h.state().live!.chunkMs]).toEqual([20, 20]);
     h.trial.abandon();
   });
 
@@ -348,7 +372,8 @@ describe('trial session — recording and replaying', () => {
     h.advance(1400);
     h.trial.finishRecording();
     const { recording } = h.state();
-    expect(recording).toMatchObject({ id: early.id, presses: early.presses });
+    expect(recording).toMatchObject({ id: early.id });
+    expect(recording!.presses).toEqual([{ downMs: 500, upMs: 1500 }]);
     expect(recording!.pcm.slice(0, then.length)).toEqual(then);
     expect(early.pcm).toEqual(then);
     expect(h.trial.recordingSoFar()).toBe(recording);
@@ -573,6 +598,7 @@ describe('trial session — the end of a try', () => {
     await h.flush();
     const { phase, recording, tries } = h.state();
     expect(phase).toBe('idle');
+    expect(h.state().failure).toBeUndefined();
     expect(tries).toEqual([expect.objectContaining({ end: 'failed', recordingId: recording!.id, notice: expect.objectContaining({ code: 'quota', message: 'quota used up' }) })]);
     expect(tries[0].trace.map((e) => e.kind)).toEqual(['segmentOpened', 'segmentText', 'segmentClosed', 'segmentOpened', 'segmentText', 'segmentClosed', 'failed']);
     expect(h.virtual.pending()).toBe(0);
@@ -583,8 +609,11 @@ describe('trial session — the end of a try', () => {
     let fail = true;
     const h = setup({ starting: async () => { if (fail) throw new Error('refused'); } });
     await h.trial.record('speaker');
-    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null });
+        // No try carries the failure, so the trial does, until it is cleared.
+    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null, failure: expect.objectContaining({ message: 'refused' }) });
     expect(h.trial.runner.state.getState()).toMatchObject({ lastEnd: { reason: 'start-failed' } });
+    h.trial.clear();
+    expect(h.state().failure).toBeUndefined();
     expect(h.virtual.pending()).toBe(0);
     fail = false;
     await h.trial.record('speaker');
@@ -625,7 +654,7 @@ describe('trial session — the end of a try', () => {
     if (c.answers) answers[0]();
     for (let i = 0; i < 4; i++) await h.rest(5000);
     await recording;
-    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null });
+    expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null, failure: expect.objectContaining(c.notice) });
     expect(h.trial.runner.state.getState()).toMatchObject({ phase: 'idle', lastEnd: { notice: c.notice } });
     expect(dispose).toHaveBeenCalledTimes(1);
     expect(h.virtual.pending()).toBe(0);
@@ -732,10 +761,26 @@ describe('trial session — push modes', () => {
     h.advance(2500);
     h.trial.finishRecording();
     expect(h.leg().turns.map((t) => t.call)).toEqual(['begin', 'end']);
-    expect(h.state().recording!.presses).toEqual([{ downMs: 0, upMs: 2400 }]);
+    expect(h.state().recording!.presses).toEqual([{ downMs: 0, upMs: 2400, toEnd: true }]);
     h.advance(1000);
     expect(h.leg().chunks).toHaveLength(25);
     h.trial.abandon();
+  });
+
+  it('a key held to the end of the recording holds its last chunk in a replay too', async () => {
+    const h = setup();
+    h.config.turnMode = 'push-to-talk';
+    await h.trial.record('speaker');
+    h.trial.press();
+    h.advance(2500);
+    h.trial.finishRecording();
+    const first = h.leg();
+    await h.rest();
+    await h.trial.again();
+    await h.rest();
+    expect(h.leg()).not.toBe(first);
+    expect(join(h.leg().chunks)).toEqual(join(first.chunks));
+    expect(h.leg().turns.map((t) => t.call)).toEqual(['begin', 'end']);
   });
 
   it('a push mode refuses a recording without presses', async () => {
