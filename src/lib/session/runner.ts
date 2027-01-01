@@ -33,6 +33,12 @@ export interface Runner {
   lingers(): boolean;
   /** `pagehide`: closes every leg and source synchronously — the run's, or those of an ending still unwinding past its bound; no auto-save, no end analytics. Idle with neither: does nothing. */
   abandon(): void;
+  /**
+   * What abandoned runs still release, until it has finished or its bound (`closeTimeoutMs`) has passed; null when there
+   * is nothing. `abandon()` starts every release but waits for none, and neither `settled()` nor a start waits for them:
+   * whoever abandons a run on a page that lives on asks here whether its sources and its lease are free.
+   */
+  releasing(): Promise<void> | null;
   press(): void;
   release(): void;
   /** Whether the speaker's voice is fed into processing now — what the mic strip shows: while running, except under push-to-talk only while a turn is held. False when idle, starting or stopping. */
@@ -94,6 +100,19 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
    * finished, so two runs never hold the microphone at once.
    */
   let lingering: { run: Run; done: Promise<void> } | null = null;
+  /** The bounded releases of each abandoned run, until they are over. */
+  const leaving = new Set<Promise<void>>();
+  /** Keeps `released` among them. */
+  const leave = (released: Promise<void>) => {
+    const over = new Promise<void>((resolve) => {
+      const cancel = deps.clock.setTimeout(() => {
+        reportWarning('SessionRunner', 'Releasing an abandoned session is taking long; nothing waits for it any more', { dedupeKey: 'abandon:timeout' });
+        resolve();
+      }, deps.closeTimeoutMs ?? DEFAULT_CLOSE_TIMEOUT_MS);
+      void released.then(() => { cancel(); resolve(); });
+    }).then(() => { leaving.delete(over); });
+    leaving.add(over);
+  };
   /** Guards an async shape preparation: a second Start joins it, and Stop or abandon while it runs cancels that start and releases the handle. */
   let starting: Promise<void> | null = null;
   let startEpoch = 0;
@@ -398,12 +417,14 @@ export function createRunner(rawDeps: RunnerDeps): Runner {
       lingering = null;
       // Before the run lets go of playback, as in `end()`: it hears how each clip ended.
       deps.playback.clear();
-      run.abandon();
+      // Before the state says idle: who hears that reads `releasing()`.
+      leave(run.abandon());
       deps.speechReview?.clear();
       deps.playback.live(false);
       // A lingering run already shows idle, with its own end: that stays as it is.
       if (wasCurrent) set({ phase: 'idle', lastEnd: { reason: 'user' } });
     },
+    releasing: () => (leaving.size > 0 ? Promise.all(leaving).then(() => undefined) : null),
     press: () => current?.press(),
     release: () => current?.release(),
     // The phase too: `end()` says stopping before the run itself starts ending.

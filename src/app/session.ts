@@ -700,9 +700,11 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           // A start the runner refused without leaving idle (no provider, the last run still stopping) has no end to
           // release on; one that went anywhere is released by its own way back to idle.
           if (runner.state.getState().phase === 'idle') releaseScreenContext();
+          occupancy.recheck();
         }
       })();
       choosing = starting;
+      occupancy.recheck();
       return starting;
     },
     auth: () => bridges.auth,

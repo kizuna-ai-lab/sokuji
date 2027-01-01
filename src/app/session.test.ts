@@ -667,6 +667,21 @@ describe('start — screen context (spec 2026-10-22 §3.1)', () => {
     expect(desktop.opened).toHaveLength(1);
   });
 
+  it('tells who waits for the app when the picker opens, and when a cancelled one leaves it free', async () => {
+    const { clock, session, order, pickScreenSource } = await qwen(true);
+    pickScreenSource.mockImplementationOnce(async () => { order.push('pick'); return null; });
+    const seen: boolean[] = [];
+    session.occupancy.subscribe(() => seen.push(session.occupancy.sessionHolds()));
+    const started = session.start('button');
+    expect(seen).toEqual([true]);
+    // Nothing is picked, and the mode changed meanwhile: this start does not go on to the runner.
+    useAudioStore.setState({ mode: 'both' });
+    await beats(clock, 1);
+    await started;
+    expect(order).toEqual(['pick']);
+    expect(seen).toEqual([true, false]);
+  });
+
   it('a preset switch begun while the picker is open: the run does not start, and the source picked is released', async () => {
     const { clock, session, order, pickScreenSource } = await qwen(true);
     pickScreenSource.mockImplementationOnce(async () => {

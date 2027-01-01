@@ -6,6 +6,7 @@
 import type { LegName } from '../conversation/types';
 import type { Readiness } from '../provider/types';
 import type { LanguagePair, RunNotice, TurnMode } from '../run/types';
+import type { RunNoticeCode } from '../session/codes';
 import { NO_MICROPHONE, type Refusal } from '../session/shape';
 import type { RunState } from '../session/types';
 
@@ -49,8 +50,8 @@ export interface SubtitleSessionInput {
   pair: LanguagePair | null;
   turnMode: TurnMode;
   legs: readonly LegName[];
-  /** A latency trial's try holds the microphone and the services. Default false. */
-  trialRunning?: boolean;
+  /** A latency trial's try holds the microphone and the services: it runs, or it only closes. Default null. */
+  trial?: 'running' | 'closing' | null;
   /** The app's capture needs a microphone and none is chosen (1e-3 ruling 5). */
   microphoneMissing?: boolean;
   /** The selected provider's entry has loaded: until then a start would be refused as no provider (plan 1e-3b-1 ruling 11). Default true. */
@@ -86,8 +87,10 @@ export function idleOf(run: RunState, readiness: Readiness | undefined, micropho
 }
 
 const TRIAL_RUNNING: SubtitleIdleModel = { kind: 'unready', code: 'trial_running', message: 'A trial is running. Stop it to start a session.' };
+/** A try that is closing leaves nothing to stop: the runner's own words for a run that still does. */
+const TRIAL_CLOSING: SubtitleIdleModel = { kind: 'unready', code: 'still_stopping' satisfies RunNoticeCode, message: 'The last session is still stopping.' };
 
-export function subtitleSession({ run, readiness, pair, turnMode, legs, trialRunning = false, microphoneMissing = false, providerLoaded = true, refusal = null, transcribesOnly = false, transcribedOnlySides }: SubtitleSessionInput): SubtitleSession {
+export function subtitleSession({ run, readiness, pair, turnMode, legs, trial = null, microphoneMissing = false, providerLoaded = true, refusal = null, transcribesOnly = false, transcribedOnlySides }: SubtitleSessionInput): SubtitleSession {
   return {
     phase: run.phase,
     since: run.phase === 'running' ? run.since : null,
@@ -97,11 +100,11 @@ export function subtitleSession({ run, readiness, pair, turnMode, legs, trialRun
     // a participant-only run offers no hold — it would do nothing.
     holdToTalk: run.phase === 'running' && turnMode !== 'auto' && run.legs.speaker !== undefined,
     // Off for a run or a try under way, no microphone, an entry not yet loaded, the gate's refusal, or a provider known unready or being checked; an unknown readiness is the runner's to check at start.
-    canStart: run.phase === 'idle' && !trialRunning && !microphoneMissing && readiness?.state !== 'not-ready' && readiness?.state !== 'checking' && providerLoaded && !refusal,
+    canStart: run.phase === 'idle' && !trial && !microphoneMissing && readiness?.state !== 'not-ready' && readiness?.state !== 'checking' && providerLoaded && !refusal,
     transcribesOnly,
     ...(transcribedOnlySides?.length ? { transcribedOnlySides: [...transcribedOnlySides] } : {}),
-    // The try before every other reason: it is the one the user can end here and now.
-    idle: trialRunning && run.phase === 'idle' ? TRIAL_RUNNING : idleOf(run, readiness, microphoneMissing, refusal),
+    // The try before every other reason: it is the one the user can end here and now, or that ends by itself.
+    idle: trial && run.phase === 'idle' ? (trial === 'closing' ? TRIAL_CLOSING : TRIAL_RUNNING) : idleOf(run, readiness, microphoneMissing, refusal),
   };
 }
 

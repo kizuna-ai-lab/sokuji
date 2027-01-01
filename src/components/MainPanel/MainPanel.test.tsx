@@ -1092,7 +1092,7 @@ describe('the ears strip (face-to-face)', () => {
   it('keeps Start and the mode picker off while a try of the latency trial runs, and says why', async () => {
     const state = createStore<TrialState>(() => ({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null }));
     const run = createStore<RunState>(() => ({ phase: 'idle' }));
-    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false }, stop: async () => {}, abandon: () => {} });
+    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false, releasing: () => null }, stop: async () => {}, abandon: () => {} });
     act(() => { useAudioStore.setState({ mode: 'speaker' }); });
     const { container } = await renderPanel();
     expect(mainAction(container).disabled).toBe(false);

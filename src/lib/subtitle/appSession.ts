@@ -30,7 +30,7 @@ export function appSubtitleSession(
     /** Whether a start needs a chosen microphone: the app's capture does; a fake source does not. Default: never. */
     microphoneRequired?(): boolean;
     /** What occupies the app: a try holds Start back. Absent: there is no trial. */
-    occupancy?: { get(): 'session' | 'trial' | null; subscribe(listener: () => void): () => void };
+    occupancy?: { get(): 'session' | 'trial' | null; trialCloses(): boolean; subscribe(listener: () => void): () => void };
   } = {},
 ): Readable<SubtitleSession> & { dispose(): void } {
   const read = (): SubtitleSession => {
@@ -56,7 +56,7 @@ export function appSubtitleSession(
       pair,
       turnMode: useTurnModeStore.getState().turnMode,
       legs: (['speaker', 'participant'] as const).filter((leg) => intent.includes(leg) || shown.includes(leg)),
-      trialRunning: options.occupancy?.get() === 'trial',
+      trial: options.occupancy?.get() === 'trial' ? (options.occupancy.trialCloses() ? 'closing' : 'running') : null,
       microphoneMissing: (options.microphoneRequired?.() ?? false) && microphoneMissing(intent, audio.selectedInputDevice?.deviceId),
       providerLoaded: found.state === 'ready',
       refusal: liveGate(),

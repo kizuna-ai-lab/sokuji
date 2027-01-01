@@ -725,18 +725,24 @@ export class Run {
     }
   }
 
-  /** `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec: "Stopping, and closing the window"). */
-  abandon(): void {
+  /**
+   * `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec:
+   * "Stopping, and closing the window"). All of that before it returns; the promise resolves once the releases have
+   * finished, those of a leg that was still opening among them.
+   */
+  abandon(): Promise<void> {
     this.ending = true;
     this.endSpeechReview();
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= 'page-hidden';
     this.controller.abort(new Error('the page went away'));
-    this.stack.abandon();
+    const released = this.stack.abandon();
     // As `close()` does: a page restored from the back/forward cache must
     // not show a segment still open.
     for (const conversation of this.conversations.values()) conversation.finalizeAll();
     this.finished = true;
+    // What a leg still opening defers is released at once, after the releases above were started: ask the stack again.
+    return Promise.all([released, this.awaitOpening()]).then(() => this.stack.abandon());
   }
 
   /** A press (D14): opens a turn under manual turns once the run is live. */

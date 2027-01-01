@@ -799,6 +799,7 @@ describe('trial session — letting go', () => {
     expect(h.trial.runner.state.getState().phase).toBe('idle');
     expect(h.sources[0].source.stopped).toBe(true);
     expect(h.leg().stopped).toBe(true);
+    await h.flush();
     expect(h.virtual.pending()).toBe(0);
     await h.rest();
     expect(h.state().tries).toEqual([]);
@@ -861,6 +862,7 @@ describe('trial session — letting go', () => {
     expect(h.state().phase).toBe('recording');
     expect(h.state().tries.map((t) => t.end)).toEqual(['failed', 'stopped']);
     h.trial.abandon();
+    await h.flush();
     expect(h.virtual.pending()).toBe(0);
   });
 
@@ -878,6 +880,7 @@ describe('trial session — letting go', () => {
     await next;
     expect(h.state()).toMatchObject({ phase: 'recording', tries: [{ end: 'quiet' }] });
     h.trial.abandon();
+    await h.flush();
     expect(h.virtual.pending()).toBe(0);
   });
 
@@ -912,6 +915,7 @@ describe('trial session — letting go', () => {
     h.advance(1000);
     h.trial.clear();
     expect(h.state()).toEqual({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null });
+    await h.flush();
     expect(h.virtual.pending()).toBe(0);
   });
 });

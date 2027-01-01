@@ -78,6 +78,14 @@ function talker(clock: Clock): FakeSource {
   });
 }
 
+/** `source` stops only once the returned function is called. */
+function heldStop(source: FakeSource): () => void {
+  let stopped!: () => void;
+  const until = new Promise<void>((resolve) => { stopped = resolve; });
+  source.stop = () => until;
+  return stopped;
+}
+
 const stores = [useProviderStore, useAudioStore, useSettingsStore, useTurnModeStore, useRoutingStore, useLineUpStore, usePresetStore] as const;
 const before = stores.map((store) => store.getState());
 const detachers: Array<() => void> = [];
@@ -204,17 +212,79 @@ describe('a session and a try, one at a time', () => {
     expect(trial.refusal('speaker')).toBeNull();
   });
 
-  it('lets the app go at once when a try that closes past its bound is abandoned', async () => {
+  it('says a try that is closing still stops: there is nothing left to stop', async () => {
+    const { session, trial, attach, sources } = await setup();
+    attach();
+    await trial.record('speaker');
+    const closed = heldStop(sources[0]);
+    const stopping = trial.stop();
+    await flush();
+    expect(trial.state.getState().phase).toBe('finishing');
+    const still = { code: 'still_stopping', message: 'The last session is still stopping.' };
+    expect(session.subtitle.get()).toMatchObject({ canStart: false, idle: { kind: 'unready', ...still } });
+    expect(trial.refusal('speaker')).toEqual({ code: 'start', notice: still });
+    closed();
+    await stopping;
+    await flush();
+    expect(session.subtitle.get().canStart).toBe(true);
+    expect(trial.refusal('speaker')).toBeNull();
+  });
+
+  it('holds the app after an abandoned try until what it held is released', async () => {
+    const { session, trial, attach, sources } = await setup();
+    attach();
+    await trial.record('speaker');
+    const closed = heldStop(sources[0]);
+    trial.abandon();
+    expect(trial.state.getState().phase).toBe('idle');
+    await flush();
+    expect(useLineUpStore.getState().locked).toBe(true);
+    expect(session.subtitle.get()).toMatchObject({ canStart: false, idle: { kind: 'unready', code: 'still_stopping' } });
+    await session.start();
+    await trial.record('speaker');
+    expect(session.runner.state.getState().phase).toBe('idle');
+    expect(sources).toHaveLength(1);
+    closed();
+    await flush();
+    expect(useLineUpStore.getState().locked).toBe(false);
+    await session.start();
+    expect(session.runner.state.getState().phase).toBe('running');
+    await session.runner.stop();
+  });
+
+  it('lets the app go after the bound of an ending when an abandoned try never releases', async () => {
+    const { session, trial, attach, sources, clock } = await setup();
+    attach();
+    await trial.record('speaker');
+    sources[0].stop = () => new Promise<void>(() => {});
+    trial.abandon();
+    clock.advance(DEFAULT_CLOSE_TIMEOUT_MS - 1);
+    await flush();
+    expect(session.occupancy.get()).toBe('trial');
+    clock.advance(1);
+    await flush();
+    expect(session.occupancy.get()).toBeNull();
+    expect(useLineUpStore.getState().locked).toBe(false);
+  });
+
+  it('holds the app when a try that closes past its bound is abandoned, until it is released', async () => {
     const { trial, attach } = await setup();
     attach();
     await trial.record('speaker');
     let lingers = true;
-    Object.assign(trial.runner, { lingers: () => lingers, settled: () => new Promise<void>(() => {}) });
+    let released!: () => void;
+    let releasing: Promise<void> | null = null;
+    Object.assign(trial.runner, { lingers: () => lingers, settled: () => (lingers ? new Promise<void>(() => {}) : Promise.resolve()), releasing: () => releasing });
     await trial.stop();
     expect(trial.state.getState().phase).toBe('idle');
     expect(useLineUpStore.getState().locked).toBe(true);
     lingers = false;
+    releasing = new Promise((resolve) => { released = () => { releasing = null; resolve(); }; });
     trial.abandon();
+    await flush();
+    expect(useLineUpStore.getState().locked).toBe(true);
+    released();
+    await flush();
     expect(useLineUpStore.getState().locked).toBe(false);
   });
 
@@ -257,6 +327,35 @@ describe("Electron's side of a try", () => {
     await stopping;
     await flush();
     expect(sent).toEqual([['app:session-busy', true], ['app:session-busy', false]]);
+  });
+
+  it('the busy flag stays up after an abandoned try until it released everything', async () => {
+    const { ipc, sent } = electronIpc();
+    const { trial, attach, sources } = await setup({ ipc });
+    attach();
+    await trial.record('speaker');
+    const closed = heldStop(sources[0]);
+    trial.abandon();
+    await flush();
+    expect(sent).toEqual([['app:session-busy', true]]);
+    closed();
+    await flush();
+    expect(sent).toEqual([['app:session-busy', true], ['app:session-busy', false]]);
+  });
+
+  it('a close request waits for what an abandoned try still releases', async () => {
+    const { ipc, sent, close } = electronIpc();
+    const { trial, attach, sources } = await setup({ ipc });
+    attach();
+    await trial.record('speaker');
+    const closed = heldStop(sources[0]);
+    trial.abandon();
+    const answering = close();
+    await flush();
+    expect(sent).not.toContainEqual(['app:close-ready']);
+    closed();
+    await answering;
+    expect(sent).toContainEqual(['app:close-ready']);
   });
 
   it('a close request stops a try before it answers', async () => {
@@ -359,6 +458,30 @@ describe('the account', () => {
     await trial.stop();
     await flush();
     expect(order).toEqual(['released', 'refetch']);
+  });
+
+  it('reads it again after an abandoned try only once its source and its lease are released', async () => {
+    const { session, trial, sources, refetchQuota } = await hosted();
+    const order: string[] = [];
+    refetchQuota.mockImplementation(async () => { order.push('refetch'); });
+    const acquire = fakeLeasedProvider.session!.acquire!;
+    let returned!: () => void;
+    vi.spyOn(fakeLeasedProvider.session!, 'acquire').mockImplementationOnce(async (...args) => {
+      const lease = await acquire(...args);
+      return { ...lease, release: async () => { await new Promise<void>((resolve) => { returned = resolve; }); await lease.release(); order.push('released'); } };
+    });
+    await trial.record('speaker');
+    const closed = heldStop(sources[0]);
+    trial.abandon();
+    await flush();
+    closed();
+    await flush();
+    // The source is back, the lease is not.
+    expect([session.occupancy.get(), session.subtitle.get().canStart, order]).toEqual(['trial', false, []]);
+    returned();
+    await flush();
+    expect(order).toEqual(['released', 'refetch']);
+    expect([session.occupancy.get(), session.subtitle.get().canStart]).toEqual([null, true]);
   });
 
   it.each(['insufficient_balance', 'org_wallet_frozen'])('reads it again when the service refuses a try with %s', async (code) => {

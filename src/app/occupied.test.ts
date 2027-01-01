@@ -11,10 +11,18 @@ const IDLE: TrialState = { phase: 'idle', recording: null, recordings: [], tries
 function fakeRunner() {
   const state = createStore<RunState>(() => ({ phase: 'idle' }));
   let held: Promise<void> | null = null;
+  let left: Promise<void> | null = null;
   return {
     state,
     settled: async () => { await held; },
     lingers: () => held !== null,
+    releasing: () => left,
+    /** An abandoned run's releases are under way until the returned function is called. */
+    letGo: () => {
+      let released!: () => void;
+      left = new Promise((resolve) => { released = resolve; });
+      return () => { left = null; released(); };
+    },
     hold: () => {
       let release!: () => void;
       held = new Promise((resolve) => { release = resolve; });
@@ -61,6 +69,54 @@ describe('createOccupancy', () => {
     await flush();
     expect(occupancy.get()).toBeNull();
     expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  it('is the trial until an abandoned try has released everything, and settles only then', async () => {
+    const { runner, state, trial, occupancy } = setup();
+    occupancy.join(trial);
+    state.setState({ phase: 'recording' });
+    const released = runner.letGo();
+    state.setState({ phase: 'idle' });
+    expect(occupancy.get()).toBe('trial');
+    const settled = vi.fn();
+    void occupancy.settled().then(settled);
+    const seen: unknown[] = [];
+    occupancy.subscribe(() => seen.push(occupancy.get()));
+    await flush();
+    expect(settled).not.toHaveBeenCalled();
+    released();
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([null]);
+  });
+
+  it('tells when a try abandoned past its bound has released everything: its phase was idle all along', async () => {
+    const { runner, trial, occupancy } = setup();
+    occupancy.join(trial);
+    const released = runner.letGo();
+    occupancy.recheck();
+    expect(occupancy.get()).toBe('trial');
+    const seen: unknown[] = [];
+    occupancy.subscribe(() => seen.push(occupancy.get()));
+    released();
+    await flush();
+    expect(seen).toEqual([null]);
+  });
+
+  it('tells a try that only closes from one that can be stopped', () => {
+    const { runner, state, trial, occupancy } = setup();
+    occupancy.join(trial);
+    expect(occupancy.trialCloses()).toBe(false);
+    state.setState({ phase: 'finishing' });
+    expect(occupancy.trialCloses()).toBe(false);
+    runner.state.setState({ phase: 'stopping', participantSpeech: false });
+    expect(occupancy.trialCloses()).toBe(true);
+    const release = runner.hold();
+    runner.state.setState({ phase: 'idle' });
+    state.setState({ phase: 'idle' });
+    expect(occupancy.trialCloses()).toBe(true);
+    release();
+    expect(occupancy.trialCloses()).toBe(false);
   });
 
   it('says nothing when only what a try shows has changed', async () => {

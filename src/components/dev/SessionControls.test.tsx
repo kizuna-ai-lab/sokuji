@@ -26,6 +26,9 @@ vi.mock('../../services/ServiceFactory', () => ({
 
 import { SessionControls } from './SessionControls';
 
+/** The page's Start, which asks the app's session and not the runner. */
+const start = vi.fn();
+
 function fakeRunner(initial: RunState = { phase: 'idle' }) {
   const state = createStore<RunState>(() => initial);
   const runner: Runner = {
@@ -47,9 +50,10 @@ function fakeRunner(initial: RunState = { phase: 'idle' }) {
 describe('SessionControls', () => {
   it('starts from idle and stops while running', () => {
     const { runner, state } = fakeRunner();
-    render(<SessionControls runner={runner} turnMode="auto" />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" />);
     fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-    expect(runner.start).toHaveBeenCalled();
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(runner.start).not.toHaveBeenCalled();
     act(() => { state.setState({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' } }, true); });
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(runner.stop).toHaveBeenCalled();
@@ -57,7 +61,7 @@ describe('SessionControls', () => {
 
   it('holds a turn with the pointer, releasing on up, leave and cancel', () => {
     const { runner } = fakeRunner({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' } });
-    render(<SessionControls runner={runner} turnMode="push-to-talk" />);
+    render(<SessionControls runner={runner} start={start} turnMode="push-to-talk" />);
     const hold = screen.getByRole('button', { name: 'Hold to talk' });
     fireEvent.pointerDown(hold);
     fireEvent.pointerUp(hold);
@@ -71,13 +75,13 @@ describe('SessionControls', () => {
 
   it('offers no hold button under automatic turns', () => {
     const { runner } = fakeRunner({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' } });
-    render(<SessionControls runner={runner} turnMode="auto" />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" />);
     expect(screen.queryByRole('button', { name: 'Hold to talk' })).toBeNull();
   });
 
   it('sends typed text and clears', () => {
     const { runner } = fakeRunner({ phase: 'running', participantSpeech: false, since: 0, legs: { speaker: 'live' } });
-    render(<SessionControls runner={runner} turnMode="auto" />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" />);
     fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'hello' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
@@ -87,7 +91,7 @@ describe('SessionControls', () => {
 
   it('shows why the last run ended', () => {
     const { runner } = fakeRunner({ phase: 'idle', lastEnd: { reason: 'refused', notice: { code: 'not_ready', message: 'model not downloaded' } } });
-    render(<SessionControls runner={runner} turnMode="auto" />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" />);
     expect(screen.getByText(/model not downloaded/)).toBeInTheDocument();
   });
 });
@@ -111,7 +115,7 @@ describe('SessionControls — playback', () => {
   it('plays the test tone', () => {
     const { runner } = fakeRunner();
     const audio = fakeAudio();
-    render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
     fireEvent.click(screen.getByRole('button', { name: 'Test tone' }));
     expect(audio.testTone).toHaveBeenCalled();
   });
@@ -121,7 +125,7 @@ describe('SessionControls — playback', () => {
     const { runner } = fakeRunner();
     const audio = fakeAudio();
     audio.testTone = vi.fn(async () => { throw new Error('rate out of range'); });
-    render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Test tone' }));
       await Promise.resolve();
@@ -136,7 +140,7 @@ describe('SessionControls — playback', () => {
   it('switches whether the meeting hears the translation', () => {
     useRoutingStore.setState({ meeting: true });
     const { runner } = fakeRunner();
-    render(<SessionControls runner={runner} turnMode="auto" audio={fakeAudio()} />);
+    render(<SessionControls runner={runner} start={start} turnMode="auto" audio={fakeAudio()} />);
     fireEvent.click(screen.getByLabelText('Meeting hears the translation'));
     expect(useRoutingStore.getState().meeting).toBe(false);
   });
@@ -149,7 +153,7 @@ describe('SessionControls — playback', () => {
       const playing = { position: () => ({ key: 'speaker:2:0', t: 10 }), pending: 1, subscribe: () => () => {} };
       Object.assign(audio.playback.queues, { speaker: playing });
       Object.assign(audio.playback, { ttsTap: { read: () => Float32Array.of(0.25, -0.5) } });
-      render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+      render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
       act(() => { vi.advanceTimersByTime(100); });
       expect(document.querySelector('[data-probe="playback"]')?.textContent).toBe('heard: speaker:2:0 · tap peak: 0.500 · bus peak: 0.000 · gaps: 0 (0 ms) at -');
     } finally {
@@ -174,7 +178,7 @@ describe('SessionControls — playback', () => {
       const reference = createGapCounter();
       reference.push(samples);
       const expected = reference.read();
-      render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+      render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
       act(() => { vi.advanceTimersByTime(100); });
       expect(expected.gaps).toBe(1);
       expect(document.querySelector('[data-probe="playback"]')?.textContent).toBe(
@@ -191,7 +195,7 @@ describe('SessionControls — playback', () => {
       const { runner } = fakeRunner();
       const audio = fakeAudio();
       Object.assign(audio.playback, { meter: (bus: string) => (bus === 'me' ? { read: () => Float32Array.of(0.1, 0.4) } : null) });
-      render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+      render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
       act(() => { vi.advanceTimersByTime(100); });
       expect(document.querySelector('[data-probe="playback"]')?.textContent).toBe('heard: - · tap peak: 0.000 · bus peak: 0.400 · gaps: 0 (0 ms) at -');
     } finally {
@@ -206,7 +210,7 @@ describe('SessionControls — playback', () => {
       const audio = fakeAudio();
       let busLevel = Float32Array.of(0.6);
       Object.assign(audio.playback, { meter: (bus: string) => (bus === 'me' ? { read: () => busLevel } : null) });
-      render(<SessionControls runner={runner} turnMode="auto" audio={audio} />);
+      render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} />);
       act(() => { vi.advanceTimersByTime(100); });
       // The bus has gone quiet: the analyser now reads zeros, as it does once
       // the clip has ended and the graph is resting.
@@ -222,7 +226,7 @@ describe('SessionControls — playback', () => {
     vi.useFakeTimers();
     try {
       const { runner } = fakeRunner();
-      render(<SessionControls runner={runner} turnMode="auto" audio={fakeAudio()} capture={() => ({ chunks: 3, peak: 0.25 })} />);
+      render(<SessionControls runner={runner} start={start} turnMode="auto" audio={fakeAudio()} capture={() => ({ chunks: 3, peak: 0.25 })} />);
       act(() => { vi.advanceTimersByTime(100); });
       expect(document.querySelector('[data-probe="playback"]')?.textContent).toBe('heard: - · tap peak: 0.000 · bus peak: 0.000 · gaps: 0 (0 ms) at - · captured: 3 · mic peak: 0.250');
     } finally {
@@ -237,10 +241,10 @@ describe('SessionControls — playback', () => {
       const audio = fakeAudio();
       const playing = { position: () => ({ key: 'speaker:2:0', t: 10 }), pending: 1, subscribe: () => () => {} };
       Object.assign(audio.playback.queues, { speaker: playing });
-      const { rerender } = render(<SessionControls runner={runner} turnMode="auto" audio={audio} capture={() => ({ chunks: 1, peak: 0.1 })} />);
+      const { rerender } = render(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} capture={() => ({ chunks: 1, peak: 0.1 })} />);
       act(() => { vi.advanceTimersByTime(100); });
       Object.assign(audio.playback.queues, { speaker: { position: () => null, pending: 0, subscribe: () => () => {} } });
-      rerender(<SessionControls runner={runner} turnMode="auto" audio={audio} capture={() => ({ chunks: 2, peak: 0.1 })} />);
+      rerender(<SessionControls runner={runner} start={start} turnMode="auto" audio={audio} capture={() => ({ chunks: 2, peak: 0.1 })} />);
       act(() => { vi.advanceTimersByTime(100); });
       expect(document.querySelector('[data-probe="playback"]')?.textContent).toBe('heard: speaker:2:0 · tap peak: 0.000 · bus peak: 0.000 · gaps: 0 (0 ms) at - · captured: 2 · mic peak: 0.100');
     } finally {

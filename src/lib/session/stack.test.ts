@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createVirtualClock } from '../contract/clock';
 import { ResourceStack, type ReleaseFailure } from './stack';
 
@@ -106,5 +106,25 @@ describe('ResourceStack', () => {
     expect(failures).toEqual([]);
     await flush();
     expect(failures).toEqual([{ name: 'boom', message: 'socket stuck' }]);
+  });
+
+  it('abandon resolves once every release has finished: those it fired, the one under way, and one pushed later', async () => {
+    const stack = new ResourceStack(createVirtualClock(0), 1000, () => {});
+    const finish: Record<string, () => void> = {};
+    const slow = (name: string) => () => new Promise<void>((resolve) => { finish[name] = resolve; });
+    stack.defer('below', slow('below'));
+    stack.defer('top', slow('top'));
+    void stack.unwind();
+    await flush();
+    const done = vi.fn();
+    void stack.abandon().then(done);
+    stack.defer('late', slow('late'));
+    for (const name of ['below', 'late', 'top']) {
+      await flush();
+      expect(done).not.toHaveBeenCalled();
+      finish[name]();
+    }
+    await flush();
+    expect(done).toHaveBeenCalledTimes(1);
   });
 });

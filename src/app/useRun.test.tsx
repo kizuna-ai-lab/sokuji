@@ -144,7 +144,7 @@ describe("a try of the latency trial", () => {
   it("locks the settings and shows its own run to who asks for the occupying one; the run's phase stays the session's", async () => {
     const state = createStore<TrialState>(() => ({ phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null }));
     const run = createStore<RunState>(() => ({ phase: 'idle' }));
-    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false }, stop: async () => {}, abandon: () => {} });
+    getAppSession().occupancy.join({ state, runner: { state: run, settled: async () => {}, lingers: () => false, releasing: () => null }, stop: async () => {}, abandon: () => {} });
     const { result } = renderHook(() => ({ locked: useSessionLocked(), run: useOccupyingRun(), them: useRunParticipantSpeech(), phase: useRunPhase() }));
     expect(result.current).toMatchObject({ locked: false, them: null, phase: 'idle' });
 

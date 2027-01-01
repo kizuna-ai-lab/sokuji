@@ -42,7 +42,7 @@ import { SettingsPage } from '../SettingsPage/SettingsPage';
 import { SubtitleTakeover } from '../Subtitle/SubtitleTakeover';
 import type { SubtitleControls } from '../Subtitle/SubtitleView';
 import { uiLanguage } from '../Subtitle/uiLanguage';
-import { configureAppSession, getAppSession, type LoadedAudio } from '../../app/session';
+import { configureAppSession, getAppSession, type AppSession, type LoadedAudio } from '../../app/session';
 import { useAppSessionBridges } from '../../app/useAppSession';
 import { useSessionLocked } from '../../app/useRun';
 import { loadSessionStores } from '../../app/loadStores';
@@ -148,6 +148,19 @@ configureAppSession({
   refuse: () => param('refuse') === '1',
   observeFrames: framesBridge,
 });
+
+/** `&autostart=1`: starts as soon as Start is offered (a provider's check may still run), unless someone started first. */
+function startOnceOffered(session: AppSession): void {
+  const offs: Array<() => void> = [];
+  const attempt = () => {
+    const idle = session.runner.state.getState().phase === 'idle';
+    if (idle && !session.subtitle.get().canStart) return;
+    for (const off of offs.splice(0)) off();
+    if (idle) void session.start();
+  };
+  offs.push(session.subtitle.subscribe(attempt), session.runner.state.subscribe(attempt));
+  attempt();
+}
 
 /** The new conversation list over the preview's view (plan 1d-1). Its copy is not localized. */
 function PreviewConversation({ view, karaoke, playback }: {
@@ -343,14 +356,14 @@ export function SpinePreview() {
     };
   }, []);
   const subtitleControls: SubtitleControls = useMemo(() => ({
-    start: () => void runner.start(),
+    start: () => void session.start(),
     stop: () => void runner.stop(),
     press: () => runner.press(),
     release: () => runner.release(),
     clear: () => runner.clear(),
     // The preview has no subtitle mode to leave.
     exit: () => {},
-  }), [runner]);
+  }), [session, runner]);
 
   const [storesLoaded, setStoresLoaded] = useState(false);
   // What a run reads, loaded the way the app loads it (Home.tsx): the turn
@@ -495,9 +508,9 @@ export function SpinePreview() {
           }
         }
       }
-      void runner.start();
+      startOnceOffered(session);
     })();
-  }, [plan, audio, runner, providers, urlApplied]);
+  }, [plan, audio, session, providers, urlApplied]);
 
   const sealProbe = useSealProbe();
   const settingsMode = param('settings');
@@ -515,6 +528,7 @@ export function SpinePreview() {
           )}
           <SessionControls
             runner={runner}
+            start={() => void session.start()}
             turnMode={turnMode}
             audio={audio}
             capture={deviceCapture() ? () => ({ ...captured }) : undefined}

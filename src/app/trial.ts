@@ -13,6 +13,7 @@ import { RUN_STAGES, type RunStage } from '../lib/lineup/types';
 import { accountOf, capabilitiesOf, legTranslates, planForLeg, transcriptionAccount, unitFor } from '../lib/plan/read';
 import { planFromStores } from '../lib/plan/fromStores';
 import { usePresetStore } from '../lib/presets/store';
+import { closed } from './occupied';
 import { memoizePunctuator } from './punctuation';
 import { appParticipantSpeech, appSpeed, ensureReadyFromStores, faceToFaceFromStores, legsFor, persistIfUnchanged, planRefusalFromStores, readShapeFromStores, runPlanFromStores, translateSidesForStores } from '../lib/session/appShape';
 import type { OpenSource } from '../lib/session/source';
@@ -144,14 +145,15 @@ export function createAppTrial(session: AppSession): AppTrial {
   useAudioStore.subscribe(endWhenMuted);
   trial.state.subscribe((now, before) => { if (now.phase !== before.phase) endWhenMuted(); });
 
-  // A try spends the account's balance as a session does: read it again once the run has closed and its lease is back.
+  // A try spends the account's balance as a session does: read it again once the run has closed and its lease is
+  // back, an abandoned one's too.
   let wentLive = false;
   trial.runner.state.subscribe((now, before) => {
     if (now.phase === 'running') wentLive = true;
     if (now.phase !== 'idle' || before.phase === 'idle') return;
     const spent = wentLive;
     wentLive = false;
-    if (spent || walletStaleAfter(now.lastEnd)) void trial.runner.settled().then(shared.refetchQuota);
+    if (spent || walletStaleAfter(now.lastEnd)) void closed(trial.runner).then(shared.refetchQuota);
   });
 
   const startRefusal = (): Refusal | null => {
@@ -165,7 +167,7 @@ export function createAppTrial(session: AppSession): AppTrial {
   /** What keeps `side` from being recorded. */
   const recordRefusal = (side: LegName): TrialRefusal | null => {
     if (occupancy.sessionHolds()) return { code: 'session' };
-    if (occupancy.get() === 'trial') return null;
+    if (occupancy.get() === 'trial' && !occupancy.trialCloses()) return null;
     if (faceToFaceFromStores()) return { code: 'face-to-face' };
     const found = runPlanFromStores();
     if (found && !legsFor(useAudioStore.getState().mode).includes(side)) return { code: 'start', notice: { code: 'no_legs', message: 'The audio mode does not run this side.' } };
