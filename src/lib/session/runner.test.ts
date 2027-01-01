@@ -2139,10 +2139,13 @@ describe('runner — what an abandoned run still releases', () => {
     let open!: () => void;
     let slow!: ReturnType<typeof slowSource>;
     const clock = createVirtualClock(0);
-    const { runner } = setup({ openSource: () => new Promise((resolve) => { open = () => { slow = slowSource(clock); resolve(slow.source); }; }) });
+    const { runner, clock: own } = setup({ timeoutMs: 1000, openSource: () => new Promise((resolve) => { open = () => { slow = slowSource(clock); resolve(slow.source); }; }) });
     void runner.start();
     await flush();
     runner.abandon();
+    await flush();
+    // Longer than an opening may hold up a stop.
+    own.advance(2000);
     await flush();
     expect(runner.releasing()).not.toBeNull();
     open();

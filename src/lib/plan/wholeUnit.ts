@@ -32,7 +32,7 @@ export interface WholeUnitParts<S = any, K = any, C = any> {
   /** The fastest fixed speed its speech keeps up with, ratio (`UnitCapabilities.speedLimit`). Absent: no limit. */
   speedLimit?: number;
   /** Whether the service never cuts under these settings (`UnitCapabilities.streams`). Absent: `boundaries` says. */
-  streams?(s: S): boolean;
+  streams?(s: S, models: readonly ModelOption[]): boolean;
   /** The settings in effect that change the delay (`UnitCapabilities.latencySettings`). Absent: none. */
   latencySettings?(s: S, models: readonly ModelOption[]): readonly LatencySetting[];
   /** Whether the app's own turn detection cuts a leg's speech (`UnitCapabilities.appCuts`). Absent: never. */
@@ -73,7 +73,7 @@ export function wholeUnitOf<S, K, C>(parts: WholeUnitParts<S, K, C>): UnitDefini
       participantSpeech: parts.participantSpeech !== false,
       ...(parts.speedLimit !== undefined ? { speedLimit: parts.speedLimit } : {}),
       // Undefined where the part is absent: a getter spread in by condition would be asked when the object is made.
-      get streams() { return parts.streams?.(s); },
+      get streams() { return parts.streams?.(s, models); },
       get latencySettings() { return parts.latencySettings?.(s, models); },
       ...(parts.appCuts ? { appCuts: (direction, shared) => parts.appCuts!(s, direction, shared) } : {}),
     }),
