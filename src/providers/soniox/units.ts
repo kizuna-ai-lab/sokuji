@@ -13,7 +13,7 @@ import { TR, TR_TL } from '../../lib/lineup/types';
 import { sameStages } from '../../lib/plan/types';
 import type { UnitDefinition } from '../../lib/run/types';
 import { buildSoniox, buildSonioxAlone, describeSoniox, type SonioxConfig } from './config';
-import type { SonioxCredentials, SonioxSettings } from './settings';
+import { sonioxCutSettings, type SonioxCredentials, type SonioxSettings } from './settings';
 import { sonioxTtsUnitFor, type SonioxTtsUnit } from './ttsUnit';
 
 export type SonioxSttUnit = UnitDefinition<SonioxSettings, SonioxCredentials, SonioxConfig>;
@@ -35,13 +35,14 @@ export function sonioxSttUnitFor({ start, participantSpeech }: SonioxSttUnitPart
   return {
     id: 'stt',
     occupies: (_s, want) => (sameStages(TR_TL, want) ? TR_TL : null),
-    capabilities: () => ({
+    capabilities: (s) => ({
       speech: 'never',
       turns: ['auto', 'manual'],
       boundaries: 'provider',
       textInput: false,
       faceToFace: true,
       participantSpeech: participantSpeech !== false,
+      get latencySettings() { return sonioxCutSettings(s); },
     }),
     build: buildSoniox,
     describe: describeSoniox,
@@ -63,13 +64,14 @@ export function sonioxTranscriptionUnitFor({ start, participantSpeech }: SonioxS
   return {
     id: SONIOX_TRANSCRIPTION_UNIT,
     occupies: (_s, want) => (sameStages(TR, want) ? TR : null),
-    capabilities: () => ({
+    capabilities: (s) => ({
       speech: 'never',
       turns: ['auto', 'manual'],
       boundaries: 'provider',
       textInput: false,
       faceToFace: false,
       participantSpeech: participantSpeech !== false,
+      get latencySettings() { return sonioxCutSettings(s); },
     }),
     build: buildSonioxAlone,
     describe: describeSoniox,

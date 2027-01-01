@@ -35,6 +35,8 @@ export interface WholeUnitParts<S = any, K = any, C = any> {
   streams?(s: S): boolean;
   /** The settings in effect that change the delay (`UnitCapabilities.latencySettings`). Absent: none. */
   latencySettings?(s: S): readonly LatencySetting[];
+  /** Whether the app's own turn detection cuts a leg's speech (`UnitCapabilities.appCuts`). Absent: never. */
+  appCuts?(s: S, ...leg: Parameters<NonNullable<UnitCapabilities['appCuts']>>): boolean;
   /**
    * Whether Both may run face-to-face (spec 2026-10-08, slice 3): two people
    * at one microphone, attributed by speaker label and language on one
@@ -73,6 +75,7 @@ export function wholeUnitOf<S, K, C>(parts: WholeUnitParts<S, K, C>): UnitDefini
       // Undefined where the part is absent: a getter spread in by condition would be asked when the object is made.
       get streams() { return parts.streams?.(s); },
       get latencySettings() { return parts.latencySettings?.(s); },
+      ...(parts.appCuts ? { appCuts: (direction, shared) => parts.appCuts!(s, direction, shared) } : {}),
     }),
     build: (context, s, shared) => parts.build(context, s, shared),
     get describe() { return parts.describe; },

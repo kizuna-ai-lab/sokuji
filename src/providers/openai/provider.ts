@@ -14,6 +14,7 @@ import {
   REALTIME_LEGACY_KEYS,
   realtimeCredentials,
   realtimeLanguages,
+  realtimeLatencySettings,
   type RealtimeCredentials,
   type RealtimeSettings,
 } from './settings';
@@ -68,6 +69,7 @@ export const openaiProvider: Provider<RealtimeSettings, RealtimeCredentials, Rea
     boundaries: () => 'provider',
     // WebSocket only, so both turn modes on every leg.
     turns: () => ['auto', 'manual'],
+    latencySettings: realtimeLatencySettings,
 
     build: buildRealtime,
     describe: describeRealtime,

@@ -68,7 +68,8 @@ const TARGETS: Record<string, Target> = {
   'voice-settings': { category: 'lineup', tab: 'lineup', anchor: 'voice-settings' },
   'model-management': { category: 'lineup', tab: 'lineup', anchor: 'model-management' },
   'model-asr': { category: 'lineup', tab: 'lineup', anchor: 'model-asr' },
-  'model-translation': { category: 'lineup', tab: 'lineup', anchor: 'model-translation' },
+  // A text model has no row of its own: its card, unfolded.
+  'model-translation': { category: 'lineup', tab: 'lineup', anchor: 'model-translation', fallback: 'lineup-translation' },
   'model-tts': { category: 'lineup', tab: 'lineup', anchor: 'model-tts' },
   // Edge's voices, in the speech card when Edge speaks.
   'edge-voices': { category: 'lineup', tab: 'lineup', anchor: 'edge-voices' },
@@ -112,6 +113,9 @@ const TARGETS: Record<string, Target> = {
   // there in the extension or with no sources, so the page falls back to the whole participant section.
   'participant-source': { category: 'lineup', tab: 'audio', anchor: 'participant-source', fallback: 'participant' },
   'speech-playback': { category: 'lineup', tab: 'audio', anchor: 'speech-playback' },
+  // The speed of the translated speech, and polishing: where a trial's hint leads.
+  'speech-speed': { category: 'lineup', tab: 'audio', anchor: 'speech-speed', fallback: 'speech' },
+  'lineup-optimize': { category: 'lineup', tab: 'lineup', anchor: 'lineup-optimize', fallback: 'lineup-translation' },
   // History and notes, and each notes switch: where the feature prompts lead (feature prompts design, 2026-12-01).
   history: { category: 'history', anchor: null },
   liveNotes: { category: 'history', anchor: 'live-notes' },

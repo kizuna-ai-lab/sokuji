@@ -318,6 +318,7 @@ const SpeechOutputSection: React.FC<SpeechOutputSectionProps> = ({ isSessionActi
       {/* The playback speed shapes spoken playback: with no leg spoken, there is nothing to set. Same condition as Replay. */}
       <p className="speech-section__caption">{t('audioPanel.captionSpeed', 'Playback speed')}</p>
       <SettingRow
+        id="speech-speed-section"
         layout="inline"
         className="setting-row--speed"
         label={t('audioPanel.speed', 'Speed of the translated speech')}

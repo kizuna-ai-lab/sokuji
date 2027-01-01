@@ -10,7 +10,7 @@ import { createStretchWorker } from '../lib/audio/speed/stretch/stretchWorker';
 import type { RoutingSource } from '../lib/audio/playback';
 import type { LegName } from '../lib/conversation/types';
 import { RUN_STAGES, type RunStage } from '../lib/lineup/types';
-import { accountOf, capabilitiesOf, legTranslates, planForLeg, transcriptionAccount, unitFor } from '../lib/plan/read';
+import { capabilitiesOf, legTranslates, planForLeg, transcriptionAccount, unitFor } from '../lib/plan/read';
 import { planFromStores } from '../lib/plan/fromStores';
 import { usePresetStore } from '../lib/presets/store';
 import { closed } from './occupied';
@@ -20,14 +20,12 @@ import type { OpenSource } from '../lib/session/source';
 import { legSpeaks, type Refusal } from '../lib/session/shape';
 import type { RunShape } from '../lib/session/types';
 import { baseLang } from '../lib/segmentation/sentenceEnd';
-import type { LatencyGoverns } from '../lib/run/types';
-import { optimizesOn } from '../lib/textModel/optimizeScope';
+import { polishes, settingId, tunableSettings } from '../lib/trial/sharedSettings';
 import { createTrialSession, type TrialSession } from '../lib/trial/session';
 import type { TryPlan } from '../lib/trial/types';
 import useAudioStore from '../stores/audioStore';
 import { localModels } from '../stores/localModels';
 import { nativeModels } from '../stores/nativeModels';
-import { useSettingsStore } from '../stores/settingsStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { getEnvironment } from '../utils/environment';
 import { prepareSpeechOptimize } from './loadStores';
@@ -74,32 +72,18 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
       const planned = unitFor(plan, stage);
       return [stage, planned ? `${planned.provider.id}:${planned.unit.id}` : ''];
     })) as Record<RunStage, string>;
-    // The same conditions as the run's own optimizer, which takes the user's side only.
-    const polish = side === 'speaker' && translates && shape.optimizeSpeech === true && shape.optimizeModel !== undefined && optimizesOn(plan);
     const here = Object.fromEntries(RUN_STAGES.map((stage) => [stage, unitFor(plan, stage)?.provider.kind === 'local'])) as Record<RunStage, boolean>;
-    const tunes = new Set<LatencyGoverns>();
-    const settings: Record<string, string | number | boolean> = {};
-    for (const { provider, unit } of plan.units) {
-      const own = accountOf(shape, provider).settings;
-      for (const { key, governs } of unit.capabilities(own).latencySettings ?? []) {
-        tunes.add(governs);
-        const value = (own as Record<string, unknown>)[key];
-        if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') settings[`${provider.id}.${key}`] = value;
-      }
-    }
-    const speed = appSpeed.read();
-    settings.playbackSpeedMode = speed.mode;
-    if (speed.mode === 'auto') settings.autoMaxSpeed = speed.max;
-    else settings.fixedSpeed = speed.fixed;
-    if (polish) settings.optimizeSpeechProvider = useSettingsStore.getState().optimizeSpeechProvider;
+    const tunable = tunableSettings(shape, side);
+    const settings: Record<string, string | number | boolean> = { playbackSpeedMode: appSpeed.read().mode };
+    for (const setting of tunable) settings[settingId(setting)] = setting.value;
     return {
       stages,
       here,
-      tunes: [...tunes],
+      tunes: [...new Set(tunable.map((t) => t.governs))],
       streams: transcriber.streams ?? transcriber.boundaries === 'silence',
       // A voice that no route carries is made and never heard: waiting for it would only make the try longer.
       speaks: translates && legSpeaks(capabilitiesOf(shape, 'speech', side), side, shape) && routesFor(routing.get(), false).some((edge) => edge.from === side && edge.gain > 0),
-      polish,
+      polish: polishes(shape, side),
       turnMode: shape.turnMode,
       settings,
     };

@@ -7,6 +7,7 @@
  * way in (ruling 2). Nothing here imports `src/services`.
  */
 import type { CredentialField, CredentialsMissing, Provider } from '../../lib/provider/types';
+import type { LatencySetting } from '../../lib/run/types';
 import { distinctVoice } from '../../lib/provider/voices';
 
 export { palabraLanguages, palabraOffers } from './languages';
@@ -85,6 +86,25 @@ export function effectiveQueue(s: Pick<PalabraSettings, 'desiredQueueLevelMs' | 
 /** The threshold a session sends, the same number the view shows (ruling 10). */
 export function effectiveThreshold(s: Pick<PalabraSettings, 'segmentConfirmationSilenceThreshold'>): number {
   return clamp(s.segmentConfirmationSilenceThreshold, SILENCE_THRESHOLD_RANGE);
+}
+
+/**
+ * What changes the delay. The silence also ends a sentence under a held key, and the one a release leaves open. The
+ * buffer is the service's own, between its translation and its sound: nothing seen here tells it apart from the work.
+ */
+export function palabraLatencySettings(s: Pick<PalabraSettings, 'desiredQueueLevelMs'>): readonly LatencySetting[] {
+  const buffer = { governs: 'translate', faster: 'lower', suggest: false, target: 'provider-options' } as const;
+  return [
+    {
+      key: 'segmentConfirmationSilenceThreshold', governs: 'cut', faster: 'lower', values: { kind: 'range', ...SILENCE_THRESHOLD_RANGE, unit: 's' },
+      whileHeld: true, suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceThreshold',
+    },
+    { ...buffer, key: 'desiredQueueLevelMs', values: { kind: 'range', ...DESIRED_QUEUE_RANGE, unit: 'ms' }, labelKey: 'settings.desiredQueueLevel' },
+    {
+      ...buffer, key: 'maxQueueLevelMs', labelKey: 'settings.maxQueueLevel',
+      values: { kind: 'range', ...MAX_QUEUE_RANGE, min: maxQueueFloor(clamp(s.desiredQueueLevelMs, DESIRED_QUEUE_RANGE)), unit: 'ms' },
+    },
+  ];
 }
 
 const AUTH_MODES: readonly unknown[] = ['platform', 'app'];

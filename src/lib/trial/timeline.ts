@@ -341,8 +341,8 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
     }
     if (closedMs !== null && doneMs !== null) wait('translate', closedMs, doneMs, facts, governs('translate'));
     for (const tr of translations) {
-      for (const { startMs, endMs } of tr.polished) wait('polish', startMs, endMs, facts);
-      if (tr.polishing !== null) wait('polish', tr.polishing, nowMs, facts);
+      for (const { startMs, endMs } of tr.polished) wait('polish', startMs, endMs, facts, governs('polish'));
+      if (tr.polishing !== null) wait('polish', tr.polishing, nowMs, facts, governs('polish'));
     }
     if (firstMs === null || doneMs === null) return;
     const silent = plan.speaks && row.heardFromMs === null && translations.every((tr) => tr.closed && tr.soundMs === null);

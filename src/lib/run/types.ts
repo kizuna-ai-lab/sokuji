@@ -112,19 +112,23 @@ export interface ProviderRefusal {
   params?: Record<string, string | number>;
 }
 
-/** What a setting that changes the delay decides: where speech is cut, how long a voice waits for words, how fast it speaks, how long the translation takes. */
-export type LatencyGoverns = 'cut' | 'wait' | 'speed' | 'translate';
+/** What a setting that changes the delay decides: where speech is cut, how long a voice waits for words, how fast it speaks, how long the translation takes, and its polish after it. */
+export type LatencyGoverns = 'cut' | 'wait' | 'speed' | 'translate' | 'polish';
 
 /** One setting of a unit that changes the delay, described so that generic code can read it, step it and link to it. */
 export interface LatencySetting {
   /** The setting's key in the provider's settings. */
   key: string;
+  /** The member that holds the value, where the setting is stored as an object. Absent: the setting is the value. */
+  member?: string;
   governs: LatencyGoverns;
   /** Which way is sooner. */
   faster: 'lower' | 'higher';
   values:
     | { kind: 'range'; min: number; max: number; step: number; unit: 'ms' | 's' | 'x' | '' }
     | { kind: 'choice'; slowToFast: readonly (string | number | boolean)[] };
+  /** A `cut` setting that also works while a key is held to talk. Absent: the key alone decides there, and the setting does nothing. */
+  whileHeld?: true;
   /** False: shown and linked, never hinted: its effect is not measured. */
   suggest: boolean;
   /** A `navigateToSettings` target. */
@@ -158,6 +162,11 @@ export interface UnitCapabilities {
   streams?: boolean;
   /** The settings in effect that change the delay, in the order to try them. Absent: none. */
   latencySettings?: readonly LatencySetting[];
+  /**
+   * A unit that transcribes: whether the app's own turn detection (`SharedSettings.turnDetection`) cuts the speech of a
+   * leg in `direction`. Absent: never, the service cuts it.
+   */
+  appCuts?(direction: LanguagePair, shared: Pick<SharedSettings, 'lineUp' | 'localModels'>): boolean;
   /**
    * A unit that speaks: whether it has a voice for `language` (an app code). Absent: the unit speaks whatever its
    * provider translates into (a whole unit).

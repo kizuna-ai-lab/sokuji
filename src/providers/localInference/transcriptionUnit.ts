@@ -17,7 +17,7 @@ import { sameStages } from '../../lib/plan/types';
 import type { ProviderRefusal, UnitDefinition } from '../../lib/run/types';
 import { TURN_DETECTION_DEFAULTS } from '../../lib/turn/turnDetectionSettings';
 import { createLocalInferenceAdapter, type LocalCredentials } from './adapter';
-import { fitsBudget, localModelsOf, localRecognition, noAsr, resolveLocal, type LocalInferenceConfig } from './config';
+import { appCutsFor, fitsBudget, localModelsOf, localRecognition, noAsr, resolveLocal, type LocalInferenceConfig } from './config';
 import { defaultEngines, type LocalEngines } from './engines';
 import type { LocalInferenceSettings } from './settings';
 
@@ -77,7 +77,7 @@ export function createLocalTranscriptionUnit(deps: LocalTranscriptionUnitDeps = 
   return {
     id: LOCAL_TRANSCRIPTION_UNIT,
     occupies: (_s, want) => (sameStages(TR, want) ? TR : null),
-    capabilities: () => ({
+    capabilities: (s) => ({
       speech: 'never',
       turns: ['auto', 'manual'],
       boundaries: 'provider',
@@ -85,6 +85,7 @@ export function createLocalTranscriptionUnit(deps: LocalTranscriptionUnitDeps = 
       // The whole local session has none either: one connection per leg, and each leg's translation is its own.
       faceToFace: false,
       participantSpeech: true,
+      appCuts: (direction, shared) => appCutsFor(direction, s, localTranscriptionStagesOf(shared.lineUp ?? null), shared.localModels),
     }),
     build: buildLocalTranscription,
     describe: (c) => ({ asrModel: c.asr.modelId }),

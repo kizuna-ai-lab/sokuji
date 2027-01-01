@@ -86,7 +86,8 @@ describe('buildTimeline — the lanes of each kind of service', () => {
     const t = build('polish');
     expect(t.lanes).toEqual(['speech', 'understand', 'polish', 'voice', 'queue', 'heard']);
     expect(lane(t, 'understand')).toEqual([[2500, 3400]]);
-    expect(lane(t, 'polish', 'target')).toEqual([[3500, 4100, '会議は変更し']]);
+    expect(lane(t, 'polish', 'target', 'governs')).toEqual([[3500, 4100, '会議は変更し', undefined]]);
+    expect(lane(build('polish', planned({ tunes: ['polish'] })), 'polish', 'governs')).toEqual([[3500, 4100, 'polish']]);
   });
 
   it('push-to-talk: the release is the cut, and only held sound counts', () => {

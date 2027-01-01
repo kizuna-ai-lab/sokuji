@@ -56,6 +56,7 @@ describe("Soniox's text unit", () => {
         textInput: false,
         faceToFace: true,
         participantSpeech: true,
+        latencySettings: ['endpointSensitivity', 'endpointMaxDelayMs', 'endpointLatencyAdjustmentLevel'].map((key) => expect.objectContaining({ key })),
       });
     }
     expect(sonioxSttUnitFor({ start, participantSpeech: false }).capabilities(SONIOX_DEFAULTS).participantSpeech).toBe(false);

@@ -11,6 +11,7 @@ import { ALL_STAGES, SP, TL } from '../../lib/lineup/types';
 import {
   GEMINI_DEFAULTS,
   GEMINI_LEGACY_KEYS,
+  GEMINI_VAD_SILENCE_RANGE,
   geminiCredentials,
   geminiLanguages,
   migrateGeminiSettings,
@@ -68,6 +69,17 @@ export const geminiProvider: Provider<GeminiSettings, GeminiCredentials, GeminiC
     // `boundaries` answers alike for every model; only Live Translate really never cuts.
     streams: offersTranslate,
     turns: () => ['auto', 'manual'],
+    // Live Translate is sent the same knobs, but ends no turn by them.
+    latencySettings: (s) => (offersTranslate(s) ? [] : [
+      {
+        key: 'vadSilenceDurationMs', governs: 'cut', faster: 'lower', values: { kind: 'range', ...GEMINI_VAD_SILENCE_RANGE, unit: 'ms' },
+        suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.vadSilenceDuration',
+      },
+      {
+        key: 'vadEndSensitivity', governs: 'cut', faster: 'higher', values: { kind: 'choice', slowToFast: ['low', 'high'] },
+        suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.endOfSpeechSensitivity',
+      },
+    ]),
 
     build: buildGemini,
     describe: describeGemini,

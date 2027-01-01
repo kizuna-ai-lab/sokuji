@@ -640,12 +640,12 @@ describe('describe', () => {
   }
 
   it('names the units, the turn mode and the speed in effect', async () => {
-    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
+    useSettingsStore.setState({ playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 });
     expect(await planOf()).toEqual({
       stages: { transcription: 'fake:whole', translation: 'fake:whole', speech: 'fake:whole' },
-      here: { transcription: false, translation: false, speech: false }, tunes: [],
+      here: { transcription: false, translation: false, speech: false }, tunes: ['speed'],
       streams: false, speaks: true, polish: false, turnMode: 'auto',
-      settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 },
+      settings: { playbackSpeedMode: 'auto', autoMaxSpeed: 1.8 },
     });
   });
 
@@ -675,13 +675,13 @@ describe('describe', () => {
     spy.mockImplementation((s) => ({ ...of(s), boundaries: 'silence' }));
     expect((await planOf()).streams).toBe(true);
     spy.mockImplementation((s) => ({
-      ...of(s), boundaries: 'silence', streams: false,
+      ...of(s), boundaries: 'silence', streams: false, appCuts: () => true,
       latencySettings: [{ key: 'startDelayMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: 0, max: 1, step: 1, unit: 'ms' }, suggest: true, target: 'languages', labelKey: 'x' }],
     }));
     const plan = await planOf();
     expect(plan.streams).toBe(false);
-    expect(plan.tunes).toEqual(['cut']);
-    expect(plan.settings).toMatchObject({ 'fake.startDelayMs': 0 });
+    expect(plan.tunes).toEqual(['cut', 'speed']);
+    expect(plan.settings).toEqual({ 'fake.startDelayMs': 0, 'turnDetection.minSilence': 1.4, playbackSpeedMode: 'auto', autoMaxSpeed: 1.5 });
   });
 });
 
