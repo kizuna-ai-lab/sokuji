@@ -1,5 +1,9 @@
+import type { AdapterEvent } from '../contract/events';
+import type { Ref, TextRange } from '../contract/adapter';
 import type { LegName } from '../conversation/types';
-import type { TurnMode } from '../run/types';
+import type { RunStage } from '../lineup/types';
+import type { RunNotice, TurnMode } from '../run/types';
+import type { PlayedClip } from './silentGraph';
 
 /** One hold of the key, in ms from the recording's start. */
 export interface Press {
@@ -18,4 +22,67 @@ export interface Recording {
   turnMode: TurnMode;
   /** The settings that shaped its sound: another stamp asks for a new recording. */
   stamp: string;
+}
+
+/** An adapter event of a try, at the run clock's time. Sound is never kept in the trace, only how much came and whether it was silence. */
+export type TraceEntry = { at: number; leg: LegName } & (
+  | { kind: 'audio'; ref?: Ref; range?: TextRange; voice?: LegName; samples: number; silent: boolean }
+  | Exclude<AdapterEvent, { kind: 'audio' | 'frame' }>);
+
+/** When a clip of the translation was heard, run clock ms. */
+export interface HeardClip {
+  leg: LegName;
+  voice: LegName;
+  /** The row it belongs to; undefined: none. */
+  ref: Ref | undefined;
+  /** Its place among the row's `audio` events, 0 first. */
+  index: number;
+  arrivedAt: number;
+  startAt: number;
+  endAt: number;
+}
+
+/** What the run was: provider and unit per stage, streams, cutting settings, and each latency setting's value. */
+export interface TryPlan {
+  stages: Readonly<Record<RunStage, string>>;
+  streams: boolean;
+  speaks: boolean;
+  polish: boolean;
+  turnMode: TurnMode;
+  settings: Readonly<Record<string, string | number | boolean>>;
+}
+
+/** One run over a recording. Its times are run clock ms, but `ranMs`. */
+export interface Try {
+  id: number;
+  recordingId: number;
+  side: LegName;
+  /** The recording's first sample. */
+  startedAt: number;
+  /** How long it ran from there. */
+  ranMs: number;
+  trace: readonly TraceEntry[];
+  /** What the tried side's listener heard: never a clip of silence, nor one that no route carries. */
+  heard: readonly HeardClip[];
+  /** The sound of it; null once it was let go. Empty while the try still runs. */
+  played: readonly PlayedClip[] | null;
+  plan: TryPlan;
+  /** While the try still runs: 'stopped', as it would be now. */
+  end: 'quiet' | 'stopped' | 'limit' | 'failed';
+  /** Why the run ended, for a failed try. */
+  notice?: RunNotice;
+  /** What makes its times doubtful: a replay that fell behind, or a connection that dropped. */
+  disturbed: 'late' | 'reconnect' | null;
+}
+
+export interface TrialState {
+  /** 'finishing': the recording is over and its translation still comes, or the run is closing. */
+  phase: 'idle' | 'connecting' | 'recording' | 'replaying' | 'finishing';
+  /** The last finished recording: what `again()` replays. */
+  recording: Recording | null;
+  /** Oldest first. */
+  tries: readonly Try[];
+  /** The try that runs, once its recording started. */
+  live: Try | null;
+  problem: 'nothing-heard' | null;
 }
