@@ -502,6 +502,15 @@ What the spec's "What adding a provider then touches" lists
    Realtime, Doubao AST 2.0, Qwen LiveTranslate): then it leaves `endToEnd` off, its
    transcription and translation go together and another provider's voice may read them,
    and `capsOf.test.ts` lists it among the whole-unit providers that are not end to end.
+   What its units say of their delay is all the latency trial (`src/lib/trial/`) knows of it, which
+   has no code per provider: `latencySettings`, those of its settings in effect that change the delay,
+   in the order to try them (`suggest: false` until a measurement shows the effect; pin the list in
+   `src/providers/latencySettings.test.ts`, which checks each against the defaults, its control's
+   target and its label); `streams`, when `boundaries` does not tell whether the service really never
+   cuts the speech (Gemini: by model). An adapter or voice that itself asks an engine for speech also
+   sends `speechPiece`, once per piece when the piece ends, with the run clock's times (`SpeechPiece`,
+   `src/lib/contract/adapter.ts`; the speech conformance suite checks their order). A service that
+   speaks by itself sends none.
 3. `providers.<id>.name` and `.description` in the 30 locale catalogs — only when new.
 4. The extension manifest, when it uses a host the manifest does not list yet: MV3
    declares hosts statically (`host_permissions`, and the CSP's `connect-src`).

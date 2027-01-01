@@ -1,18 +1,21 @@
 /**
  * The page's latency trial: the one trial session over the app's own ports, sharing with the page's session what may
  * exist once — the microphone, the account, the local models — and nothing else: a try reaches no device to play on,
- * no History, no notes and no analytics.
+ * no History, no notes and none of a session's analytics. It sends one event of its own, `latency_trial`.
  */
 import { routesFor } from '../lib/audio/routes';
 import { createAppRouting } from '../lib/audio/appAudio';
 import { openAppSource } from '../lib/audio/appCapture';
 import { createStretchWorker } from '../lib/audio/speed/stretch/stretchWorker';
 import type { RoutingSource } from '../lib/audio/playback';
+import type { AnalyticsEvents } from '../lib/analytics';
 import type { LegName } from '../lib/conversation/types';
+import { describeCause, reportWarning } from '../lib/diagnostics/report';
 import { RUN_STAGES, type RunStage } from '../lib/lineup/types';
 import { accountOf, capabilitiesOf, legTranslates, planForLeg, providersIn, transcriptionAccount, unitFor } from '../lib/plan/read';
 import { planFromStores } from '../lib/plan/fromStores';
 import { usePresetStore } from '../lib/presets/store';
+import { appTrack } from './appTrack';
 import { currentAuth } from './currentAuth';
 import { closed } from './occupied';
 import { memoizePunctuator } from './punctuation';
@@ -22,9 +25,11 @@ import { legSpeaks, type Refusal } from '../lib/session/shape';
 import type { RunShape } from '../lib/session/types';
 import { baseLang } from '../lib/segmentation/sentenceEnd';
 import { flat, LANGUAGES } from '../lib/trial/changes';
+import { numbersOf } from '../lib/trial/numbers';
 import { listedSettings, polishes, settingId, storedAt, tunableSettings, type TunableSetting } from '../lib/trial/sharedSettings';
 import { createTrialSession, type TrialSession } from '../lib/trial/session';
-import type { TryPlan } from '../lib/trial/types';
+import { buildTimeline } from '../lib/trial/timeline';
+import type { Recording, Try, TryPlan } from '../lib/trial/types';
 import { onThisComputer } from '../lib/textModel/address';
 import useAudioStore from '../stores/audioStore';
 import { localModels } from '../stores/localModels';
@@ -49,6 +54,8 @@ export type TrialRefusal =
 export interface AppTrial extends TrialSession {
   /** Why `side` cannot be tried now, or null; see `trialRefusal`. */
   refusal(side: LegName): TrialRefusal | null;
+  /** A hint changed `setting`: the next try's event names it, if it still `stands` then. */
+  hintApplied(setting: TunableSetting, stands: () => boolean): void;
 }
 
 /** Start is off with no reason of its own yet: a check under way, settings still loading, a preset half applied. */
@@ -130,6 +137,26 @@ function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) 
   };
 }
 
+/** What the analytics learn of a finished try. Every value is named here, so that nothing said in it can come along. */
+function eventOf(t: Try, recording: Recording, replay: boolean, hintApplied: string | null): AnalyticsEvents['latency_trial'] {
+  const timeline = buildTimeline(t, recording);
+  const { firstMs, averageMs, afterStopMs, cuts } = numbersOf(timeline);
+  const whole = (ms: number | null) => (ms === null ? null : Math.round(ms));
+  return {
+    providers: Object.fromEntries(RUN_STAGES.map((stage) => [stage, t.plan.stages[stage].split(':')[0]])) as Record<RunStage, string>,
+    side: t.side,
+    turn_mode: t.plan.turnMode,
+    kind: timeline.kind,
+    recording: replay ? 'repeat' : 'new',
+    first_ms: whole(firstMs),
+    average_ms: whole(averageMs),
+    after_stop_ms: whole(afterStopMs),
+    cuts,
+    end: t.end,
+    ...(hintApplied !== null ? { hint_applied: hintApplied } : {}),
+  };
+}
+
 /** Builds the trial over a session's ports, and joins it: from then on each keeps the other from starting. */
 export function createAppTrial(session: AppSession): AppTrial {
   const { occupancy, shared } = session;
@@ -186,6 +213,24 @@ export function createAppTrial(session: AppSession): AppTrial {
     if (spent || walletStaleAfter(now.lastEnd)) void closed(trial.runner).then(shared.refetchQuota);
   });
 
+  // Each finished try once, as soon as it is kept. What is kept may change later without a new try.
+  let applied: { id: string; stands(): boolean } | null = null;
+  let sentId = 0;
+  trial.state.subscribe(({ tries, recordings }, before) => {
+    const t = tries[tries.length - 1];
+    if (tries === before.tries || !t || t.id <= sentId) return;
+    sentId = t.id;
+    const hint = applied?.stands() ? applied.id : null;
+    applied = null;
+    const recording = recordings.find((r) => r.id === t.recordingId);
+    if (!recording) return;
+    try {
+      appTrack('latency_trial', eventOf(t, recording, trial.attempt()?.replay === true, hint));
+    } catch (error) {
+      reportWarning('Trial', `A try could not be counted: ${describeCause(error)}`, { cause: error, dedupeKey: 'trial:analytics' });
+    }
+  });
+
   const startRefusal = (): Refusal | null => {
     if (usePresetStore.getState().busy) return PENDING;
     const { canStart, idle } = session.subtitle.get();
@@ -237,9 +282,13 @@ export function createAppTrial(session: AppSession): AppTrial {
     },
     clear() {
       trial.clear();
+      applied = null;
       occupancy.recheck();
     },
     refusal,
+    hintApplied(setting, stands) {
+      applied = { id: settingId(setting), stands };
+    },
   };
   occupancy.join(app);
   return app;

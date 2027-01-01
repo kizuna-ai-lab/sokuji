@@ -2,6 +2,10 @@ import { usePostHog } from '../contexts/PostHogContext';
 import { isDevelopment, getPlatform } from '../config/analytics';
 import type { DeviceProfile } from '../utils/deviceProfile';
 import type { LegName } from './conversation/types';
+import type { RunStage } from './lineup/types';
+import type { TurnMode } from './run/types';
+import type { Timeline } from './trial/timeline';
+import type { Try } from './trial/types';
 import type { HistoryOpenSource, NotesToggleSource, PromptAction, PromptName } from './prompts/names';
 import { reportWarning } from './diagnostics/report';
 import { describeCause } from './diagnostics/describeCause';
@@ -429,6 +433,25 @@ export interface AnalyticsEvents extends ReconnectAnalyticsEvents {
   'file_job_finished': { kind: 'import' | 'transcribe'; hosted: boolean; outcome: 'complete' | 'failed' | 'cancelled'; failure?: string; duration_ms: number };
   /** One session's live notes: updates run, kept, given up, and their mean time; never the text. Sent when they end. */
   'live_notes_summary': { service: string; updates: number; accepted: number; given_up: number; avg_latency_ms: number };
+  /**
+   * One finished try of the latency trial, also one that was stopped or failed; a dropped one sends nothing. Numbers and
+   * ids only: never the text, the languages or the sound. `providers`: who ran each stage, '' for a stage that did not
+   * run. Times are whole ms, null where the client cannot tell. `hint_applied`: the setting a hint changed since the
+   * try before, by its id, never its value.
+   */
+  'latency_trial': {
+    providers: Record<RunStage, string>;
+    side: LegName;
+    turn_mode: TurnMode;
+    kind: Timeline['kind'];
+    recording: 'new' | 'repeat';
+    first_ms: number | null;
+    average_ms: number | null;
+    after_stop_ms: number | null;
+    cuts: number;
+    end: Try['end'];
+    hint_applied?: string;
+  };
   /** Where the Top up was clicked: the account popover, the status line above Start, or a notice row in the conversation. */
   'top_up_clicked': { source: 'account_popover' | 'status_line' | 'notice' };
   /**

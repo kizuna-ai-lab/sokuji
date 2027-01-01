@@ -42,7 +42,12 @@ vi.mock('../lib/export/appAutoSave', () => ({ autoSaveConversation: vi.fn(async 
 vi.mock('../utils/environment', async (importOriginal) => ({ ...(await importOriginal<typeof import('../utils/environment')>()), getEnvironment: () => 'electron' }));
 
 import { AdapterStartError } from '../lib/contract/adapter';
+import type { AnalyticsEvents } from '../lib/analytics';
+import { applySetting } from '../lib/trial/applySetting';
 import { changesBetween } from '../lib/trial/changes';
+import { numbersOf } from '../lib/trial/numbers';
+import type { TunableSetting } from '../lib/trial/sharedSettings';
+import { buildTimeline } from '../lib/trial/timeline';
 import { createVirtualClock, type Clock } from '../lib/contract/clock';
 import { autoSaveConversation } from '../lib/export/appAutoSave';
 import type { HistoryPort } from '../lib/history/port';
@@ -66,7 +71,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { occupied } from './occupied';
 import { configureAppSession, createAppSession, getAppSession, type AppSessionOptions } from './session';
-import { createAppTrial, getAppTrial, trialNow, trialRefusal, trialSides } from './trial';
+import { createAppTrial, getAppTrial, trialNow, trialRefusal, trialSides, type AppTrial } from './trial';
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 
@@ -405,7 +410,8 @@ describe('what a try leaves alone', () => {
     expect(session.runner.state.getState()).toEqual({ phase: 'idle' });
     expect(liveNotes).not.toHaveBeenCalled();
     expect(useLiveNotes.getState()).toBe(notes);
-    expect(track).not.toHaveBeenCalled();
+    // One event of its own, and none of a session's.
+    expect(track.mock.calls.map(([event]) => event)).toEqual(['latency_trial']);
     expect(autoSaveConversation).not.toHaveBeenCalled();
     expect(usePanelNotesStore.getState().notes).toHaveLength(1);
     expect(JSON.stringify(useLogStore.getState().allLogs)).toBe(logs);
@@ -427,6 +433,123 @@ describe('what a try leaves alone', () => {
     expect(model.punctuate.mock.calls.length).toBe(2 * first);
     expect(counted).not.toHaveBeenCalled();
     expect(session.punctuation.lastReady).toBe(false);
+  });
+});
+
+describe('the analytics event', () => {
+  const sent = (track: ReturnType<typeof vi.fn>) => track.mock.calls.map(([, properties]) => properties as AnalyticsEvents['latency_trial']);
+  const speed = (value: number): TunableSetting => ({
+    key: 'autoMaxSpeed', owner: { kind: 'playback' }, value, governs: 'speed', faster: 'higher', suggest: true, stage: 'speech',
+    target: 'speech-speed', labelKey: 'audioPanel.speedMax', values: { kind: 'range', min: 1.1, max: 2, step: 0.1, unit: 'x' },
+  });
+  /** As the tab's button does. */
+  const applyHint = (trial: AppTrial, to: number) => {
+    const setting = speed(useSettingsStore.getState().autoMaxSpeed);
+    const applied = applySetting(setting, to);
+    trial.hintApplied(setting, applied.stands);
+    return applied;
+  };
+
+  it('the event carries numbers and ids only', async () => {
+    const { trial, track, tryOnce } = await setup();
+    applyHint(trial, 1.8);
+    await tryOnce();
+    const [tried] = trial.state.getState().tries;
+    expect(JSON.stringify(tried.trace)).toContain('お元気ですか');
+    expect(track).toHaveBeenCalledTimes(1);
+    const [event] = sent(track);
+
+    /** Every value by its path, however deep. */
+    const leaves = (value: unknown, path = ''): Array<[string, unknown]> =>
+      (value !== null && typeof value === 'object' ? Object.entries(value).flatMap(([key, its]) => leaves(its, path ? `${path}.${key}` : key)) : [[path, value]]);
+    const number = expect.any(Number);
+    expect(Object.fromEntries(leaves(event))).toEqual({
+      'providers.transcription': 'fake', 'providers.translation': 'fake', 'providers.speech': 'fake',
+      side: 'speaker', turn_mode: 'auto', kind: 'cut', recording: 'new',
+      first_ms: number, average_ms: number, after_stop_ms: number, cuts: number,
+      end: 'quiet', hint_applied: 'autoMaxSpeed',
+    });
+    // A list or an object that is empty has no leaf: nothing but `providers` is one.
+    expect(Object.entries(event).filter(([, value]) => value !== null && typeof value === 'object').map(([key]) => key)).toEqual(['providers']);
+  });
+
+  it('has the numbers the tab shows, in whole ms', async () => {
+    const { trial, track, tryOnce } = await setup();
+    await tryOnce();
+    const { tries: [tried], recordings: [recording] } = trial.state.getState();
+    const { firstMs, averageMs, afterStopMs, cuts } = numbersOf(buildTimeline(tried, recording));
+    expect(cuts).toBeGreaterThan(0);
+    expect(sent(track)[0]).toMatchObject({ first_ms: Math.round(firstMs!), average_ms: Math.round(averageMs!), after_stop_ms: Math.round(afterStopMs!), cuts });
+  });
+
+  it('a number that is not known is null', async () => {
+    const { track, tryOnce, trial, clock } = await setup();
+    const [unit] = fakeProvider.units;
+    const of = unit.capabilities.bind(unit);
+    vi.spyOn(unit, 'capabilities').mockImplementation((s) => ({ ...of(s), streams: true }));
+    await tryOnce();
+    expect(sent(track)[0]).toMatchObject({ kind: 'stream', average_ms: null, cuts: 0 });
+    track.mockClear();
+    // Stopped before anything was heard.
+    await trial.again();
+    clock.advance(100);
+    await trial.stop();
+    await flush();
+    expect(sent(track)).toEqual([expect.objectContaining({ recording: 'repeat', end: 'stopped', first_ms: null, average_ms: null, after_stop_ms: null })]);
+  });
+
+  it('once per finished try, and never for one that was dropped or made none', async () => {
+    const { trial, track, clock, phase, tryOnce } = await setup();
+    await tryOnce();
+    await trial.again();
+    for (let i = 0; i < 60 && phase() !== 'idle'; i++) { clock.advance(1000); await flush(); }
+    expect(sent(track).map((e) => e.recording)).toEqual(['new', 'repeat']);
+
+    await trial.again();
+    clock.advance(1000);
+    trial.abandon();
+    await flush();
+    await trial.record('speaker');
+    clock.advance(500);
+    trial.finishRecording();
+    await flush();
+    expect(trial.state.getState().problem).toBe('too-short');
+    trial.clear();
+    await flush();
+    expect(track).toHaveBeenCalledTimes(2);
+    // The first try after everything was deleted is a try like any other.
+    await tryOnce();
+    expect(track).toHaveBeenCalledTimes(3);
+  });
+
+  it('hint_applied: only what was applied since the try before, and still stands', async () => {
+    const { trial, track, clock, tryOnce } = await setup();
+    await tryOnce();
+    applyHint(trial, 1.8);
+    // A try that was dropped is none: the change is still to be seen.
+    await trial.again();
+    clock.advance(1000);
+    trial.abandon();
+    await flush();
+    await tryOnce();
+    await tryOnce();
+    applyHint(trial, 1.6).undo();
+    await tryOnce();
+    applyHint(trial, 1.9);
+    useSettingsStore.setState({ autoMaxSpeed: 1.2 });
+    await tryOnce();
+    applyHint(trial, 1.9);
+    trial.clear();
+    await tryOnce();
+    expect(sent(track).map((e) => e.hint_applied)).toEqual([undefined, 'autoMaxSpeed', undefined, undefined, undefined, undefined]);
+    expect(sent(track).filter((e) => 'hint_applied' in e)).toHaveLength(1);
+  });
+
+  it('goes the way of every other event, and a failing one costs the try nothing', async () => {
+    const { session, trial, tryOnce } = await setup();
+    session.setBridges({ track: () => { throw new Error('no analytics'); } });
+    await tryOnce();
+    expect(trial.state.getState()).toMatchObject({ phase: 'idle', tries: [{ end: 'quiet' }] });
   });
 });
 

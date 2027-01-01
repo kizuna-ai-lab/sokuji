@@ -260,6 +260,21 @@ Counts only: a preset's name and its setting values are never sent.
 - `latency_ms` (number): Latency in milliseconds. For `operation: 'translation'` this is the same figure as `translation_completed.latency_ms` and carries the same caveat: on a session with `sentence_segmentation_active: true` it includes the stage's punctuation fill-in wait, up to 1 s.
 - `provider` (string, optional): Provider if applicable
 
+### `latency_trial`
+**Description**: One finished try of the latency trial (Settings, the Trial tab), sent once when the try is kept, also when it was stopped or failed. A try that was dropped, or a recording that made none, sends nothing. A try sends none of a session's events. Numbers and ids only; never text, languages, sound or a setting's value.  
+**Properties**:
+- `providers` (object): Provider id of each stage (`transcription`, `translation`, `speech`); an empty string for a stage that did not run
+- `side` ('speaker' | 'participant'): Whose speech was tried
+- `turn_mode` ('auto' | 'push-to-talk' | 'push-to-translate'): The turn mode the try ran in
+- `kind` ('cut' | 'stream'): Whether the service cuts the speech into sentences, or never does
+- `recording` ('new' | 'repeat'): Whether the user spoke during the try, or an earlier recording was run again
+- `first_ms` (number | null): From the first word to the first translated sound. With the translation as text only, "shown" takes the place of "heard" in all three times. Whole milliseconds, like the two below; null when it is not known
+- `average_ms` (number | null): From the start of a sentence to the start of its sound, the mean. Always null for `stream`
+- `after_stop_ms` (number | null): From the last word to the end of the translated sound
+- `cuts` (number): Pieces the speech was cut into; 0 for `stream`
+- `end` ('quiet' | 'stopped' | 'limit' | 'failed'): How the try ended: by itself, by the user, two minutes after the recording, or with its run
+- `hint_applied` (string, optional): Id of the setting that a hint's button changed since the try before, e.g. `soniox.speechWaitMs` or `autoMaxSpeed`. Absent when none was, or when it was taken back
+
 ### `connection_status`
 **Description**: Connection state changes  
 **Properties**:

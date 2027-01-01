@@ -139,7 +139,11 @@ function HintStep({ t: shown, hint, focus, held, blocked, again }: HintStepProps
         {hint.kind === 'setting' && (
           <>
             <button type="button" className="trial-btn trial-btn--main" disabled={held}
-              onClick={() => useTrialView.setState({ applied: { tryId: shown.id, setting: hint.setting, to: hint.to, ...applySetting(hint.setting, hint.to) } })}>
+              onClick={() => {
+                const applied = applySetting(hint.setting, hint.to);
+                useTrialView.setState({ applied: { tryId: shown.id, setting: hint.setting, to: hint.to, ...applied } });
+                getAppTrial().hintApplied(hint.setting, applied.stands);
+              }}>
               <ArrowRight size={14} aria-hidden="true" />
               {hint.to === '' ? t('trial.next.turnOff', 'Turn off') : t('trial.next.change', 'Change to {{value}}', { value: valueName(t, i18n.language, hint.setting.values, hint.to) })}
             </button>

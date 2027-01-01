@@ -63,7 +63,7 @@ import { TrialTab } from './TrialTab';
 import { resetTrialView, useTrialView } from './useTrial';
 
 const IDLE: TrialState = { phase: 'idle', recording: null, recordings: [], tries: [], live: null, problem: null };
-let trial: { state: StoreApi<TrialState>; runner: { state: StoreApi<RunState> }; again: ReturnType<typeof vi.fn>; record: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn> };
+let trial: { state: StoreApi<TrialState>; runner: { state: StoreApi<RunState> }; again: ReturnType<typeof vi.fn>; record: ReturnType<typeof vi.fn>; clear: ReturnType<typeof vi.fn>; hintApplied: ReturnType<typeof vi.fn> };
 
 const range = (min: number, max: number, step: number, unit: 'ms' | 's' | 'x' | '') => ({ kind: 'range', min, max, step, unit }) as const;
 const of = (s: Partial<TunableSetting>): TunableSetting => ({
@@ -106,6 +106,7 @@ beforeEach(async () => {
     state: createStore<TrialState>(() => IDLE),
     runner: { state: createStore<RunState>(() => ({ phase: 'idle', participantSpeech: false }) as RunState) },
     again: vi.fn(async () => {}), record: vi.fn(async () => {}), clear: vi.fn(() => trial.state.setState(IDLE, true)),
+    hintApplied: vi.fn(),
   };
   env.trial = { attempt: () => null, recordingSoFar: () => null, ...trial };
   resetTrialView();
@@ -180,6 +181,18 @@ describe('what to change next', () => {
     shown();
     fireEvent.click(button('Open the setting', next()));
     expect(useSettingsStore.getState().settingsNavigationTarget).toBe('turn-detection-tuning');
+  });
+
+  it('tells the trial which setting was applied, and whether it still stands', () => {
+    shown();
+    expect(trial.hintApplied).not.toHaveBeenCalled();
+    fireEvent.click(button('Change to 2.5 s', next()));
+    expect(trial.hintApplied).toHaveBeenCalledTimes(1);
+    const [setting, stands] = trial.hintApplied.mock.calls[0];
+    expect(setting).toMatchObject({ key: 'endpointMaxDelayMs' });
+    expect(stands()).toBe(true);
+    fireEvent.click(button('Undo', next()));
+    expect(stands()).toBe(false);
   });
 
   it('what was applied is still there after a visit to another tab, and gone once the user changed it on', () => {

@@ -97,7 +97,7 @@ two tabs, and show what is being tried.
   ("latency", "delay", "trial"). Nothing is added to the conversation page.
 - **During a session** the tab can be opened and past tries looked at, but not run: the button is off, with its reason.
 - **During a try** the languages, line-up and audio settings are locked with the page's usual locked line, which then
-  names the trial. Switching tabs lets it go on; leaving the category or the settings stops it.
+  names the trial. Switching tabs lets it go on; leaving the category or the settings drops it (§6.7).
 - **The extension** has the same tab in its side panel, in the narrow layout below. Under face-to-face the tab stays and
   says why it cannot be used.
 
@@ -129,8 +129,8 @@ Labels below are the English ones; every locale gets them.
  1      A          -                  9     3.9    6.3      7.2
 ```
 
-- **One timeline.** Lanes that the line-up does not have are absent, not empty. Waits that can be tuned have their own
-  colour, and the legend says so in words, not by colour alone.
+- **One timeline.** Lanes that the line-up does not have are absent, not empty. Waits that can be tuned share one
+  colour of their own, whichever lane they are in, and the legend says so in words, not by colour alone.
 - **Cuts.** A click on a cut line says that the service decided a sentence ended there, and names the setting that
   decides it, when there is one. Where the client knows no cut, there is no line.
 - **A block** says what it is, how long it took, its original and its translation, and whether it can be tuned.
@@ -230,16 +230,21 @@ unavailable, with Start's own reason. With the translation set to text only, the
 ### 6.6 Ending
 
 A try ends when the recording is over and, for 5 s, there has been no adapter event that carries text or sound, no
-row is open or being polished, and nothing is queued. Silent samples (RMS under 0.002) do not count as sound. Upper
-bound: 2 min after the recording's end; the try is then marked "not finished". "Stop here" ends it at once, and the
-timeline shows what had arrived. A run that fails keeps its partial timeline and shows the run's own notice.
+row is open or being polished, and nothing is queued. Silent samples (RMS under 0.002) do not count as sound. While a
+finished translation that should be spoken still has no sound, the wait is 20 s instead of 5: a slow voice is what a
+trial must show, not cut off. Upper bound: 2 min after the recording's end; the try is then marked "not finished".
+"Stop here" ends it at once, and the timeline shows what had arrived. A run that fails keeps its partial timeline and
+shows the run's own notice.
 
 ### 6.7 One at a time
 
 A session and a try never run together. `src/app/` gets one "occupied" state, fed by both runners: it locks the same
-settings `useSessionLocked()` locks today, disables Start (reason: "a trial is running"), and feeds Electron's busy flag
-and the page-hide shutdown, so a hosted lease or a local model is released when the window closes. Leaving the category or
-leaving Settings stops a running try and then lets go of the microphone. The sub-window (subtitles) ignores tries.
+settings `useSessionLocked()` locks today, disables Start, and feeds Electron's busy flag and the page-hide shutdown, so
+a hosted lease or a local model is released when the window closes. Leaving the category or leaving Settings drops a
+running try: it is not kept, while a finished recording and the earlier tries are. The app stays occupied until the
+dropped run has let go of the microphone, the lease and the models, or the bound of an ending has passed. Start's reason
+follows: a trial is running, or, when it only closes, the last run is still stopping (`trial: 'running' | 'closing' |
+null` in the subtitle session's input). The sub-window (subtitles) ignores tries.
 
 ## 7. What is measured
 
@@ -271,15 +276,27 @@ speechPiece?(e: {
 
 3. **`streams?`** and **`latencySettings?`** on `UnitCapabilities` (§7.5, §8).
 
+Each try also keeps a **plan** (`TryPlan`), read from the frozen shape when the run starts, so that its timeline and a
+comparison stay right after the settings have changed:
+- the provider and unit of each stage, and which stages run on this computer;
+- whether the service streams, whether the translation is spoken and can be heard, whether polish is on, and the turn
+  mode;
+- the kinds of wait that a setting in effect could change, whether one of them also decides the cut after a release, and
+  the value of each such setting;
+- the settings as they were stored, in effect or not, with their names, so that two tries differ only where something
+  was changed. Never a key.
+
 ### 7.2 From trace to timeline
 
-`buildTimeline(trace, recording, capabilities): Timeline` is a pure function, tested with recorded traces. Time 0 is the
-first chunk of the recording, and everything is in milliseconds from it.
+`buildTimeline(try, recording): Timeline` is a pure function of the try's trace, clips and plan and of the recording,
+tested with recorded traces. Time 0 is when the recording's first sample was spoken, one chunk before the first chunk
+was sent, and everything is in milliseconds from it. So a place in the recording and a time on the axis are the same
+number.
 
 | Lane | From | To |
 |---|---|---|
 | You say | the recording's own samples | |
-| Cut line | the audio position where a source segment ends (`heard`, else `timing`); else the last sound before the segment closed, drawn dashed and called "about here" | |
+| Cut line | the audio position where the last word of a source segment was heard (`heard`); else an estimate, drawn dashed and called "about here" | |
 | Recognise and translate | the end of that segment's speech | its row's translation is complete; nothing is drawn when that came before the speech ended |
 | the same as two lanes, when different units do them or both run here: Recognise | the end of that segment's speech | the source segment closed |
 | Translate | the source segment closed | its row's translation is complete |
@@ -290,9 +307,13 @@ first chunk of the recording, and everything is in milliseconds from it.
 | Queue, part 2 | the clip arrived | its scheduled start |
 | The other side hears | the clip's scheduled start | its end |
 
+**An estimated cut** is at the last sound before the service was known to have cut: when the segment closed, or when its
+translation or its sound first came, if that was earlier, since some services close the original only with the end of the
+answer. It is never before a word the service did place. With no sound since the cut before, no line is drawn. Where a
+segment gives only `timing`, its cut is estimated too.
+
 When the unit that cuts has a `cut` setting, the part of the first lane from the end of speech to the cut is drawn in
-the
-tunable colour.
+the tunable colour.
 
 Recognition and translation are placed per row, the voice's lanes per piece. A row may be spoken in several pieces, and
 nothing tells which words of the original a piece belongs to, so the timeline does not claim it.
@@ -346,8 +367,8 @@ Notes, each checked in the code:
   function of the settings (`Provider.capabilities`), but Gemini answers one value for every model. The trial needs the
   true one, so it asks a new optional capability, `streams: boolean`, which Gemini answers by model; absent, it is
   `boundaries === 'silence'`. `boundaries` itself drives the transcript's display and stays as it is.
-- Only Soniox, and the local recognisers for finished sentences, say where in the audio the words were (`heard` or
-  `timing`). Every other service gets the dashed "about here" line.
+- Only Soniox, and the local recognisers for finished sentences, say where in the audio the words were (`heard`). Every
+  other service gets the dashed "about here" line.
 - Doubao's rows carry no pairing id, and Gemini Live Translate may send sound that belongs to no row. Such sound is
   drawn in "hears" and counts for first sound and after-you-stop, but not for the average.
 - Edge, Doubao, This device's voices and the native voices that do not stream hand over a sentence's sound when all of
@@ -419,14 +440,18 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 
 - The recording and the tries are in memory only, gone when the app closes, with "Delete" in the tab. Never in
   History, never in the Logs panel's text, never sent anywhere but the services the line-up uses.
-- At most ten tries are kept, and at most 100 MB of sound: past that the oldest tries lose their sound and keep their
-  timeline and numbers. The recording in use is never dropped.
+- At most ten tries are kept, and at most 100 MB of sound. A recording is kept as long as a kept try uses it, since
+  nothing could draw that try without it, and it counts toward the 100 MB. Past that the oldest tries lose the sound that
+  was heard and keep their timeline and numbers; if the recordings alone are still too much, the oldest go together with
+  their tries. The recording in use is never dropped.
 - A try on a cloud service is billed as a session of its length is, and the tab says so before the first one. A
   line-up with both sides open on separate connections is billed for both, as in a session.
-- One analytics event, `latency_trial`: provider ids per stage, whether it was a new recording or a repeat, the
-  numbers of
-  §7.4, and which hint was applied. No text, no sound, no language content. Session events are not sent, so session
-  statistics stay clean.
+- One analytics event, `latency_trial`, once per finished try: the provider id of each stage, the side, the turn mode,
+  whether the service cuts or streams, whether it was a new recording or a repeat, first sound, average, after you stop
+  and the number of cuts (§7.4), how the try ended, and the id of the setting a hint changed since the try before. A
+  number that is not known is null. No text, no sound, no languages, and not the setting's value. A dropped try sends
+  nothing. It goes the way of every other event, so a user who does not share usage sends none. Session events are not
+  sent, so session statistics stay clean.
 
 ## 10. Errors
 
@@ -437,7 +462,7 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 | The service refuses, the key is wrong, the quota is used up | the run's own notice, with its own link |
 | The connection drops and comes back | the try goes on, marked "disturbed", no hint |
 | The voice fails but the text goes on | lanes end at "Translation shown", with the notice |
-| The category or Settings is left during a try | the try stops and is dropped |
+| The category or Settings is left during a try | the try is dropped, and the app stays occupied until it has let go (§6.7) |
 
 ## 11. Testing
 
@@ -461,7 +486,7 @@ over 0.3 s, and names one change. One change at a time, or the comparison means 
 3. `buildTimeline`, the numbers, and the tab for cutting and streaming services.
 4. `latencySettings`, hints, applying, comparing tries.
 
-Each step works on its own, and the tab stays behind a development switch until step 4 is done.
+Each step works on its own. All of them are built on one branch and ship together, so there is no development switch.
 
 ## 13. Left to the builder
 
