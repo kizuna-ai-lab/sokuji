@@ -6,7 +6,7 @@ import { RUN_STAGES, SP, TR_TL } from '../lineup/types';
 import type { RunStage } from '../lineup/types';
 import type { Adapter, SessionContext } from '../contract/adapter';
 import type { AnyProvider } from '../provider/types';
-import type { ProviderRefusal, SharedSettings, UnitCapabilities, UnitDefinition } from '../run/types';
+import type { LatencySetting, ModelOption, ProviderRefusal, SharedSettings, UnitCapabilities, UnitDefinition } from '../run/types';
 import { sameStages } from './types';
 import type { PlannedUnit, RunPlan } from './types';
 
@@ -31,6 +31,12 @@ export interface WholeUnitParts<S = any, K = any, C = any> {
   participantSpeech?: boolean;
   /** The fastest fixed speed its speech keeps up with, ratio (`UnitCapabilities.speedLimit`). Absent: no limit. */
   speedLimit?: number;
+  /** Whether the service never cuts under these settings (`UnitCapabilities.streams`). Absent: `boundaries` says. */
+  streams?(s: S): boolean;
+  /** The settings in effect that change the delay (`UnitCapabilities.latencySettings`). Absent: none. */
+  latencySettings?(s: S, models: readonly ModelOption[]): readonly LatencySetting[];
+  /** Whether the app's own turn detection cuts a leg's speech (`UnitCapabilities.appCuts`). Absent: never. */
+  appCuts?(s: S, ...leg: Parameters<NonNullable<UnitCapabilities['appCuts']>>): boolean;
   /**
    * Whether Both may run face-to-face (spec 2026-10-08, slice 3): two people
    * at one microphone, attributed by speaker label and language on one
@@ -58,7 +64,7 @@ export function wholeUnitOf<S, K, C>(parts: WholeUnitParts<S, K, C>): UnitDefini
       return null;
     },
     // A capability backed by a function is asked when it is read: a reader of one capability calls that function only.
-    capabilities: s => ({
+    capabilities: (s, models = []) => ({
       speech: parts.speech,
       get turns() { return parts.turns(s); },
       get boundaries() { return parts.boundaries(s); },
@@ -66,6 +72,10 @@ export function wholeUnitOf<S, K, C>(parts: WholeUnitParts<S, K, C>): UnitDefini
       faceToFace: parts.faceToFace === true,
       participantSpeech: parts.participantSpeech !== false,
       ...(parts.speedLimit !== undefined ? { speedLimit: parts.speedLimit } : {}),
+      // Undefined where the part is absent: a getter spread in by condition would be asked when the object is made.
+      get streams() { return parts.streams?.(s); },
+      get latencySettings() { return parts.latencySettings?.(s, models); },
+      ...(parts.appCuts ? { appCuts: (direction, shared) => parts.appCuts!(s, direction, shared) } : {}),
     }),
     build: (context, s, shared) => parts.build(context, s, shared),
     get describe() { return parts.describe; },

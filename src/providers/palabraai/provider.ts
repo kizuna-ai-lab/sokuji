@@ -7,7 +7,7 @@ import { buildPalabra, describePalabra, type PalabraConfig } from './config';
 import { PalabraSettingsView } from './PalabraSettings';
 import { PalabraVoiceSummary } from './PalabraVoiceSummary';
 import { PalabraTurnDetectionControls, PalabraTurnDetectionSummary } from './PalabraTurnDetection';
-import { migratePalabraSettings, PALABRA_DEFAULTS, palabraCredentials, palabraLanguages, type PalabraCredentials, type PalabraSettings } from './settings';
+import { migratePalabraSettings, PALABRA_DEFAULTS, palabraCredentials, palabraLanguages, palabraLatencySettings, type PalabraCredentials, type PalabraSettings } from './settings';
 import { SP, TR_TL } from '../../lib/lineup/types';
 
 const adapter = createPalabraAdapter();
@@ -58,6 +58,7 @@ export const palabraProvider: Provider<PalabraSettings, PalabraCredentials, Pala
     // A validated transcription ends a segment (the old offer: pause off, auto and sizes on).
     boundaries: () => 'provider',
     turns: () => ['auto', 'manual'],
+    latencySettings: palabraLatencySettings,
 
     build: buildPalabra,
     describe: describePalabra,

@@ -48,6 +48,8 @@ export const localNativeProvider: Provider<LocalNativeSettings, LocalNativeCrede
       textInput: () => true,
       boundaries: () => 'provider',
       turns: () => ['auto', 'manual'],
+      // Whatever model the engine runs, the app's detector feeds it.
+      appCuts: () => true,
       build: buildLocalNative,
       describe: describeLocalNative,
       start: adapter.start,

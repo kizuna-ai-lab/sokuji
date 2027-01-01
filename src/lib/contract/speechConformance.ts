@@ -14,8 +14,8 @@ import type { Ref, TextRange } from './adapter';
 import type { Violation } from './conformance';
 import type { SpeechEvents, SpeechSession, SpeechStartRequest } from './speech';
 
-type PayloadOf<K extends keyof SpeechEvents> = Parameters<SpeechEvents[K]>[0];
-type SpeechEvent = { [K in keyof SpeechEvents]: { kind: K; payload: PayloadOf<K> } }[keyof SpeechEvents];
+type PayloadOf<K extends keyof SpeechEvents> = Parameters<NonNullable<SpeechEvents[K]>>[0];
+type SpeechEvent = { [K in keyof SpeechEvents]-?: { kind: K; payload: PayloadOf<K> } }[keyof SpeechEvents];
 
 /** A call on the session, recorded before it is made. `closed`: `close()` has returned. */
 export type SpeechCall =
@@ -50,6 +50,7 @@ export function recordSpeech<C, K>(
   const events: SpeechEvents = {
     audio: (payload) => { note({ kind: 'audio', payload }); forward?.audio(payload); },
     speechRanges: (payload) => { note({ kind: 'speechRanges', payload }); forward?.speechRanges(payload); },
+    speechPiece: (payload) => { note({ kind: 'speechPiece', payload }); forward?.speechPiece?.(payload); },
     degraded: (payload) => { note({ kind: 'degraded', payload }); forward?.degraded(payload); },
     frame: (payload) => { note({ kind: 'frame', payload }); forward?.frame(payload); },
   };
@@ -70,7 +71,7 @@ export function recordSpeech<C, K>(
   return { session, log };
 }
 
-const EVENT_KINDS: ReadonlySet<string> = new Set(['audio', 'speechRanges', 'degraded', 'frame']);
+const EVENT_KINDS: ReadonlySet<string> = new Set(['audio', 'speechRanges', 'speechPiece', 'degraded', 'frame']);
 const validRange = ([start, end]: TextRange) => start >= 0 && start <= end;
 
 /**
@@ -81,6 +82,9 @@ const validRange = ([start, end]: TextRange) => start >= 0 && start <= end;
  * - `ranges-entry-exists`: a `speechRanges` names entries this session emitted for the ref.
  * - `ranges-ascend`: a ref's ranged entries ascend without overlapping, in entry order.
  * - `range-in-span`: a range, carried or filled in, lies within the spans spoken for its ref; spans that touch are one.
+ * - `piece-times-ascend`: a `speechPiece` was received before, or as, the engine was free for it and was told it is
+ *   complete, and its first sound came no sooner than the engine was free.
+ * - `piece-range-in-span`: the range of a `speechPiece` lies within the spans spoken for its ref.
  * - `silent-when-off`: no `audio` while speech is off, and none afterwards for a ref until text is spoken for it
  *   with speech on. Audio that carries a range lies within what was spoken for its ref with speech on since then:
  *   a stretch handed over before or during the time off is not read once the row is spoken again.
@@ -119,13 +123,13 @@ export function checkSpeech(log: SpeechLog): Violation[] {
     to.set(ref, merged);
   };
   const within = (of: Map<Ref, TextRange[]>, ref: Ref, range: TextRange) => (of.get(ref) ?? []).some(([a, b]) => a <= range[0] && range[1] <= b);
-  const checkSpan = (ref: Ref, range: TextRange, index: number): boolean => {
+  const checkSpan = (ref: Ref, range: TextRange, index: number, rule = 'range-in-span'): boolean => {
     if (!validRange(range)) {
-      flag('range-in-span', `range [${range[0]}, ${range[1]}] is not a valid range`, index);
+      flag(rule, `range [${range[0]}, ${range[1]}] is not a valid range`, index);
       return false;
     }
     if (!within(spans, ref, range)) {
-      flag('range-in-span', `ref ${ref}: range [${range[0]}, ${range[1]}] is outside the spans spoken for it`, index);
+      flag(rule, `ref ${ref}: range [${range[0]}, ${range[1]}] is outside the spans spoken for it`, index);
     }
     return true;
   };
@@ -215,6 +219,14 @@ export function checkSpeech(log: SpeechLog): Violation[] {
           if (checkSpan(ref, range, index)) setRange(ref, named, range);
         }
         checkOrder(ref, index);
+        break;
+      }
+      case 'speechPiece': {
+        const { ref, range, receivedAt, freeAt, completeAt, firstAudioAt } = entry.payload;
+        if (receivedAt > freeAt || receivedAt > completeAt || (firstAudioAt !== undefined && freeAt > firstAudioAt)) {
+          flag('piece-times-ascend', `ref ${ref}: received ${receivedAt}, free ${freeAt}, complete ${completeAt}, first sound ${firstAudioAt ?? 'none'}`, index);
+        }
+        if (range) checkSpan(ref, range, index, 'piece-range-in-span');
         break;
       }
       default:

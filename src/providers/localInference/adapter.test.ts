@@ -1939,3 +1939,59 @@ describe('the LocalInference adapter — when an utterance was heard', () => {
     expectConformant(t.log, t.context);
   });
 });
+
+describe('the LocalInference adapter — the pieces its voice reports', () => {
+  const speaking = { ...auto, speech: true };
+  const pieces = (log: ConformanceLog) => ofKind(log, 'speechPiece');
+
+  it('reports each sentence once with its times, before the row closes', async () => {
+    const t = await open(makeConfig({ tts: TTS }), speaking);
+    t.tts.samplesPerSentence = 480;
+    t.tts.holdGenerate = true;
+    t.asr.final('一つ。二つ。');
+    t.clock.advance(700);
+    t.translation.answer('One. Two.');
+    await settle();
+    t.clock.advance(300);
+    t.tts.release();
+    await settle();
+    t.clock.advance(200);
+    t.tts.release();
+    await settle();
+    const { ref } = ofKind(t.log, 'audio')[0];
+    expect(pieces(t.log)).toEqual([
+      { ref, range: [0, 4], receivedAt: 700, freeAt: 700, completeAt: 700, firstAudioAt: 1000 },
+      { ref, range: [5, 9], receivedAt: 700, freeAt: 1000, completeAt: 1000, firstAudioAt: 1200 },
+    ]);
+    const kinds = events(t.log).filter((e) => e.kind === 'speechPiece' || (e.kind === 'segmentClosed' && e.payload.ref === ref)).map((e) => e.kind);
+    expect(kinds).toEqual(['speechPiece', 'speechPiece', 'segmentClosed']);
+    expectConformant(t.log, speaking);
+  });
+
+  it('a piece the worker died over is reported once, though its synthesis answers late', async () => {
+    const t = await open(makeConfig({ tts: TTS }), speaking);
+    t.tts.samplesPerSentence = 480;
+    t.tts.holdGenerate = true;
+    t.tts.holdPastDeath = true;
+    t.asr.final('一つ。');
+    t.translation.answer('One. Two.');
+    await settle();
+    t.tts.die('tts worker crashed');
+    await settle();
+    t.tts.release();
+    await settle();
+    expect(pieces(t.log)).toEqual([{ ref: expect.any(Number), range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+    expectConformant(t.log, speaking);
+  });
+
+  it('a session that stops reports nothing of the sentence it was making', async () => {
+    const t = await open(makeConfig({ tts: TTS }), speaking);
+    t.tts.holdGenerate = true;
+    t.asr.final('一つ。');
+    t.translation.answer('One.');
+    await settle();
+    await t.session.stop();
+    await settle();
+    expect(pieces(t.log)).toEqual([]);
+  });
+});

@@ -481,6 +481,17 @@ describe('createAudioGraph — clips', () => {
     await shot.ended;
   });
 
+  it("says how much of a one-shot has played, on the context's own clock and no more than its length", async () => {
+    const { ctx, graph } = await setup();
+    ctx.advance(3);
+    const shot = graph.playOnce(new Float32Array(24_000), 24_000);
+    expect(shot.playedS()).toBe(0);
+    ctx.advance(0.25);
+    expect(shot.playedS()).toBeCloseTo(0.25);
+    ctx.advance(5);
+    expect(shot.playedS()).toBe(1);
+  });
+
   it('an empty one-shot has ended already and plays nothing', async () => {
     const { ctx, graph } = await setup();
     await expect(graph.playOnce(new Float32Array(0), 48000).ended).resolves.toBeUndefined();

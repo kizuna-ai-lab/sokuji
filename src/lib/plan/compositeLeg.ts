@@ -4,7 +4,7 @@
 // speech unit reads the translations: the wiring between the two, the order
 // they open and close in, and what the failure of one does to the leg (spec
 // §7.2, §7.4, §7.5).
-import type { AdapterEvents, AdapterSession, Ref, StartRequest, TextRange } from '../contract/adapter';
+import type { AdapterEvents, AdapterSession, Ref, SpeechPiece, StartRequest, TextRange } from '../contract/adapter';
 import type { SpeechEvents, SpeechSession } from '../contract/speech';
 import type { LegName } from '../conversation/types';
 import { describeCause } from '../diagnostics/describeCause';
@@ -225,6 +225,7 @@ export class CompositeLeg {
       },
       audio: () => this.unexpected('audio'),
       speechRanges: () => this.unexpected('speechRanges'),
+      speechPiece: () => this.unexpected('speechPiece'),
       // The leg is over: its voice goes first, unheard, so nothing follows the ending.
       closed: (e) => { this.end(); events.closed(e); },
       failed: (e) => { this.end(); events.failed(e); },
@@ -510,6 +511,10 @@ export class CompositeLeg {
     if (!this.ended) this.events.speechRanges(e);
   }
 
+  rowPiece(e: SpeechPiece): void {
+    if (!this.ended) this.events.speechPiece?.(e);
+  }
+
   private stop(text: AdapterSession): Promise<void> {
     this.cut();
     try {
@@ -541,6 +546,11 @@ export class CompositeLeg {
       speechRanges: ({ ref, ranges, home }) => {
         if (this.voiceState === 'live') this.row(home)?.rowRanges({ ref, ranges });
       },
+      speechPiece: ({ home, ...piece }) => {
+        if (this.voiceState !== 'live') return;
+        const row = this.row(home);
+        row?.rowPiece({ ...piece, ...(row === this ? {} : { voice: this.name }) });
+      },
       degraded: (e) => { if (this.voiceState === 'live') this.degraded(e); },
       frame: (e) => { if (this.voiceState === 'live' || this.voiceState === 'closing') this.events.frame({ ...e, runStage: 'speech' }); },
     };
@@ -559,7 +569,7 @@ export class CompositeLeg {
   }
 
   /** A text unit asked for no speech emitted some: a programming error, said once in the Logs and dropped. */
-  private unexpected(event: 'audio' | 'speechRanges'): void {
+  private unexpected(event: 'audio' | 'speechRanges' | 'speechPiece'): void {
     if (this.unexpectedAudio || this.ended) return;
     this.unexpectedAudio = true;
     this.events.frame({ direction: 'in', type: 'composite.unexpected_audio', payload: { event } });

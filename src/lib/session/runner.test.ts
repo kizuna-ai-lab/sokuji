@@ -1173,6 +1173,7 @@ describe('runner — stopping', () => {
     clock.advance(3000);
     await stopped;
     expect(runner.state.getState()).toEqual({ phase: 'idle', lastEnd: { reason: 'user' } });
+    expect(runner.lingers()).toBe(true);
     const opens = sources.length;
     void runner.start();
     await flush();
@@ -1186,6 +1187,8 @@ describe('runner — stopping', () => {
       { action: 'start', method: 'button' }, { action: 'stop', method: 'button' }, { action: 'start', method: 'button' },
     ]);
     finishStop();
+    await runner.settled();
+    expect(runner.lingers()).toBe(false);
   });
 
   it("hands onRunEnded the overrun run's own legs once its unwind finishes, even after a start was tried meanwhile", async () => {
@@ -2065,6 +2068,89 @@ describe('runner — abandon', () => {
     expect(onRunEnded).not.toHaveBeenCalled();
     expect(events('translation_session_end')).toEqual([]);
     expect(runner.state.getState()).toEqual({ phase: 'idle', lastEnd: { reason: 'user' } });
+  });
+});
+
+describe('runner — what an abandoned run still releases', () => {
+  /** A source that stops when told to. */
+  function slowSource(clock: ReturnType<typeof createVirtualClock>) {
+    let stopped!: () => void;
+    const source = createFakeSource(clock);
+    source.stop = () => new Promise<void>((resolve) => { stopped = resolve; });
+    return { source, stopped: () => stopped() };
+  }
+
+  it('is null without one, and lasts until the releases have finished', async () => {
+    const { runner, sources } = setup();
+    expect(runner.releasing()).toBeNull();
+    await runner.start();
+    let stopped!: () => void;
+    sources[0].stop = () => new Promise<void>((resolve) => { stopped = resolve; });
+    // Known already to who hears that the run is idle.
+    const seen: boolean[] = [];
+    runner.state.subscribe((now) => { if (now.phase === 'idle') seen.push(runner.releasing() !== null); });
+    runner.abandon();
+    expect(seen).toEqual([true]);
+    const done = vi.fn();
+    void runner.releasing()!.then(done);
+    await flush();
+    expect(done).not.toHaveBeenCalled();
+    // An ending is another matter: none is in flight.
+    expect(runner.lingers()).toBe(false);
+    await runner.settled();
+    stopped();
+    await flush();
+    expect(done).toHaveBeenCalledTimes(1);
+    expect(runner.releasing()).toBeNull();
+  });
+
+  it('gives up on a release that never finishes after the bound of an ending', async () => {
+    const { runner, sources, clock } = setup({ closeTimeoutMs: 3000 });
+    await runner.start();
+    sources[0].stop = () => new Promise<void>(() => {});
+    runner.abandon();
+    clock.advance(2999);
+    await flush();
+    expect(runner.releasing()).not.toBeNull();
+    clock.advance(1);
+    await flush();
+    expect(runner.releasing()).toBeNull();
+  });
+
+  it('covers an ending past its bound', async () => {
+    const { provider, finishStop } = hangingStop();
+    const { runner, clock } = setup({ shape: { provider }, closeTimeoutMs: 3000, timeoutMs: 10_000 });
+    await runner.start();
+    void runner.stop();
+    await flush();
+    clock.advance(3000);
+    await flush();
+    expect(runner.lingers()).toBe(true);
+    runner.abandon();
+    expect(runner.lingers()).toBe(false);
+    await flush();
+    expect(runner.releasing()).not.toBeNull();
+    finishStop();
+    await flush();
+    expect(runner.releasing()).toBeNull();
+  });
+
+  it('covers a source that opens only after the run was abandoned', async () => {
+    let open!: () => void;
+    let slow!: ReturnType<typeof slowSource>;
+    const clock = createVirtualClock(0);
+    const { runner } = setup({ openSource: () => new Promise((resolve) => { open = () => { slow = slowSource(clock); resolve(slow.source); }; }) });
+    void runner.start();
+    await flush();
+    runner.abandon();
+    await flush();
+    expect(runner.releasing()).not.toBeNull();
+    open();
+    await flush();
+    expect(runner.releasing()).not.toBeNull();
+    slow.stopped();
+    await flush();
+    expect(runner.releasing()).toBeNull();
   });
 });
 

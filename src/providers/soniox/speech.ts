@@ -62,7 +62,8 @@ const SONIOX_SPEED_MAX = 1.3;
 /** Said when a leg is asked to speak and holds no TTS key (a managed lease that issued none). */
 export const NO_TTS_KEY_MESSAGE = 'No TTS key was issued for this leg: it runs text-only.';
 
-type Pending = { kind: 'text'; text: string; language: string; tag: TextTag } | { kind: 'end' };
+/** `at`: when the text was handed over, clock ms. */
+type Pending = { kind: 'text'; text: string; language: string; tag: TextTag; at: number } | { kind: 'end' };
 
 /** Lifted to the contract at its second user (Stage 2 Palabra, choice 2); re-exported, so this module's importers are unchanged. */
 export { tileSpan } from '../../lib/contract/ranges';
@@ -149,7 +150,7 @@ export class LegSpeech {
     if (this.stream?.isOpen()) {
       this.stream.sendText(text, language, tag);
     } else {
-      this.pending.push({ kind: 'text', text, language, tag });
+      this.pending.push({ kind: 'text', text, language, tag, at: this.o.clock.now() });
       void this.ensure();
     }
   }
@@ -309,7 +310,7 @@ export class LegSpeech {
         this.pending = [];
         for (const op of pending) {
           if (op.kind === 'end') stream.endUtterance();
-          else stream.sendText(op.text, op.language, op.tag);
+          else stream.sendText(op.text, op.language, op.tag, op.at);
         }
       }
     } catch (error) {
@@ -382,6 +383,10 @@ export class LegSpeech {
     if (end.ref !== undefined && !this.texts.has(end.ref)) {
       this.homes.delete(end.ref);
       this.homeLegs.delete(end.ref);
+    }
+    // Said however it ended, sound or none; speech switched off asked for it no more.
+    if (!this.closed && end.ref !== undefined && !end.dropped) {
+      (home ?? this.o.events).speechPiece?.({ ref: end.ref, ...(end.span ? { range: end.span } : {}), ...(home ? { voice: this.o.leg } : {}), ...end.times });
     }
     const text = held.length > 0 ? held : sweep?.text ?? '';
     if (this.closed || !end.span || end.ref === undefined || !entries || entries.length === 0) return;

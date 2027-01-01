@@ -71,7 +71,7 @@ describe("Soniox's speech unit", () => {
   });
 
   it('says what the voice can do; whether the participant speaks is its definition\'s to say', () => {
-    const can = { speech: 'optional', turns: ['auto', 'manual'], boundaries: 'provider', textInput: false, faceToFace: true, speedLimit: 1.6, speaks: sonioxSpeaks };
+    const can = { speech: 'optional', turns: ['auto', 'manual'], boundaries: 'provider', textInput: false, faceToFace: true, speedLimit: 1.6, speaks: sonioxSpeaks, latencySettings: [expect.objectContaining({ key: 'speechWaitMs' })] };
     expect(sonioxTtsUnit.capabilities(SONIOX_DEFAULTS)).toEqual({ ...can, participantSpeech: true });
     expect(sonioxTtsUnitFor({ participantSpeech: true }).capabilities(SONIOX_DEFAULTS)).toEqual({ ...can, participantSpeech: true });
     expect(sonioxTtsUnitFor({ participantSpeech: false }).capabilities(SONIOX_DEFAULTS)).toEqual({ ...can, participantSpeech: false });
@@ -406,5 +406,120 @@ describe('the speech unit’s auto-speed pacing (design §6.5)', () => {
     session.speak(1, 'Hello.', [0, 6], 'en');
     tts().receive(chunk('utt-1-1', 240));
     expect(audioOf(log).map((a) => a.speed)).toEqual([1]);
+  });
+});
+
+describe("the pieces Soniox's voice reports", () => {
+  const piecesOf = (log: SpeechLog) => log.flatMap((e) => (e.kind === 'speechPiece' ? [e.payload] : []));
+
+  it('reports one piece with its times', async () => {
+    const { session, log, tts, clock } = await setup();
+    clock.advance(1000);
+    session.speak(2, 'Hello, ', [0, 7], 'en');
+    clock.advance(200);
+    session.speak(2, 'world.', [7, 13], 'en');
+    clock.advance(300);
+    tts().receive(chunk('utt-1-1', 2400));
+    clock.advance(100);
+    tts().receive(chunk('utt-1-1', 2400));
+    expect(piecesOf(log)).toEqual([]);
+    tts().receive(terminated('utt-1-1'));
+    expect(piecesOf(log)).toEqual([{ ref: 2, range: [0, 13], receivedAt: 1000, freeAt: 1000, completeAt: 1200, firstAudioAt: 1500 }]);
+    session.close();
+    expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('a piece queued behind another is free only when the other ended', async () => {
+    const { session, log, tts, clock } = await setup();
+    session.speak(2, 'One.', [0, 4], 'en');
+    clock.advance(100);
+    session.speak(2, ' Two.', [4, 9], 'en');
+    clock.advance(500);
+    tts().receive(terminated('utt-1-1'));
+    clock.advance(50);
+    tts().receive(chunk('utt-1-2', 2400));
+    tts().receive(terminated('utt-1-2'));
+    expect(piecesOf(log)[1]).toEqual({ ref: 2, range: [4, 9], receivedAt: 100, freeAt: 600, completeAt: 600, firstAudioAt: 650 });
+    expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('a piece with no sound has no firstAudioAt', async () => {
+    const { session, log, tts } = await setup();
+    session.speak(2, 'One.', [0, 4], 'en');
+    tts().receive(terminated('utt-1-1'));
+    expect(piecesOf(log)).toEqual([{ ref: 2, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+  });
+
+  it('text that ends no sentence completes after the wait', async () => {
+    const { session, log, tts, clock } = await setup({ config: { voice: 'Adrian', speed: 1, waitMs: 400 } });
+    session.speak(2, 'and then', [0, 8], 'en');
+    clock.advance(1000);
+    tts().receive(terminated('utt-1-1'));
+    const [piece] = piecesOf(log);
+    expect(piece.completeAt - piece.freeAt).toBe(400);
+  });
+
+  it('speech that started first completes later', async () => {
+    const { session, log, tts, clock } = await setup();
+    session.speak(2, 'and then', [0, 8], 'en');
+    clock.advance(200);
+    tts().receive(chunk('utt-1-1', 2400));
+    clock.advance(700);
+    session.endUtterance(2);
+    tts().receive(terminated('utt-1-1'));
+    expect(piecesOf(log)).toEqual([{ ref: 2, range: [0, 8], receivedAt: 0, freeAt: 0, completeAt: 900, firstAudioAt: 200 }]);
+    expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('a dropped piece is not reported', async () => {
+    const { session, log, tts, clock } = await setup();
+    session.speak(2, 'One.', [0, 4], 'en');
+    session.speak(2, ' Two.', [4, 9], 'en');
+    tts().receive(chunk('utt-1-1', 2400));
+    session.setOn(false);
+    clock.advance(100);
+    session.setOn(true);
+    session.speak(4, 'Three.', [0, 6], 'en');
+    clock.advance(100);
+    tts().receive(terminated('utt-1-1'));
+    tts().receive(terminated('utt-1-2'));
+    expect(piecesOf(log)).toEqual([{ ref: 4, range: [0, 6], receivedAt: 100, freeAt: 200, completeAt: 200 }]);
+    expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('a piece the socket lost before it was told the text is complete is complete at the loss', async () => {
+    const { session, log, tts, clock } = await setup();
+    session.speak(2, 'and then', [0, 8], 'en');
+    clock.advance(150);
+    tts().drop();
+    await flush();
+    expect(piecesOf(log)).toEqual([{ ref: 2, range: [0, 8], receivedAt: 0, freeAt: 0, completeAt: 150 }]);
+    expect(checkSpeech(log)).toEqual([]);
+  });
+
+  it('a piece a stream error ended is reported once', async () => {
+    const { session, log, tts, clock } = await setup();
+    session.speak(2, 'One.', [0, 4], 'en');
+    clock.advance(150);
+    tts().receive(JSON.stringify({ stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' }));
+    tts().receive(terminated('utt-1-1'));
+    expect(piecesOf(log)).toEqual([{ ref: 2, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+  });
+
+  it('text that waited for the socket was received when it was handed over', async () => {
+    const t = create();
+    t.session.speak(2, 'One.', [0, 4], 'en');
+    t.clock.advance(300);
+    t.sockets.last().open();
+    await t.opening;
+    t.sockets.last().receive(terminated('utt-1-1'));
+    expect(piecesOf(t.log)).toEqual([{ ref: 2, range: [0, 4], receivedAt: 0, freeAt: 300, completeAt: 300 }]);
+  });
+
+  it("names the leg whose row it reads, and not itself", async () => {
+    const { session, log, tts } = await setup();
+    session.speak(7, 'Hola.', [0, 5], 'es', 'participant');
+    tts().receive(terminated('utt-1-1'));
+    expect(piecesOf(log)).toEqual([{ ref: 7, range: [0, 5], receivedAt: 0, freeAt: 0, completeAt: 0, home: 'participant' }]);
   });
 });

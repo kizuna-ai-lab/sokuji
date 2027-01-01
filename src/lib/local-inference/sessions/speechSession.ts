@@ -16,7 +16,7 @@ import type { SpeechEvents, SpeechSession, SpeechStartRequest } from '../../cont
 import type { LegName } from '../../conversation/types';
 import { describeCause } from '../../diagnostics/describeCause';
 import type { TtsLike } from './engines';
-import { speakTranslation, type LocalTtsConfig, type TtsUnavailableCode, ttsLoadFailed, ttsMissing, ttsStopped, voiceFallback } from './speech';
+import { speakTranslation, SpokenPieces, type LocalTtsConfig, type TtsUnavailableCode, ttsLoadFailed, ttsMissing, ttsStopped, voiceFallback } from './speech';
 
 /**
  * The config of a leg that has no voice to start, which names no speech model; with `unavailable`, the leg should
@@ -32,8 +32,8 @@ export type LocalSpeechConfig = (LocalTtsConfig & BesideModels) | LocalSpeechOff
 
 export const isOff = (config: LocalSpeechConfig): config is LocalSpeechOff => 'off' in config;
 
-/** One stretch of a row's translation waiting to be read. */
-interface Job { ref: Ref; text: string; span: TextRange; language: string; home?: LegName }
+/** One stretch of a row's translation waiting to be read. `at`: when it was handed over, clock ms. */
+interface Job { ref: Ref; text: string; span: TextRange; language: string; home?: LegName; at: number }
 
 /** A leg with no voice: what it lacks is said once when it opens, and nothing else ever happens. */
 function silentSession(request: SpeechStartRequest<LocalSpeechConfig, unknown>, unavailable: TtsUnavailableCode | undefined, events: SpeechEvents): SpeechSession {
@@ -73,6 +73,8 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
   let epoch = 0;
   let queue: Job[] = [];
   let reading = false;
+  /** The pieces of the stretch being read. */
+  let making: SpokenPieces | null = null;
   /** Settles when the session closes or its engine is gone: nothing guarantees an engine settles what it was synthesizing. */
   let settleOver: () => void = () => {};
   const over = new Promise<void>((resolve) => { settleOver = resolve; });
@@ -92,13 +94,21 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     settleOver();
     dispose();
     events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { cause }) });
+    // After what was lost is said: the sentence being made ends here, whether or not its synthesis ever settles.
+    making?.end();
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */
-  const read = async ({ ref, text, span, language, home }: Job): Promise<void> => {
+  const read = async ({ ref, text, span, language, home, at }: Job): Promise<void> => {
     const mine = epoch;
     // Checked before every sentence and again when one settles: a clip that arrives after the switch is dropped.
     const stale = () => closed || gone || epoch !== mine;
+    // Not `stale()`: the sentence the voice died over ended, in failure. One let go by the switch is not said.
+    const pieces = new SpokenPieces(clock, at, ({ range, ...times }) => {
+      if (closed || epoch !== mine) return;
+      events.speechPiece?.({ ref, ...(range ? { range: [range[0] + span[0], range[1] + span[0]] as TextRange } : {}), ...times, ...(home ? { home } : {}) });
+    });
+    making = pieces;
     const spoken = speakTranslation(
       tts,
       text,
@@ -119,10 +129,15 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
       },
       stale,
       clock,
+      pieces,
     );
     // A failure after the session is over is nobody's news.
     spoken.catch(() => {});
-    await Promise.race([spoken, over]);
+    try {
+      await Promise.race([spoken, over]);
+    } finally {
+      making = null;
+    }
   };
 
   /**
@@ -177,7 +192,7 @@ export function startLocalSpeech(makeTts: () => TtsLike, request: SpeechStartReq
     open: () => (opening ??= open().catch((error: unknown) => lost(ttsLoadFailed(describeCause(error)), error))),
     speak(ref, text, span, language, home) {
       if (closed || gone || !on) return;
-      queue.push({ ref, text, span, language, ...(home ? { home } : {}) });
+      queue.push({ ref, text, span, language, ...(home ? { home } : {}), at: clock.now() });
       void drain();
     },
     // A row's stretches are read as they come and nothing is held back for its end: what is still queued for the row is read.

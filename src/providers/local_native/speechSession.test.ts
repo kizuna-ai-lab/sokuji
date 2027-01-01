@@ -273,3 +273,81 @@ describe("Local Native's speech session", () => {
   });
 
 });
+
+describe("the pieces Local Native's voice reports", () => {
+  it('reports one piece with its times', async () => {
+    const h = await opened();
+    h.clock.advance(1000);
+    h.session.speak(7, 'Good night.', [12, 23], 'en', 'participant');
+    h.clock.advance(300);
+    h.tts.say();
+    await flush();
+    expect(h.of('speechPiece')).toEqual([{ ref: 7, range: [12, 23], receivedAt: 1000, freeAt: 1000, completeAt: 1000, firstAudioAt: 1300, home: 'participant' }]);
+    h.session.close();
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('a streamed piece is first heard at its first chunk said, and ends with its sentence', async () => {
+    const h = await opened(voice(), true);
+    h.session.speak(7, 'Good night.', [12, 23], 'en');
+    h.clock.advance(200);
+    h.tts.chunk(new Float32Array(24000).fill(0.1));
+    h.clock.advance(100);
+    h.tts.chunk();
+    expect(audio(h.log)).toHaveLength(2);
+    expect(h.of('speechPiece')).toEqual([]);
+    h.tts.finish();
+    await flush();
+    expect(h.of('speechPiece')).toEqual([{ ref: 7, range: [12, 23], receivedAt: 0, freeAt: 0, completeAt: 0, firstAudioAt: 200 }]);
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('a piece queued behind another is free only when the other ended', async () => {
+    const h = await opened();
+    h.session.speak(1, 'One.', [0, 4], 'en');
+    h.clock.advance(100);
+    h.session.speak(2, 'Two.', [0, 4], 'en');
+    h.clock.advance(400);
+    h.tts.say();
+    await flush();
+    h.clock.advance(200);
+    h.tts.say();
+    await flush();
+    expect(h.of('speechPiece')[1]).toEqual({ ref: 2, range: [0, 4], receivedAt: 100, freeAt: 500, completeAt: 500, firstAudioAt: 700 });
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('a piece with no sound has no firstAudioAt', async () => {
+    const h = await opened();
+    h.session.speak(1, 'One. Two.', [0, 9], 'en');
+    h.tts.failSpeech('no');
+    await flush();
+    h.tts.say(new Float32Array(0));
+    await flush();
+    expect(h.of('speechPiece')).toEqual([
+      { ref: 1, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 },
+      { ref: 1, range: [5, 9], receivedAt: 0, freeAt: 0, completeAt: 0 },
+    ]);
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+
+  it('a dropped piece is not reported', async () => {
+    const h = await opened();
+    h.session.speak(1, 'One.', [0, 4], 'en');
+    h.session.setOn(false);
+    h.tts.say();
+    await flush();
+    expect(h.of('speechPiece')).toEqual([]);
+  });
+
+  it('a piece the socket closed over is reported once, even when its synthesis never settles', async () => {
+    const h = await opened();
+    h.tts.rejectsOnDispose = false;
+    h.session.speak(1, 'One. Two.', [0, 9], 'en');
+    h.tts.close();
+    h.tts.say();
+    await flush();
+    expect(h.of('speechPiece')).toEqual([{ ref: 1, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+    expect(checkSpeech(h.log)).toEqual([]);
+  });
+});

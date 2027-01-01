@@ -1287,3 +1287,38 @@ describe('speaker labels', () => {
     conformant(t.log, en);
   });
 });
+
+describe('the pieces its voice reports', () => {
+  it('reports each sentence once with its times', async () => {
+    const t = await open(config({ tts: TTS }), speaking);
+    t.asr.final('こんにちは');
+    t.clock.advance(700);
+    t.translation.answer('One. Two.');
+    await settle();
+    t.clock.advance(300);
+    t.tts.say();
+    await settle();
+    t.clock.advance(200);
+    t.tts.say();
+    await settle();
+    const { ref } = ofKind(t.log, 'audio')[0];
+    expect(ofKind(t.log, 'speechPiece')).toEqual([
+      { ref, range: [0, 4], receivedAt: 700, freeAt: 700, completeAt: 700, firstAudioAt: 1000 },
+      { ref, range: [5, 9], receivedAt: 700, freeAt: 1000, completeAt: 1000, firstAudioAt: 1200 },
+    ]);
+    conformant(t.log, speaking);
+  });
+
+  it('a piece the socket closed over is reported once, though its synthesis answers late', async () => {
+    const t = await open(config({ tts: TTS }), speaking);
+    t.tts.rejectsOnDispose = false;
+    t.asr.final('こんにちは');
+    t.translation.answer('One. Two.');
+    await settle();
+    t.tts.close();
+    t.tts.say();
+    await settle();
+    expect(ofKind(t.log, 'speechPiece')).toEqual([{ ref: expect.any(Number), range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+    conformant(t.log, speaking);
+  });
+});

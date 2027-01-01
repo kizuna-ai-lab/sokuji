@@ -1,4 +1,4 @@
-import { SAMPLE_RATE, type TextRange } from '../../contract/adapter';
+import { SAMPLE_RATE, type SpeechPiece, type TextRange } from '../../contract/adapter';
 import type { Clock } from '../../contract/clock';
 import { describeCause } from '../../diagnostics/describeCause';
 import { getManifestEntry } from '../modelManifest';
@@ -65,6 +65,39 @@ export interface SpeechEmit {
   frame?(direction: 'in' | 'out', type: string, payload: Record<string, unknown>): void;
 }
 
+/** One sentence's times and its range in the text handed over; which row and whose it is are the caller's. */
+export type SpokenPiece = Omit<SpeechPiece, 'ref' | 'voice'>;
+
+/**
+ * Times the sentences of one translation, each a piece, and reports each once, when it ends. One that is never ended
+ * (the session stopped, or speech was switched off) is not reported. When the engine dies its caller ends the piece
+ * being made: nothing guarantees the synthesis itself ever settles.
+ */
+export class SpokenPieces {
+  private piece: SpokenPiece | null = null;
+
+  /** `receivedAt`: when the translation was handed to the voice, clock ms. */
+  constructor(private readonly clock: Clock, private readonly receivedAt: number, private readonly report: (piece: SpokenPiece) => void) {}
+
+  /** The engine is asked for the next sentence, whole. */
+  begin(range?: TextRange): void {
+    const now = this.clock.now();
+    this.piece = { ...(range ? { range } : {}), receivedAt: this.receivedAt, freeAt: now, completeAt: now };
+  }
+
+  /** Audio of the sentence is being said. */
+  heard(): void {
+    if (this.piece) this.piece.firstAudioAt ??= this.clock.now();
+  }
+
+  /** The sentence is done, or has failed. */
+  end(): void {
+    const { piece } = this;
+    this.piece = null;
+    if (piece) this.report(piece);
+  }
+}
+
 /**
  * The sentence's exact UTF-16 range in `text`, and where the next sentence's
  * search should resume: `indexOf(sentence, searchFrom)` — or, on a miss, no
@@ -86,6 +119,7 @@ export async function speakTranslation(
   emit: SpeechEmit,
   isEnded: () => boolean,
   clock: Clock,
+  pieces?: SpokenPieces,
 ): Promise<void> {
   const sentences = splitSentences(text, lang);
   // Today's client tells an Edge model apart by the manifest alone (LocalInferenceClient.ts ~1211-1212).
@@ -110,6 +144,7 @@ export async function speakTranslation(
 
     emit.frame?.('out', 'local.tts.sentence.start', { sentenceIndex: i, sentenceCount: sentences.length, text: sentence });
     const sentenceStart = clock.now();
+    pieces?.begin(range);
 
     let pcm: Int16Array;
     try {
@@ -120,6 +155,7 @@ export async function speakTranslation(
       if (isEnded()) return; // abandoned while synthesizing: its failure is nobody's news
       emit.frame?.('in', 'local.tts.error', { error: error instanceof Error ? error.message : String(error), sentenceIndex: i });
       emit.degraded(`a sentence could not be spoken: ${describeCause(error)}`, error);
+      pieces?.end();
       continue;
     }
     if (isEnded()) return; // abandoned while synthesizing: a late answer is not spoken
@@ -132,7 +168,9 @@ export async function speakTranslation(
       audioDurationMs: Math.round((pcm.length / SAMPLE_RATE) * 1000),
     });
     // Outside the try: a throwing consumer is a delivery fault, not a synthesis failure.
+    if (pcm.length > 0) pieces?.heard();
     emit.audio(pcm, range);
+    pieces?.end();
   }
 
   emit.frame?.('in', 'local.tts.end', { sentenceCount: sentences.length, durationMs: clock.now() - ttsStart });

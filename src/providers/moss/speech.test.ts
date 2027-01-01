@@ -358,3 +358,86 @@ describe('when MOSS does not read', () => {
     s.close();
   });
 });
+
+describe('the pieces it reports', () => {
+  const pieces = () => of('speechPiece').map((e) => e.payload);
+  /** MOSS answers a request with this much audio and is done. */
+  const answer = async (ask: Ask, ms = 100) => {
+    ask.begin();
+    await flush();
+    ask.audio(ms);
+    ask.end();
+    await flush();
+  };
+
+  it('reports one piece with its times', async () => {
+    const s = start();
+    clock.advance(1000);
+    s.speak(1, 'Hello', [0, 5], 'en');
+    clock.advance(200);
+    s.speak(1, ' there.', [5, 12], 'en');
+    asks[0].begin();
+    await flush();
+    clock.advance(300);
+    asks[0].audio(100);
+    await flush();
+    expect(pieces()).toEqual([]);
+    clock.advance(100);
+    asks[0].end();
+    await flush();
+    expect(pieces()).toEqual([{ ref: 1, range: [0, 12], receivedAt: 1000, freeAt: 1200, completeAt: 1200, firstAudioAt: 1500 }]);
+    s.close();
+  });
+
+  it('a piece queued behind another is free only when the other ended', async () => {
+    const s = start();
+    // Two requests are open at once: the third sentence is the one that waits.
+    s.speak(1, 'One. Two. Three.', [0, 16], 'en');
+    clock.advance(500);
+    await answer(asks[0]);
+    await answer(asks[1]);
+    clock.advance(100);
+    await answer(asks[2]);
+    expect(pieces()[2]).toEqual({ ref: 1, range: [9, 16], receivedAt: 0, freeAt: 500, completeAt: 0, firstAudioAt: 600 });
+    s.close();
+  });
+
+  it('a sentence whose audio came early is first heard when the one before it has been read', async () => {
+    const s = start();
+    s.speak(1, 'One. Two.', [0, 9], 'en');
+    clock.advance(100);
+    await answer(asks[1]);
+    clock.advance(400);
+    await answer(asks[0]);
+    expect(pieces().map((p) => p.firstAudioAt)).toEqual([500, 500]);
+    s.close();
+  });
+
+  it('a piece with no sound has no firstAudioAt', async () => {
+    const s = start();
+    s.speak(1, 'One.', [0, 4], 'en', 'participant');
+    asks[0].answer(503);
+    await flush();
+    clock.advance(800);
+    await flush();
+    asks[1].answer(503);
+    await flush();
+    // Tried twice, reported once, from the first request.
+    expect(pieces()).toEqual([{ ref: 1, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0, home: 'participant' }]);
+    s.close();
+  });
+
+  it('a dropped piece is not reported', async () => {
+    const s = start();
+    s.speak(1, 'One. Two.', [0, 9], 'en');
+    asks[0].begin();
+    await flush();
+    asks[0].audio(100);
+    await flush();
+    s.setOn(false);
+    await flush();
+    expect(of('audio')).toHaveLength(1);
+    expect(pieces()).toEqual([]);
+    s.close();
+  });
+});

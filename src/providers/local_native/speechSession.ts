@@ -16,7 +16,7 @@ import type { LegName } from '../../lib/conversation/types';
 import { describeCause } from '../../lib/diagnostics/describeCause';
 import type { NativeHost } from '../../lib/local-inference/native/nativeModels';
 import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
-import { ttsMissing, type TtsUnavailableCode } from '../../lib/local-inference/sessions/speech';
+import { SpokenPieces, ttsMissing, type TtsUnavailableCode } from '../../lib/local-inference/sessions/speech';
 import type { LocalNativeConfig } from './config';
 import type { NativeTtsLike, NativeTtsReady } from './engines';
 import { speakNative } from './speech';
@@ -31,8 +31,8 @@ export type NativeSpeechConfig = NativeVoiceConfig | NativeSpeechOff;
 
 const isOff = (config: NativeSpeechConfig): config is NativeSpeechOff => 'off' in config;
 
-/** One stretch of a row's translation waiting to be read. */
-interface Job { ref: Ref; text: string; span: TextRange; language: string; home?: LegName }
+/** One stretch of a row's translation waiting to be read. `at`: when it was handed over, clock ms. */
+interface Job { ref: Ref; text: string; span: TextRange; language: string; home?: LegName; at: number }
 
 const shift = (range: TextRange, by: number): TextRange => [range[0] + by, range[1] + by];
 
@@ -76,6 +76,8 @@ export function startNativeSpeech(
   let epoch = 0;
   let queue: Job[] = [];
   let reading = false;
+  /** The pieces of the stretch being read. */
+  let making: SpokenPieces | null = null;
   /** Settles when the session closes or its voice is gone: nothing guarantees the sidecar settles what it was synthesizing. */
   let settleOver: () => void = () => {};
   const over = new Promise<void>((resolve) => { settleOver = resolve; });
@@ -95,16 +97,24 @@ export function startNativeSpeech(
     settleOver();
     dispose();
     events.degraded({ code: 'tts_degraded', message, ...(cause === undefined ? {} : { ...refusalParams(cause), cause }) });
+    // After what was lost is said: the sentence being made ends here, whether or not its synthesis ever settles.
+    making?.end();
   };
 
   /** Reads one stretch. Resolves when its last sentence has settled, or at once when the session is over. */
-  const read = async ({ ref, text, span, language, home }: Job): Promise<void> => {
+  const read = async ({ ref, text, span, language, home, at }: Job): Promise<void> => {
     if (language !== target) {
       frame('out', 'local.native.tts.skipped', { language, target, reason: 'The voice loads one language: the leg\'s target.' });
       return;
     }
     const mine = epoch;
     const stale = () => closed || gone || epoch !== mine;
+    // Not `stale()`: the sentence the voice died over ended, in failure. One let go by the switch is not said.
+    const pieces = new SpokenPieces(clock, at, ({ range, ...times }) => {
+      if (closed || epoch !== mine) return;
+      events.speechPiece?.({ ref, ...(range ? { range: shift(range, span[0]) } : {}), ...times, ...(home ? { home } : {}) });
+    });
+    making = pieces;
     const spoken = speakNative(
       tts,
       text,
@@ -129,10 +139,15 @@ export function startNativeSpeech(
       },
       stale,
       clock,
+      pieces,
     );
     // A failure after the session is over is nobody's news.
     spoken.catch(() => {});
-    await Promise.race([spoken, over]);
+    try {
+      await Promise.race([spoken, over]);
+    } finally {
+      making = null;
+    }
   };
 
   /** One stretch at a time, in order: the sidecar takes one synthesis at a time. */
@@ -209,7 +224,7 @@ export function startNativeSpeech(
     open: () => (opening ??= open().catch((error: unknown) => lost(`TTS unavailable, continuing without it: ${describeCause(error)}`, error))),
     speak(ref, text, span, language, home) {
       if (closed || gone || !on) return;
-      queue.push({ ref, text, span, language, ...(home ? { home } : {}) });
+      queue.push({ ref, text, span, language, ...(home ? { home } : {}), at: clock.now() });
       void drain();
     },
     // A row's stretches are read as they come and nothing is held back for its end.

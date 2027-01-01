@@ -76,6 +76,8 @@ describe('LegSpeech', () => {
     const ranges = home.log.filter((e) => e.kind === 'speechRanges').map((e) => e.payload as { ref: number; ranges: unknown[] });
     expect(ranges).toHaveLength(1);
     expect(ranges[0].ref).toBe(7);
+    expect(kinds('speechPiece')).toHaveLength(0);
+    expect(home.log.filter((e) => e.kind === 'speechPiece').map((e) => e.payload)).toEqual([{ ref: 7, range: [0, 5], voice: 'speaker', receivedAt: 0, freeAt: 0, completeAt: 0, firstAudioAt: 0 }]);
     // This leg's own chunk afterwards stays on its own log, unnamed.
     speech.speak(8, 'Adiós.', [0, 6], 'es');
     tts().receive(JSON.stringify({ stream_id: 'utt-1-2', audio: b64(2400) }));

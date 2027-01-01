@@ -313,6 +313,9 @@ describe('a leg of three units: one numbering of the leg\'s rows (spec §4.4)', 
     h.voice.voices[0].events.speechRanges({ ref: 2, ranges: [{ index: 0, range: [0, 6] }] });
     expect(h.of('audio')).toEqual([expect.objectContaining({ ref: 2, range: [0, 6] })]);
     expect(h.of('speechRanges')).toEqual([{ ref: 2, ranges: [{ index: 0, range: [0, 6] }] }]);
+    const piece = { ref: 2, range: [0, 6] as [number, number], receivedAt: 1, freeAt: 1, completeAt: 2 };
+    h.voice.voices[0].events.speechPiece!(piece);
+    expect(h.of('speechPiece')).toEqual([piece]);
     // One counter of audio entries per row, by the leg's ref.
     expect(h.voice.voices[0].request.counts).toEqual(new Map([[2, 1]]));
   });
@@ -449,6 +452,7 @@ describe('a leg of three units: a unit that transcribes emits no translation', (
     await h.starting;
     h.heard().audio({ pcm: new Int16Array(2), ref: 1 });
     h.heard().speechRanges({ ref: 1, ranges: [] });
+    h.heard().speechPiece!({ ref: 1, receivedAt: 0, freeAt: 0, completeAt: 0 });
     expect(h.rec.log).toEqual([{ kind: 'frame', payload: { direction: 'in', type: 'composite.unexpected_audio', payload: { event: 'audio' } } }]);
   });
 });

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { hasWords, SentenceGatherer, type Sentence } from './sentences';
 
-const stretch = (text: string, at: number, o: Partial<Sentence> = {}): Sentence => ({ ref: 1, text, span: [at, at + text.length], language: 'en', ...o });
+const stretch = (text: string, at: number, o: Partial<Sentence> = {}): Sentence => ({ ref: 1, text, span: [at, at + text.length], language: 'en', receivedAt: 0, ...o });
 const brief = (all: Sentence[]) => all.map((s) => [s.text, ...s.span]);
 
 describe('gathering sentences', () => {
@@ -40,6 +40,19 @@ describe('gathering sentences', () => {
     const g = new SentenceGatherer();
     g.add(stretch('Done. ', 0));
     expect(g.isOpen()).toBe(false);
+  });
+
+  it('says when the first characters of each sentence came, leading spaces apart', () => {
+    const at = (text: string, from: number, receivedAt: number) => stretch(text, from, { receivedAt });
+    const when = (all: Sentence[]) => all.map((s) => [s.text, s.receivedAt]);
+    const g = new SentenceGatherer();
+    g.add(at('Hello', 0, 100));
+    expect(when(g.add(at(' there. How', 5, 200)))).toEqual([['Hello there.', 100]]);
+    expect(when(g.add(at(' are you? ', 16, 300)))).toEqual([[' How are you?', 200]]);
+    expect(when(g.add(at('It costs 3.', 26, 900)))).toEqual([]);
+    // The stretch that shows "3." ended the sentence begins the next one.
+    expect(when(g.add(at(' Next', 37, 1000)))).toEqual([[' It costs 3.', 900]]);
+    expect(when(g.flush())).toEqual([[' Next', 1000]]);
   });
 
   it('knows what has nothing to read', () => {

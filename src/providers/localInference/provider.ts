@@ -5,7 +5,7 @@ import type { Provider } from '../../lib/provider/types';
 import type { AdmittedConfigs, ProviderRefusal } from '../../lib/run/types';
 import { createLocalInferenceAdapter, type LocalCredentials } from './adapter';
 import { checkLocalInference } from './check';
-import { admitLocalInference, buildLocalInference, describeLocalInference, localModelsOf, type LocalInferenceConfig } from './config';
+import { admitLocalInference, appCutsFor, buildLocalInference, describeLocalInference, localModelsOf, localStagesFor, type LocalInferenceConfig } from './config';
 import { LocalInferenceEngine } from './LocalInferenceEngine';
 import { LocalInferenceEngineSummary } from './LocalInferenceEngineSummary';
 import { LocalInferenceVoiceSummary } from './LocalInferenceVoiceSummary';
@@ -73,6 +73,7 @@ export const localInferenceProvider: Provider<LocalInferenceSettings, LocalCrede
       textInput: () => true,
       boundaries: () => 'provider',
       turns: () => ['auto', 'manual'],
+      appCuts: (s, direction, shared) => appCutsFor(direction, s, localStagesFor(shared), shared.localModels),
       build: buildLocalInference,
       describe: describeLocalInference,
       start: adapter.start,

@@ -22,6 +22,8 @@ export class ResourceStack {
   private readonly entries: Entry[] = [];
   private unwinding: Promise<void> | null = null;
   private abandoned = false;
+  /** The releases `abandon()` started that have not finished. */
+  private readonly fired = new Set<Promise<void>>();
 
   constructor(
     private readonly clock: Clock,
@@ -60,18 +62,27 @@ export class ResourceStack {
    * `pagehide`: fires every remaining release now, last pushed first, without
    * awaiting any — a release that awaits the network must not hold back the
    * ones below it. The stack counts as unwound: a later `defer` runs at once.
+   * Resolves once all of them have finished, and the one an unwind had under
+   * way; nothing bounds it here, so a release that hangs holds it open.
    */
-  abandon(): void {
+  abandon(): Promise<void> {
     this.abandoned = true;
     this.unwinding ??= Promise.resolve();
     for (let entry = this.entries.pop(); entry; entry = this.entries.pop()) this.fireNow(entry);
+    return this.allReleased(this.unwinding);
   }
 
-  /** Starts `entry`'s release now, on this stack; a throw or a rejection is reported, never awaited. */
+  private async allReleased(unwinding: Promise<void>): Promise<void> {
+    await unwinding;
+    while (this.fired.size > 0) await Promise.all(this.fired);
+  }
+
+  /** Starts `entry`'s release now, on this stack; a throw or a rejection is reported, and holds back no other release. */
   private fireNow(entry: Entry): void {
     const fail = (error: unknown) => this.onFailure({ name: entry.name, message: describeCause(error) });
     try {
-      void Promise.resolve(entry.release()).catch(fail);
+      const release: Promise<void> = Promise.resolve(entry.release()).catch(fail).then(() => { this.fired.delete(release); });
+      this.fired.add(release);
     } catch (error) {
       fail(error);
     }

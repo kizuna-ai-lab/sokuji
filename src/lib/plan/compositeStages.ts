@@ -335,6 +335,7 @@ class StagedLeg {
       lateSpeech: () => { if (live()) this.unexpectedTranslation('lateSpeech'); },
       audio: (e) => { if (live()) out.audio(e); },
       speechRanges: (e) => { if (live()) out.speechRanges(e); },
+      speechPiece: (e) => { if (live()) out.speechPiece?.(e); },
       closed: (e) => {
         if (!live()) return;
         ending();
