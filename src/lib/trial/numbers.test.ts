@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fixture, recordingWith, type FixtureName } from './fixtures/load';
 import { numbersOf } from './numbers';
 import { buildTimeline } from './timeline';
-import type { Try } from './types';
+import type { HeardClip, TraceEntry, Try } from './types';
 
 const of = (name: FixtureName, change: (t: Try) => Partial<Try> = () => ({})) => {
   const f = fixture(name);
@@ -89,8 +89,8 @@ describe('numbersOf', () => {
     const holds = (all: { from: number; to: number; said: { to: number; heard?: number }[] }[]) => {
       const f = fixture('push-to-talk');
       const at = (ms: number) => f.try.startedAt - f.try.chunkMs + ms;
-      const trace: Try['trace'] = [];
-      const heard: Try['heard'] = [];
+      const trace: TraceEntry[] = [];
+      const heard: HeardClip[] = [];
       const sound: [number, number][] = [];
       let ref = 0;
       for (const { from, said } of all) {
@@ -99,7 +99,7 @@ describe('numbersOf', () => {
           const [source, translation, origin] = [++ref, ++ref, `o${ref}`];
           const text = fromMs === undefined ? 'um' : 'One.';
           const end = [{ at: 0, len: text.length, startAt: at(startMs), endAt: at(to) }];
-          const add = (ms: number, kind: string, payload: object) => trace.push({ at: at(ms), leg: 'speaker', kind, payload } as Try['trace'][number]);
+          const add = (ms: number, kind: string, payload: object) => trace.push({ at: at(ms), leg: 'speaker', kind, payload } as TraceEntry);
           add(to, 'segmentOpened', { ref: source, side: 'source', origin });
           add(to, 'segmentText', { ref: source, text, heard: { pieces: end, stableLen: text.length } });
           add(to + 50, 'segmentClosed', { ref: source, origin });
