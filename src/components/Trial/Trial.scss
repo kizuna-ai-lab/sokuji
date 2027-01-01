@@ -1,0 +1,334 @@
+@use '../../styles/tokens' as tk;
+@use '../Settings/shared/variables' as vars;
+
+// The Trial tab of Session and audio: one timeline of what was said, who had it, and what was heard. Type and controls
+// are the settings page's.
+
+// The timeline's colours by role. What a setting can change is the one warm colour, told by the legend in words too.
+$said: tk.$color-waveform-speaker;
+$heard: vars.$color-primary;
+$work: color-mix(in srgb, vars.$text-muted 60%, vars.$bg-surface);
+$tunable: vars.$color-recommended;
+// The column of names; NAME_WIDTH in useTimelineScale.ts.
+$lane-name: 140px;
+
+.config-section.trial-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.trial-controls, .trial-try { display: flex; flex-direction: column; gap: 8px; }
+.trial-try { padding-top: 12px; border-top: 1px solid vars.$border-subtle; }
+.trial-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.trial-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 4px 11px;
+  border: 1px solid vars.$border-default;
+  border-radius: vars.$radius-md;
+  background: vars.$bg-control;
+  color: vars.$text-primary;
+  font-size: 12px;
+  cursor: pointer;
+  svg { flex: none; }
+  &:hover:not(:disabled) { background: vars.$bg-hover; }
+  &:disabled { @include vars.disabled-state; }
+  &:focus-visible { @include vars.focus-ring; }
+  &--main {
+    border-color: vars.$color-primary-fill;
+    background: vars.$color-primary-fill;
+    color: vars.$color-on-primary;
+    &:hover:not(:disabled) { background: vars.$color-primary-fill-hover; }
+  }
+  // A hold on a touch screen neither scrolls nor opens a menu.
+  &--hold { touch-action: none; user-select: none; }
+  &--hold.is-held { border-color: vars.$color-primary; background: color-mix(in srgb, vars.$color-primary 18%, vars.$bg-control); }
+}
+
+.trial-hint, .trial-foot { margin: 0; font-size: 12px; line-height: 1.5; color: vars.$text-muted; }
+
+.trial-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 13px;
+  &__recording { width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; background: vars.$color-error; }
+  &__busy { flex: none; color: vars.$text-muted; animation: trial-spin 1.2s linear infinite; }
+  &__time { color: vars.$text-tertiary; font-variant-numeric: tabular-nums; }
+  &__time--soon { color: vars.$color-warning; }
+}
+@keyframes trial-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .trial-status__busy { animation: none; } }
+
+.trial-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: vars.$text-secondary;
+  svg { flex: none; margin-top: 2px; }
+  > span { min-width: 0; }
+  &--error { color: vars.$color-error; }
+  .trial-link { flex: none; }
+}
+
+.trial-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: vars.$color-primary;
+  font-size: 12px;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  svg { flex: none; }
+  &:focus-visible { @include vars.focus-ring; }
+}
+
+.trial-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  &__numbers { flex: 1; min-width: 0; margin: 0; padding-top: 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  strong { font-weight: vars.$weight-semibold; }
+}
+
+// ---- The timeline ----
+
+// Time runs from left to right in every language.
+.trial-timeline { display: flex; flex-direction: column; gap: 8px; min-width: 0; direction: ltr; }
+.trial-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 2px; }
+.trial-grid { display: flex; flex-direction: column; gap: 4px; width: calc(#{$lane-name} + var(--trial-drawn)); }
+
+.trial-lane {
+  display: flex;
+  &__name {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    display: flex;
+    flex: none;
+    align-items: center;
+    box-sizing: border-box;
+    width: $lane-name;
+    padding-right: 8px;
+    background: vars.$bg-page;
+    font-size: 12px;
+    line-height: 1.2;
+    color: vars.$text-secondary;
+  }
+  &__track {
+    position: relative;
+    flex: none;
+    width: var(--trial-drawn);
+    height: 24px;
+    overflow: hidden;
+    background: vars.$bg-surface;
+  }
+  &--speech &__track, &--heard &__track { height: 52px; }
+}
+
+.trial-axis .trial-lane__track { height: 18px; background: none; }
+.trial-axis .trial-lane__track span { position: absolute; font-size: 11px; line-height: 18px; color: vars.$text-muted; font-variant-numeric: tabular-nums; }
+
+// Names above the lanes, staying in view while the lanes scroll under them.
+.trial-timeline--narrow {
+  .trial-grid { width: var(--trial-drawn); gap: 6px; }
+  .trial-lane { flex-direction: column; }
+  .trial-lane__name { align-self: flex-start; width: auto; min-height: 16px; padding-bottom: 2px; }
+  .trial-axis .trial-lane__name { display: none; }
+}
+
+.trial-wave {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  pointer-events: none;
+  &--said { fill: $said; }
+  &--heard { fill: $heard; }
+  &--original { fill: color-mix(in srgb, $said 55%, vars.$bg-surface); }
+  &--before { fill: color-mix(in srgb, $heard 50%, vars.$bg-surface); }
+}
+
+.trial-held { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, $said 16%, transparent); }
+
+.trial-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  min-width: 2px;
+  padding: 0;
+  border: none;
+  // A seam between two that touch, the lane's own colour.
+  border-right: 1px solid vars.$bg-surface;
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 11px;
+  line-height: 24px;
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  // The page's own colour reads on each of the fills in both schemes.
+  color: vars.$bg-page;
+  cursor: pointer;
+  &--work { background: $work; color: vars.$text-primary; }
+  &--tunable { background: $tunable; }
+  &--heard { background: $heard; }
+  &--text { background: color-mix(in srgb, $heard 38%, vars.$bg-surface); color: vars.$text-primary; }
+  &--original { background: color-mix(in srgb, $said 55%, vars.$bg-surface); }
+  &--before { background: color-mix(in srgb, $heard 50%, vars.$bg-surface); cursor: default; }
+  &--sound { background: transparent; border-right: none; }
+  &:hover { filter: brightness(1.12); }
+  &--sound:hover { background: color-mix(in srgb, $heard 14%, transparent); filter: none; }
+  &[aria-pressed='true'] { outline: 2px solid vars.$text-primary; outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: -2px; z-index: 2; }
+  > span { display: block; overflow: hidden; padding: 0 2px; }
+  &__tick { position: absolute; top: 0; bottom: 0; width: 2px; background: vars.$text-primary; }
+}
+
+// A cut: a line through the sound, with room around it to click.
+.trial-cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 15px;
+  margin-left: -7px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  &::before { content: ''; position: absolute; top: 0; bottom: 0; left: 6px; border-left: 3px solid vars.$text-secondary; }
+  &--tunable::before { border-left-color: $tunable; }
+  &--about::before { border-left-style: dashed; }
+  &--release::before { border-left: 2px solid vars.$text-primary; }
+  &:hover { background: color-mix(in srgb, vars.$overlay-fg 10%, transparent); }
+  &[aria-pressed='true'] { outline: 2px solid vars.$text-primary; outline-offset: -2px; }
+  &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: -2px; }
+}
+
+// ---- The whole recording above it ----
+
+.trial-overview {
+  position: relative;
+  height: 32px;
+  margin-top: 20px;
+  background: vars.$bg-surface;
+  &__sound { position: absolute; inset: 0; overflow: hidden; opacity: 0.6; }
+  &__view {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    box-sizing: border-box;
+    border: 1px solid vars.$text-secondary;
+    border-radius: 3px;
+    background: color-mix(in srgb, vars.$overlay-fg 8%, transparent);
+    pointer-events: none;
+  }
+  // The strip itself is the slider: nothing of the browser's is drawn.
+  &__place {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    appearance: none;
+    background: none;
+    cursor: pointer;
+    &::-webkit-slider-thumb { appearance: none; width: 1px; height: 32px; background: transparent; }
+    &::-moz-range-thumb { width: 1px; height: 32px; border: none; background: transparent; }
+    &:focus-visible { @include vars.focus-ring; }
+  }
+  &__wait {
+    position: absolute;
+    top: -18px;
+    bottom: 0;
+    width: 1px;
+    padding: 0;
+    border: none;
+    background: vars.$text-secondary;
+    cursor: pointer;
+    // A line is thin to hit.
+    &::before { content: ''; position: absolute; inset: 0 -6px; }
+    span {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0 4px;
+      border-radius: 3px;
+      background: $work;
+      color: vars.$text-primary;
+      font-size: 11px;
+      line-height: 16px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    // Without a number it stays below the numbers of the others.
+    &--plain { top: 0; }
+    &--tunable { background: $tunable; span { background: $tunable; color: vars.$bg-page; } }
+    &:hover span { filter: brightness(1.12); }
+    &:focus-visible { outline: 2px solid vars.$color-primary; outline-offset: 2px; }
+  }
+}
+
+// ---- What it says ----
+
+.trial-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: vars.$text-muted;
+  &:empty { display: none; }
+  li { display: inline-flex; align-items: center; gap: 6px; }
+  &__box { width: 14px; height: 10px; border-radius: 2px; }
+  &__box--tunable { background: $tunable; }
+  &__box--held { background: color-mix(in srgb, $said 30%, transparent); }
+  &__box--original { background: color-mix(in srgb, $said 55%, vars.$bg-surface); }
+  &__line { height: 14px; border-left: 3px solid vars.$text-secondary; }
+  &__line--tunable { border-left-color: $tunable; }
+  &__line--about { border-left-style: dashed; }
+  &__line--release { border-left: 2px solid vars.$text-primary; }
+}
+
+.trial-detail {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  // As tall as most answers are, so that picking a block does not move the page.
+  min-height: 84px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 1px solid vars.$border-subtle;
+  border-radius: vars.$radius-lg;
+  background: vars.$bg-surface;
+  p { margin: 0; }
+  &__title { font-size: 13px; font-weight: vars.$weight-semibold; }
+  &__why { font-size: 12px; color: vars.$text-tertiary; }
+  &__text { align-self: stretch; font-size: 13px; color: vars.$text-secondary; overflow-wrap: anywhere; }
+  .trial-link { margin-top: 4px; }
+}

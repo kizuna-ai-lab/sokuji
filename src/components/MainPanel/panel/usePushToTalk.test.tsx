@@ -247,4 +247,21 @@ describe('usePushToTalk', () => {
     expect(press).toHaveBeenCalledTimes(2);
     act(() => { fireEvent.keyUp(window, { code: 'Space' }); });
   });
+
+  it('a hold on the settings page itself works there, and not under History', () => {
+    const press = vi.fn();
+    const release = vi.fn();
+    useLayoutStore.setState({ showSettings: true, historyOpen: false });
+    try {
+      renderHook(() => usePushToTalk({ enabled: true, press, release, inSettings: true }));
+      act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+      act(() => { useLayoutStore.setState({ historyOpen: true }); });
+      expect(release).toHaveBeenCalledTimes(1);
+      act(() => { fireEvent.keyDown(window, { code: 'Space' }); });
+      expect(press).toHaveBeenCalledTimes(1);
+    } finally {
+      useLayoutStore.setState({ showSettings: false, historyOpen: false });
+    }
+  });
 });

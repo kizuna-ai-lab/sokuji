@@ -4,9 +4,10 @@
 // design, section 8). Two forms: on a desktop window at least 768 px wide the
 // navigation and the content side by side; in the extension and in narrower
 // windows the category list first, then one category at a time.
-import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ALargeSmall, AudioLines, BookA, ChevronLeft, HardDrive, History, KeyRound, Lock, Search, Settings, type LucideIcon } from 'lucide-react';
+import { occupied } from '../../app/occupied';
 import { useSessionLocked } from '../../app/useRun';
 import useSettingsStore, { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isExtension } from '../../utils/environment';
@@ -80,6 +81,8 @@ const isVisibleDialogOpen = (): boolean => {
 export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose(): void; bodies?: CategoryBodies }): React.JSX.Element {
   const { t } = useTranslation();
   const locked = useSessionLocked();
+  // What locks them: a session, or a try of the latency trial.
+  const byTrial = useSyncExternalStore(occupied.subscribe, occupied.get) === 'trial';
   const root = useRef<HTMLDivElement>(null);
   const wide = useWideForm(root);
   const target = useSettingsNavigationTarget();
@@ -235,7 +238,9 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
     <div ref={root} className={`settings-page ${wide ? 'settings-page--wide' : 'settings-page--narrow'}`} data-testid="settings-page">
       {locked && (
         <div className="settings-page__locked" role="status">
-          {t('settingsPage.lockedLine', 'A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.')}
+          {byTrial
+            ? t('trial.lockedLine', 'A trial is running. Languages, the line-up, the word list, models and keys are locked until it ends. Leaving Session and audio stops it.')
+            : t('settingsPage.lockedLine', 'A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.')}
         </div>
       )}
       {wide ? (

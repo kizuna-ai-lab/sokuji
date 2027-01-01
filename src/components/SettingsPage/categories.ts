@@ -8,8 +8,8 @@ import { allCaps } from '../../lib/lineup/catalog';
 import { accountAnchor, accountKeyOf, providerOfTarget } from './accountRows';
 
 export type CategoryId = 'lineup' | 'words' | 'accounts' | 'models' | 'display' | 'history' | 'general';
-/** The two tabs under the session's languages (owner, 2026-12-08): the line-up of services, and the audio. */
-export type SessionTab = 'lineup' | 'audio';
+/** The tabs under the session's languages (owner, 2026-12-08): the line-up of services, the audio, and the latency trial. */
+export type SessionTab = 'lineup' | 'audio' | 'trial';
 
 export interface Category {
   id: CategoryId;
@@ -34,7 +34,7 @@ const category = (c: Omit<Category, 'titleKey' | 'wordsKey'>): Category => ({
 
 export const CATEGORIES: readonly Category[] = [
   // One category for the session and its audio (owner, 2026-12-08): the line-up is locked during a session, the audio mostly not.
-  category({ id: 'lineup', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio', 'hallucination', 'silence', 'webgpu', 'speaker labels', 'optimize', 'polish'], nameKeys: () => ['settings.sonioxSpeakerLabels', 'simpleConfig.optimizeSpeech', 'settingsPage.lineup.stages.optimize'], lockedInSession: 'partly', shown: () => true }),
+  category({ id: 'lineup', words: ['language', 'languages', 'speech mode', 'push to talk', 'transcription', 'translation', 'speech', 'voice', 'provider', 'model', 'line-up', 'microphone', 'noise suppression', 'echo', 'speaker', 'headphones', 'monitor', 'passthrough', 'virtual microphone', 'system audio', 'audio', 'hallucination', 'silence', 'webgpu', 'speaker labels', 'optimize', 'polish', 'latency', 'delay', 'trial'], nameKeys: () => ['settings.sonioxSpeakerLabels', 'simpleConfig.optimizeSpeech', 'settingsPage.lineup.stages.optimize'], lockedInSession: 'partly', shown: () => true }),
   // The app's one word list and the session background (spec §9); the extension has it too.
   category({ id: 'words', words: ['word list', 'terms', 'glossary', 'background'], lockedInSession: 'locked', shown: () => true }),
   // Every provider by the name the interface gives it: their keys and sign-ins are on this page.
@@ -116,6 +116,8 @@ const TARGETS: Record<string, Target> = {
   // The speed of the translated speech, and polishing: where a trial's hint leads.
   'speech-speed': { category: 'lineup', tab: 'audio', anchor: 'speech-speed', fallback: 'speech' },
   'lineup-optimize': { category: 'lineup', tab: 'lineup', anchor: 'lineup-optimize', fallback: 'lineup-translation' },
+  // The latency trial: where its links beside the settings that change the delay lead.
+  trial: { category: 'lineup', tab: 'trial', anchor: 'trial' },
   // History and notes, and each notes switch: where the feature prompts lead (feature prompts design, 2026-12-01).
   history: { category: 'history', anchor: null },
   liveNotes: { category: 'history', anchor: 'live-notes' },

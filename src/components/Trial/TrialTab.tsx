@@ -1,0 +1,131 @@
+/**
+ * The Trial tab of Session and audio: say something once, and see on one timeline where the time went. It shows what
+ * the page's trial holds (`useTrial.ts`) and keeps nothing itself, so another tab can be opened meanwhile.
+ */
+import { ZoomIn, ZoomOut } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useStore } from 'zustand';
+import { getAppTrial } from '../../app/trial';
+import { realClock } from '../../lib/contract/clock';
+import { numbersOf } from '../../lib/trial/numbers';
+import type { Timeline as TrialTimeline } from '../../lib/trial/timeline';
+import type { Try } from '../../lib/trial/types';
+import { BlockDetail } from './BlockDetail';
+import { Timeline } from './Timeline';
+import { peaksOf } from './peaks';
+import { itemsOf } from './timelineItems';
+import { Note, TrialControls } from './TrialControls';
+import { TrialNotice } from './TrialNotice';
+import { timelineOf, tryBefore, useShownTry, useTrialState, useTrialView } from './useTrial';
+import { SPAN_MS } from './useTimelineScale';
+import { seconds } from './words';
+import './Trial.scss';
+
+export function TrialTab() {
+  const { t } = useTranslation();
+  const shown = useShownTry();
+  const lastEnd = useStore(getAppTrial().runner.state, (s) => (s.phase === 'idle' ? s.lastEnd : undefined));
+  // A start that failed made no try to carry its notice.
+  const failed = lastEnd && lastEnd.reason !== 'user' && lastEnd.notice !== shown?.t.notice ? lastEnd.notice : undefined;
+  return (
+    <div className="config-section trial-tab" id="trial-section">
+      <p className="settings-page__intro">{t('trial.intro', 'Say something once and see where the delay comes from. Then change a setting and run the same recording again.')}</p>
+      <TrialControls />
+      {failed && <TrialNotice notice={failed} />}
+      {/* No component is given the recording itself: React's development build reads every sample of a changed prop. */}
+      {shown && <TryView t={shown.t} running={shown.running} timeline={timelineOf(shown.t, shown.recording)} said={peaksOf(shown.recording)} />}
+      <p className="trial-foot">{t('trial.foot', 'Nobody in a meeting hears a trial. The recording stays in memory and is gone when the app closes. The delay your meeting app adds is not measured here.')}</p>
+    </div>
+  );
+}
+
+/** One try: its numbers, its timeline, and what was picked on it. */
+function TryView({ t: shown, running, timeline, said }: { t: Try; running: boolean; timeline: TrialTimeline; said: readonly number[] }) {
+  const { t } = useTranslation();
+  const { tries, recordings } = useTrialState();
+  const whole = useTrialView((s) => s.whole);
+  const [picked, setPicked] = useState<{ tryId: number; key: string } | null>(null);
+  const items = useMemo(() => itemsOf(timeline), [timeline]);
+  const last = tryBefore(shown, tries);
+  const lastRecording = last && recordings.find((r) => r.id === last.recordingId);
+  const before = useMemo(() => (last && lastRecording ? { t: last, timeline: timelineOf(last, lastRecording) } : null), [last, lastRecording]);
+  // The other scale: the whole of a short try is drawn larger than 30 s of it, the whole of a long one smaller.
+  const closer = whole === (Math.max(timeline.lengthMs, before?.timeline.lengthMs ?? 0) > SPAN_MS);
+  const key = picked?.tryId === shown.id ? picked.key : null;
+  const item = items.find((i) => i.key === key) ?? null;
+  const pick = useMemo(() => (next: string) => setPicked({ tryId: shown.id, key: next }), [shown.id]);
+  return (
+    <section className="trial-try">
+      <div className="trial-head">
+        <p className="trial-head__numbers" data-testid="trial-numbers">
+          <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
+          <NumbersLine timeline={timeline} t={shown} running={running} />
+        </p>
+        <button type="button" className="trial-btn" onClick={() => useTrialView.setState({ whole: !whole })}>
+          {closer ? <ZoomIn size={14} aria-hidden="true" /> : <ZoomOut size={14} aria-hidden="true" />}
+          {closer ? t('trial.zoomIn', 'Zoom in') : t('trial.zoomOut', 'Zoom out')}
+        </button>
+      </div>
+      {!running && <Doubts t={shown} />}
+      <Timeline t={shown} said={said} timeline={timeline} items={items} before={before} whole={whole}
+        nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs : null} picked={key} onPick={pick} />
+      <Legend timeline={timeline} t={shown} />
+      <BlockDetail t={shown} timeline={timeline} item={item} />
+    </section>
+  );
+}
+
+function NumbersLine({ timeline, t: { side }, running }: { timeline: TrialTimeline; t: Try; running: boolean }) {
+  const { t, i18n } = useTranslation();
+  const numbers = useMemo(() => numbersOf(timeline), [timeline]);
+  const heard = timeline.lanes.includes('heard');
+  const mine = side === 'speaker';
+  const n = (ms: number) => seconds(ms, i18n.language);
+  const { firstMs, averageMs, about, longestGapMs, afterReleaseMs, afterStopMs } = numbers;
+  const said: string[] = [];
+  if (firstMs !== null) said.push(heard ? t('trial.numbers.firstSound', 'first sound after {{n}} s', { n: n(firstMs) }) : t('trial.numbers.firstText', 'first text shown after {{n}} s', { n: n(firstMs) }));
+  if (averageMs !== null) {
+    if (heard) said.push(about ? t('trial.numbers.averageAbout', 'about {{n}} s on average until heard', { n: n(averageMs) }) : t('trial.numbers.average', '{{n}} s on average until heard', { n: n(averageMs) }));
+    else said.push(about ? t('trial.numbers.averageShownAbout', 'about {{n}} s on average until shown', { n: n(averageMs) }) : t('trial.numbers.averageShown', '{{n}} s on average until shown', { n: n(averageMs) }));
+  }
+  if (longestGapMs !== null) said.push(t('trial.numbers.gap', 'longest silence in between {{n}} s', { n: n(longestGapMs) }));
+  if (afterReleaseMs !== null) said.push(t('trial.numbers.afterRelease', '{{n}} s after you let go', { n: n(afterReleaseMs) }));
+  // Until the try is over, nobody has stopped.
+  if (afterStopMs !== null && !running) said.push(mine ? t('trial.numbers.afterStopMine', '{{n}} s more after you stop', { n: n(afterStopMs) }) : t('trial.numbers.afterStopTheirs', '{{n}} s more after they stop', { n: n(afterStopMs) }));
+  if (said.length > 0) return <>{said.join(t('trial.numbers.separator', ', '))}</>;
+  if (running) return <>{t('trial.numbers.nothingYet', 'nothing translated yet')}</>;
+  return <>{heard ? t('trial.numbers.noneHeard', 'No translation was heard, so there are no numbers.') : t('trial.numbers.noneShown', 'No translation was shown, so there are no numbers.')}</>;
+}
+
+/** What makes a finished try's numbers doubtful, or why it ended early. */
+function Doubts({ t: shown }: { t: Try }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {shown.notice && <TrialNotice notice={shown.notice} />}
+      {shown.end === 'failed' && !shown.notice && <Note tone="error">{t('trial.end.failed', 'The connection ended before the try was over. What came until then is shown.')}</Note>}
+      {shown.end === 'limit' && <Note tone="reason">{t('trial.end.limit', 'Not finished: two minutes after the recording the translation was still going on.')}</Note>}
+      {shown.disturbed === 'late' && <Note tone="reason">{t('trial.disturbed.late', 'Disturbed: this computer was busy, so the times may be wrong. Try again.')}</Note>}
+      {shown.disturbed === 'reconnect' && <Note tone="reason">{t('trial.disturbed.reconnect', 'Disturbed: the connection dropped and came back, so the times may be wrong. Try again.')}</Note>}
+    </>
+  );
+}
+
+/** The colours and lines in words, those that are there. */
+function Legend({ timeline: { blocks, cuts, held }, t: { plan } }: { timeline: TrialTimeline; t: Try }) {
+  const { t } = useTranslation();
+  const exact = cuts.some((c) => c.kind === 'service' && !c.about);
+  const about = cuts.some((c) => c.kind === 'service' && c.about);
+  const tunableCut = plan.tunes.includes('cut') ? ' trial-legend__line--tunable' : '';
+  return (
+    <ul className="trial-legend">
+      {blocks.some((b) => b.governs) && <li><i className="trial-legend__box trial-legend__box--tunable" aria-hidden="true" />{t('trial.tunable', 'A setting changes this wait')}</li>}
+      {exact && <li><i className={`trial-legend__line${tunableCut}`} aria-hidden="true" />{t('trial.legend.cut', 'The service cut here')}</li>}
+      {about && <li><i className={`trial-legend__line trial-legend__line--about${tunableCut}`} aria-hidden="true" />{t('trial.legend.cutAbout', 'The service cut about here')}</li>}
+      {cuts.some((c) => c.kind === 'release') && <li><i className="trial-legend__line trial-legend__line--release" aria-hidden="true" />{t('trial.legend.release', 'You let go')}</li>}
+      {held.length > 0 && <li><i className="trial-legend__box trial-legend__box--held" aria-hidden="true" />{t('trial.legend.held', 'You were holding')}</li>}
+      {blocks.some((b) => b.original) && <li><i className="trial-legend__box trial-legend__box--original" aria-hidden="true" />{t('trial.legend.original', 'Your own voice, not translated')}</li>}
+    </ul>
+  );
+}

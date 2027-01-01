@@ -32,8 +32,14 @@ import { prepareSpeechOptimize } from './loadStores';
 import { createBrowserNetwork } from './network';
 import { getAppSession, walletStaleAfter, type AppSession } from './session';
 
+/** What the sound of a recording depends on, in the order of its stamp. */
+const RECORDING_FACTS = ['language', 'source', 'noise-suppression', 'echo-cancellation'] as const;
+export type RecordingFact = (typeof RECORDING_FACTS)[number];
+
 export type TrialRefusal =
-  | { code: 'session' | 'muted' | 'transcribes-only' | 'face-to-face' | 'needs-presses' | 'stale-recording' }
+  | { code: 'session' | 'muted' | 'transcribes-only' | 'face-to-face' | 'needs-presses' }
+  /** `changed`: what is no longer as it was when the recording was made, the first of them. */
+  | { code: 'stale-recording'; changed: RecordingFact }
   | { code: 'start'; notice: Refusal };
 
 export interface AppTrial extends TrialSession {
@@ -49,7 +55,7 @@ const mutedOn = (side: LegName): boolean => {
   return side === 'speaker' ? isMicMuted : isParticipantMuted;
 };
 
-/** What the sound of a recording depends on: the language spoken, where it came from, and how the microphone was cleaned. */
+/** `RECORDING_FACTS` as they are now: the language spoken, where the sound comes from, and how the microphone is cleaned. */
 function stampOf(side: LegName): string {
   const audio = useAudioStore.getState();
   const found = planFromStores();
@@ -61,6 +67,12 @@ function stampOf(side: LegName): string {
       ? [audio.selectedInputDevice?.deviceId ?? null, audio.noiseSuppressionMode, audio.echoCancellationMode]
       : [audio.selectedParticipantSource?.deviceId ?? null]),
   ]);
+}
+
+/** The first fact in which two stamps differ; null: none. */
+function changedFact(before: string, now: string): RecordingFact | null {
+  const [was, is] = [before, now].map((stamp) => JSON.parse(stamp) as unknown[]);
+  return RECORDING_FACTS.find((_, i) => (was[i] ?? null) !== (is[i] ?? null)) ?? null;
 }
 
 function describeWith(routing: RoutingSource): (shape: RunShape, side: LegName) => TryPlan {
@@ -174,7 +186,8 @@ export function createAppTrial(session: AppSession): AppTrial {
     const { recording } = trial.state.getState();
     if (recording?.side !== side) return null;
     if (side === 'speaker' && useTurnModeStore.getState().turnMode !== 'auto' && recording.presses.length === 0) return { code: 'needs-presses' };
-    return stampOf(side) === recording.stamp ? null : { code: 'stale-recording' };
+    const changed = changedFact(recording.stamp, stampOf(side));
+    return changed ? { code: 'stale-recording', changed } : null;
   };
 
   const app: AppTrial = {
@@ -219,4 +232,13 @@ export function getAppTrial(): AppTrial {
  */
 export function trialRefusal(side: LegName): TrialRefusal | null {
   return getAppTrial().refusal(side);
+}
+
+/** The sides a trial can choose from now: those the audio mode runs and the line-up translates; while the plan is not known, those the mode runs. */
+export function trialSides(): readonly LegName[] {
+  const legs = legsFor(useAudioStore.getState().mode);
+  const found = runPlanFromStores();
+  if (!found) return legs;
+  const shape = { ...found, translateSides: translateSidesForStores() };
+  return legs.filter((side) => legTranslates(shape, side));
 }

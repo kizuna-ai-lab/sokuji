@@ -1,6 +1,6 @@
 // src/components/SettingsPage/SessionAudioCategory.tsx
 //
-// "Session and audio" (owner, 2026-12-08): the translation mode once, the sentence, then the Line-up and Audio tabs.
+// "Session and audio" (owner, 2026-12-08): the translation mode once, the sentence, then the Line-up, Audio and Trial tabs.
 // Only the active tab's panel is mounted.
 import { useEffect, useRef, useState } from 'react';
 import { useMode, useReadParticipantSources } from '../../stores/audioStore';
@@ -8,6 +8,8 @@ import { choiceShown } from '../FaceToFace/choiceShown';
 import OtherSideChoice from '../FaceToFace/OtherSideChoice';
 import { useFaceToFace } from '../MainPanel/useFaceToFace';
 import { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
+import { TrialTab } from '../Trial/TrialTab';
+import { useLeaveEndsTrial } from '../Trial/useTrial';
 import { AudioModeSwitch } from './AudioModeSwitch';
 import { AudioCategory } from './DeviceCategories';
 import { LineUpCategory } from './LineUpCategory';
@@ -26,6 +28,8 @@ function SessionOtherSide({ locked }: { locked: boolean }) {
 }
 
 export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
+  // A try goes on behind another tab, and ends when this category is left.
+  useLeaveEndsTrial();
   const navTarget = useSettingsNavigationTarget();
   const [tab, setTab] = useState<SessionTab>(() => targetToCategory(navTarget ?? openedBy ?? '').tab ?? 'lineup');
   // A target brings its own tab before the page looks for its element (150 ms later); one with no tab (the sentence)
@@ -64,7 +68,9 @@ export function SessionAudioCategory({ locked, openedBy }: CategoryBodyProps) {
       <SessionFlow locked={locked} />
       <SessionTabs tab={tab} onTab={pickTab} />
       <div role="tabpanel" id="session-panel" aria-labelledby={`session-tab-${tab}`}>
-        {tab === 'lineup' ? <LineUpCategory locked={locked} /> : <AudioCategory locked={locked} />}
+        {tab === 'lineup' && <LineUpCategory locked={locked} />}
+        {tab === 'audio' && <AudioCategory locked={locked} />}
+        {tab === 'trial' && <TrialTab />}
       </div>
     </>
   );

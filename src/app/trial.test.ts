@@ -63,7 +63,7 @@ import { useSettingsStore } from '../stores/settingsStore';
 import { useTurnModeStore } from '../stores/turnModeStore';
 import { occupied } from './occupied';
 import { configureAppSession, createAppSession, getAppSession, type AppSessionOptions } from './session';
-import { createAppTrial, getAppTrial, trialRefusal } from './trial';
+import { createAppTrial, getAppTrial, trialRefusal, trialSides } from './trial';
 
 const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 
@@ -618,15 +618,32 @@ describe('trialRefusal', () => {
     expect(trial.refusal('speaker')).toBeNull();
     const audio = useAudioStore.getState();
     const mic = { selectedInputDevice: audio.selectedInputDevice, noiseSuppressionMode: audio.noiseSuppressionMode, echoCancellationMode: audio.echoCancellationMode };
-    for (const change of [{ selectedInputDevice: { deviceId: 'mic-2', label: 'Other' } }, { noiseSuppressionMode: 'changed' }, { echoCancellationMode: 'changed' }]) {
+    for (const [changed, change] of [
+      ['source', { selectedInputDevice: { deviceId: 'mic-2', label: 'Other' } }],
+      ['noise-suppression', { noiseSuppressionMode: 'changed' }],
+      ['echo-cancellation', { echoCancellationMode: 'changed' }],
+    ] as const) {
       useAudioStore.setState(change as never);
-      expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording' });
+      expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording', changed });
       useAudioStore.setState(mic);
       expect(trial.refusal('speaker')).toBeNull();
     }
     const { entries } = useProviderStore.getState();
     useProviderStore.setState({ entries: { ...entries, fake: { ...entries.fake, pair: { source: 'zh', target: 'ja' } } } });
-    expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording' });
+    expect(trial.refusal('speaker')).toEqual({ code: 'stale-recording', changed: 'language' });
+  });
+});
+
+describe('trialSides', () => {
+  it('the sides the mode runs and the line-up translates', async () => {
+    await setup();
+    await useProviderStore.getState().load(sonioxProvider);
+    expect(trialSides()).toEqual(['speaker']);
+    useAudioStore.setState({ mode: 'both' });
+    expect(trialSides()).toEqual(['speaker', 'participant']);
+    const lineUp = { transcription: 'soniox', translation: 'soniox', speech: 'soniox', summarisation: null, transcriptionOnly: false, translateBySide: { speaker: true, participant: false } };
+    useLineUpStore.setState({ stored: true, unstoredProvider: null, lineUp });
+    expect(trialSides()).toEqual(['speaker']);
   });
 });
 

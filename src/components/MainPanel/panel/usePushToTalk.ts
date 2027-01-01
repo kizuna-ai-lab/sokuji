@@ -11,10 +11,11 @@ import { isExtension } from '../../../utils/environment';
  * false (the mode changed, or the run ended) while held. Nothing is held while the History page or the desktop
  * settings page covers the panel: the key there belongs to the page's own buttons and switches. A key that is not a
  * modifier holds only on its own: with Ctrl, Alt, Cmd or Shift down it is someone else's shortcut.
+ * `inSettings`: the hold is on the settings page itself (a latency trial's recording), so only History covers it.
  */
-export function usePushToTalk({ enabled: wanted, press, release }: { enabled: boolean; press(): void; release(): void }) {
+export function usePushToTalk({ enabled: wanted, press, release, inSettings = false }: { enabled: boolean; press(): void; release(): void; inSettings?: boolean }) {
   // The extension's settings sit beside the conversation; the desktop's take its place, as History does.
-  const covered = useLayoutStore((s) => s.historyOpen || (s.showSettings && !isExtension()));
+  const covered = useLayoutStore((s) => s.historyOpen || (!inSettings && s.showSettings && !isExtension()));
   const enabled = wanted && !covered;
   const pushKey = useTurnModeStore((s) => s.pushKey);
   const [held, setHeld] = useState(false);
