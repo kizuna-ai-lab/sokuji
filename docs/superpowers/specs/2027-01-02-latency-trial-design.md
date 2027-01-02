@@ -394,7 +394,7 @@ Notes, each checked in the code:
 | Soniox, KizunaAI (Soniox) | `endpointSensitivity` | -1..1, 0 | cut |
 | | `endpointMaxDelayMs` | 500..3000 ms, 2000 | cut |
 | | `endpointLatencyAdjustmentLevel` | 0..3, 0 | cut |
-| Soniox as the voice | `speechWaitMs` | 200..2000 ms, 400 | wait |
+| Soniox as the voice | `speechWaitMs` | 0..2000 ms, 400 | wait |
 | Qwen, KizunaAI (Qwen) | `pauseMs` | 500..6000 ms, 2500 | cut |
 | Gemini, dialogue models | `vadSilenceDurationMs` | 50..3000 ms, 500 | cut |
 | | `vadEndSensitivity` | low / high, high | cut |

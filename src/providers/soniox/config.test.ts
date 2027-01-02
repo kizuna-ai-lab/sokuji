@@ -84,8 +84,8 @@ describe('sonioxTts: the voice and speed of a leg\'s speech', () => {
     expect(voice({ voice: 'Grace' }).voice).toBe('Adrian');
   });
 
-  it('waits for more words as long as the setting says, within 200 to 2000 ms', () => {
-    expect([undefined, 700, 10, 9_999, Number.NaN].map((v) => voice(v === undefined ? {} : { speechWaitMs: v }).waitMs)).toEqual([400, 700, 200, 2000, 400]);
+  it('waits for more words as long as the setting says, within 0 to 2000 ms', () => {
+    expect([undefined, 700, 0, -10, 9_999, Number.NaN].map((v) => voice(v === undefined ? {} : { speechWaitMs: v }).waitMs)).toEqual([400, 700, 0, 0, 2000, 400]);
   });
 
   it('speaks at the fixed speed within its 0.7–1.3 range; in auto, at 1', () => {

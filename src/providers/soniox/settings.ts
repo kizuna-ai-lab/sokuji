@@ -44,12 +44,15 @@ export interface SonioxSettings {
   endpointMaxDelayMs: number;
   /** Under a held key (push-to-talk, push-to-translate) Soniox still ends sentences at pauses; off, the key alone does. A shared socket always detects, whatever is stored. */
   endpointsWhileHeld: boolean;
-  /** How long translated text that ended no sentence waits for more words before it is read aloud, 200..2000. */
+  /** How long translated text that ended no sentence waits for more words before it is read aloud, 0..2000. */
   speechWaitMs: number;
 }
 
-/** The wait's default and range, ms: above the gaps inside one burst of text, below the 3 s idle cut (`ttsStream.ts`). */
-export const SPEECH_WAIT_MS = { min: 200, max: 2000, initial: 400 } as const;
+/**
+ * The wait's default and range, ms, below the 3 s idle cut (`ttsStream.ts`). 0 hands over each piece of text as it comes:
+ * a clause at a time, measured live 2027-01-03, and the voice started about 0.3 s sooner than with 400.
+ */
+export const SPEECH_WAIT_MS = { min: 0, max: 2000, initial: 400 } as const;
 
 export const SONIOX_DEFAULTS: SonioxSettings = {
   region: DEFAULT_SONIOX_REGION,

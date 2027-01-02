@@ -185,10 +185,10 @@ describe('createSonioxSettingsView', () => {
   describe('the wait before speaking', () => {
     const slider = () => section('soniox-speech-wait-section').getByRole('slider', { name: 'Wait before speaking' }) as HTMLInputElement;
 
-    it('is a slider from 0.2 to 2 s that says its value and writes milliseconds', () => {
+    it('is a slider from 0 to 2 s that says its value and writes milliseconds', () => {
       const update = vi.fn();
       render(<BYOK {...props({ update })} />);
-      expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['200', '2000', '100', '400']);
+      expect([slider().min, slider().max, slider().step, slider().value]).toEqual(['0', '2000', '100', '400']);
       expect(document.getElementById('soniox-speech-wait-section')!.querySelector('.setting-value')!.textContent).toBe('0.4 s');
       fireEvent.change(slider(), { target: { value: '700' } });
       expect(update).toHaveBeenCalledWith({ speechWaitMs: 700 });
