@@ -36,8 +36,8 @@ interface TrialView {
   side: LegName;
   /** The zoom the user chose for one try; any other opens as its length suggests. */
   zoom: { tryId: number; to: Zoom } | null;
-  /** Where the timeline of one try was scrolled to. */
-  place: { tryId: number | null; fromMs: number };
+  /** Where the timeline of one try was scrolled to, and the silence left out before it then (`lead.ts`). */
+  place: { tryId: number | null; fromMs: number; leadMs: number };
   /** The block or cut picked on a try, by its item's key. */
   picked: { tryId: number; key: string } | null;
   /** The try picked in the table, until one newer than `newest` comes. */
@@ -46,7 +46,7 @@ interface TrialView {
   applied: { tryId: number; setting: TunableSetting; to: TunableSetting['value']; undo(): void; stands(): boolean } | null;
 }
 
-const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0 }, picked: null, shown: null, applied: null };
+const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0, leadMs: 0 }, picked: null, shown: null, applied: null };
 
 /** Outside the tab, which is unmounted while another is open: the way to a setting and back loses nothing. */
 export const useTrialView = create<TrialView>(() => START);
@@ -65,10 +65,19 @@ export function letterOf(recordingId: number): string {
   return at < 26 ? letter : `${letter}${Math.floor(at / 26) + 1}`;
 }
 
+/** The tries there were, oldest first. An id is no number to show: ids go on after Delete, and a start that failed uses one up. */
+const numbered: number[] = [];
+export function numberOf(tryId: number): number {
+  for (const { id } of getAppTrial().state.getState().tries) if (!numbered.includes(id)) numbered.push(id);
+  if (!numbered.includes(tryId)) numbered.push(tryId);
+  return numbered.indexOf(tryId) + 1;
+}
+
 /** Once every try was deleted. The side stays as it was chosen. */
 export function forgetTries(): void {
   hints.clear();
   lettered.length = 0;
+  numbered.length = 0;
   useTrialView.setState(({ side }) => ({ ...START, side }), true);
 }
 

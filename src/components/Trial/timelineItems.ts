@@ -2,10 +2,11 @@ import type { Block, Cut, LaneId, Timeline } from '../../lib/trial/timeline';
 import type { Ref } from '../../lib/contract/adapter';
 import { isMoment } from './words';
 
-/** What can be picked on the timeline. `key` stays the same while a running try grows. */
+/** What can be picked on the timeline. `key` stays the same while a running try grows, and when its start moves. */
 export type Item = { key: string } & ({ kind: 'block'; block: Block; /** Its sentence ended because the user let go. */ released: boolean } | { kind: 'cut'; cut: Cut });
 
-export function itemsOf({ blocks, cuts }: Timeline): readonly Item[] {
+/** `leadMs`: the silence this timeline is already without (`lead.ts`). */
+export function itemsOf({ blocks, cuts }: Timeline, leadMs: number): readonly Item[] {
   const released = new Set<Ref>(cuts.filter((c) => c.kind === 'release').map((c) => c.row));
   const seen = new Map<string, number>();
   const unique = (key: string) => {
@@ -16,7 +17,7 @@ export function itemsOf({ blocks, cuts }: Timeline): readonly Item[] {
   return [
     ...cuts.map((cut): Item => ({ key: unique(`cut:${cut.kind}:${cut.row}`), kind: 'cut', cut })),
     ...blocks.map((block): Item => ({
-      key: unique(`${block.lane}:${block.part ?? ''}:${block.row ?? ''}:${Math.round(block.fromMs)}`),
+      key: unique(`${block.lane}:${block.part ?? ''}:${block.row ?? ''}:${Math.round(block.fromMs + leadMs)}`),
       kind: 'block', block, released: block.row !== undefined && released.has(block.row),
     })),
   ];

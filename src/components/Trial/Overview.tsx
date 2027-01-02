@@ -33,7 +33,8 @@ export function Overview({ peaks, lengthMs, viewMs, items, onGo, onPick }: Overv
       <div className="trial-overview__sound" style={{ '--trial-ms': `${100 / lengthMs}%` } as CSSProperties}>
         <Waveform peaks={peaks} step={Math.max(1, Math.ceil(peaks.length / BARS))} className="trial-wave--said" />
       </div>
-      <span className="trial-overview__view" aria-hidden="true" style={{ left: at(fromMs), width: at(viewMs) }} />
+      {/* A running try is drawn further than it has come: what is in view may go on past the strip, the box may not. */}
+      <span className="trial-overview__view" aria-hidden="true" style={{ left: at(fromMs), width: at(Math.min(viewMs, Math.max(0, lengthMs - fromMs))) }} />
       <input type="range" className="trial-overview__place" min={0} max={Math.round(lengthMs)} step={1000} value={middle}
         aria-label={t('trial.overview.place', 'Place in the recording')}
         aria-valuetext={t('trial.overview.at', 'At {{at}} s', { at: seconds(middle, i18n.language, 0) })}

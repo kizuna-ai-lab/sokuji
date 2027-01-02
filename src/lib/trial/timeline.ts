@@ -70,6 +70,9 @@ const WORD_END_MS = 200;
 const WRITTEN_MS = 300;
 /** Also a threshold: a shorter pause is taken to lie inside what the user says, not at the end of a turn. */
 const TURN_PAUSE_MS = 500;
+/** Shorter than a word said alone, and this long before anything else. */
+const KNOCK_MS = 200;
+const KNOCK_ALONE_MS = 1000;
 
 // ---- Sound ----
 
@@ -95,6 +98,15 @@ export function sharedSpans(a: readonly Span[], b: readonly Span[]): Span[] {
     else j++;
   }
   return out;
+}
+
+/** Without a short sound long before the rest, a key or a knock on the microphone: nobody began to speak there. `words`: where the first were said, and when the first were written; either can make it speech after all. */
+function withoutKnock(spans: readonly Span[], { saidMs, writtenMs }: { saidMs: number | null; writtenMs: number | null }): readonly Span[] {
+  let n = 0;
+  while (n + 1 < spans.length && spans[n].endMs - spans[n].startMs < KNOCK_MS && spans[n + 1].startMs - spans[n].endMs >= KNOCK_ALONE_MS
+    && (saidMs ?? Infinity) >= spans[n + 1].startMs - WRITTEN_MS
+    && (writtenMs ?? Infinity) >= spans[n + 1].startMs + WRITTEN_MS) n++;
+  return n === 0 ? spans : spans.slice(n);
 }
 
 /** How many of the ascending `spans` start before `ms`. */
@@ -331,10 +343,14 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
   const holdIn = ({ downMs, upMs }: Press): Span => ({ startMs: downMs === 0 ? 0 : msOf(t.startedAt + downMs), endMs: msOf(t.startedAt + upMs) });
   const manual = t.side === 'speaker' && plan.turnMode !== 'auto';
   const held = manual ? sharedSpans(recording.presses.map(holdIn), said) : [];
-  const speech = sharedSpans(spansOf(recording.pcm), manual ? held : said);
 
   const reading = readTrace(t);
   const { rows, byRef } = pairRows(reading);
+  const words = {
+    saidMs: first(rows.map(({ source }) => (source?.heard?.pieces.length ? msOf(source.heard.pieces[0].startAt) : null))),
+    writtenMs: first(rows.map(({ source }) => source?.firstMs ?? null)),
+  };
+  const speech = withoutKnock(sharedSpans(spansOf(recording.pcm), manual ? held : said), words);
   const blocks: Block[] = [];
   const governs = (kind: LatencyGoverns): Pick<Block, 'governs'> => (plan.tunes.includes(kind) ? { governs: kind } : {});
   const wait = (lane: LaneId, fromMs: number, toMs: number, facts: Facts, more: Omit<Block, 'lane' | 'fromMs' | 'toMs'> = {}) => {

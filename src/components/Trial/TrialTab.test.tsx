@@ -38,6 +38,7 @@ import { fixture, recordingWith, type FixtureName } from '../../lib/trial/fixtur
 import useAudioStore from '../../stores/audioStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
+import { realClock } from '../../lib/contract/clock';
 import { TrialTab } from './TrialTab';
 import { openSitePage } from '../../lib/auth/openSitePage';
 import { resetTrialView, useTrialView } from './useTrial';
@@ -263,6 +264,26 @@ describe('recording and running', () => {
     expect(count()).toBe(0);
     act(() => { vi.advanceTimersByTime(500); });
     expect(count()).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['in view', () => {}, () => {}],
+    ['behind another tab', () => cleanup(), () => { render(<TrialTab />); }],
+    ['seen as a whole', () => fireEvent.click(button('Zoom out')), () => fireEvent.click(button('Zoom in'))],
+  ])('when the first word comes after a long silence, the view goes back with it to the new start: %s', (_, leave, comeBack) => {
+    const f = fixture('soniox-cut');
+    trial.soFar = { ...recordingWith([[60_000, 70_000]], 180_000), id: f.recording.id };
+    const startedAt = realClock.now() - 59_500;
+    const after = (ranMs: number) => ({ phase: 'finishing' as const, live: { ...f.try, startedAt, ranMs, trace: [], heard: [] } });
+    render(<TrialTab />);
+    set(after(59_500));
+    expect(screen.getByTestId('trial-scroll').scrollLeft).toBeGreaterThan(0);
+    leave();
+    set(after(61_000));
+    act(() => { vi.advanceTimersByTime(1500); });
+    comeBack();
+    expect(screen.getByTestId('trial-scroll').scrollLeft).toBe(0);
+    expect(useTrialView.getState().place.fromMs).toBe(0);
   });
 
   it('a running try is followed until the user looks at an earlier place, and another width changes nothing of that', () => {
@@ -521,6 +542,21 @@ describe('the timeline', () => {
     const numbers = [...document.querySelectorAll('.trial-axis .trial-lane__track span')].map((s) => parseInt(s.textContent!, 10));
     expect(Math.max(...numbers) * 1000).toBeLessThan(last + 1500);
     expect(Math.max(...numbers) * 1000).toBeGreaterThan(last - 2000);
+  });
+
+  it('the silence before the first word is left out, and 0 is where the speech begins', () => {
+    const numbersAndBlocks = () => [screen.getByTestId('trial-numbers').textContent,
+      ...within(screen.getByRole('group', { name: 'Timeline' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))];
+    shown('soniox-cut');
+    const quick = numbersAndBlocks();
+    cleanup();
+    // The same try, had the user thought for seven more seconds first: the recording began that much earlier.
+    const f = fixture('soniox-cut');
+    const late = { ...f.recording, pcm: new Int16Array([...new Int16Array(24 * 7000), ...f.recording.pcm]) };
+    shown('soniox-cut', (t) => ({
+      startedAt: t.startedAt - 7000, ranMs: t.ranMs + 7000,
+    }), late);
+    expect(numbersAndBlocks()).toEqual(quick);
   });
 
   it('each try opens at the view that fits it, whatever was picked on another', () => {

@@ -382,7 +382,7 @@ describe('the tries beside each other', () => {
     expect(cells(1)).toMatchObject({ Cuts: '2', 'After you stop': expect.stringMatching(/\d s$/) });
     expect(cells(2)).toMatchObject({ ...cells(1), Try: 'Try 2', 'What changed': 'Nothing' });
     expect(cells(3)).toMatchObject({ Cuts: '1', 'After you stop': '–' });
-    expect(beside()).toEqual([['Try 2 over the same first 2.6 s', '', '1', cells(3)['First translation'], cells(3).Average, '–']]);
+    expect(beside()).toEqual([['Try 2 over the same first 2.1 s', '', '1', cells(3)['First translation'], cells(3).Average, '–']]);
   });
 
   it('a try that finished after one cut short keeps its full numbers', () => {
@@ -393,12 +393,12 @@ describe('the tries beside each other', () => {
 
   it('two cut short: as far as both ran; a failed one is neither compared nor compared with', () => {
     shown(short, { change: () => ({ end: 'limit', ranMs: 5900 }) });
-    expect(cells(2)).toMatchObject({ Try: 'Try 2Not finishedfirst 2.6 s', Cuts: '1' });
+    expect(cells(2)).toMatchObject({ Try: 'Try 2Not finishedfirst 2.1 s', Cuts: '1' });
     expect(beside()).toHaveLength(1);
     cleanup();
     shown({}, { change: () => ({ end: 'failed', ranMs: 2500 }) }, short);
     expect(cells(1).Cuts).toBe('2');
-    expect(beside().map(([name]) => name)).toEqual(['Try 1 over the same first 2.6 s']);
+    expect(beside().map(([name]) => name)).toEqual(['Try 1 over the same first 2.1 s']);
   });
 
   it('a finished try does not shorten a slower one', () => {
@@ -430,6 +430,25 @@ describe('the tries beside each other', () => {
     expect(screen.getByTestId('trial-numbers')).toHaveTextContent(/^Try 3/);
   });
 
+  it('after Delete the tries count from 1 again, and the recordings from A', () => {
+    shown({}, {});
+    fireEvent.click(button('Delete'));
+    // The ids go on, and one is used up by a start that failed.
+    const [third, fifth] = [make(3), make(5)];
+    set({ recording: third.recording, recordings: [third.recording], tries: [third.t, { ...fifth.t, recordingId: third.recording.id }] });
+    const names = within(screen.getByRole('table')).getAllByRole('button').map((b) => b.textContent);
+    expect(names).toEqual(['Try 2', 'Try 1']);
+    expect(screen.getByTestId('trial-numbers')).toHaveTextContent(/^Try 2/);
+    fireEvent.click(button(/^Try 1/));
+    expect(screen.getByRole('region', { name: 'Next step after try 2' })).toBeTruthy();
+  });
+
+  it('a try keeps its number when an older one goes', () => {
+    shown({}, {});
+    set({ tries: trial.state.getState().tries.slice(1) });
+    expect(button(/^Try 2/)).toBeTruthy();
+  });
+
   it('Delete clears everything', () => {
     shown({}, {});
     act(() => { useTrialView.setState({ side: 'participant' }); });
@@ -459,6 +478,8 @@ describe('hearing a try', () => {
   /** The next frame: with a system time of its own the fake clock draws one within 32 ms. */
   const frame = () => act(() => { vi.advanceTimersByTime(32); });
   const withSound: Made = { change: (t) => ({ played: played(t) }) };
+  /** What the fixture is silent before its first word: neither drawn nor played. */
+  const SILENT_MS = 500;
   const hear = async () => { fireEvent.click(button('Hear this try')); await flush(); };
 
   it('listening plays on my device and moves the playhead', async () => {
@@ -467,8 +488,8 @@ describe('hearing a try', () => {
     await hear();
     expect(sound.shots).toHaveLength(1);
     expect(sound.shots[0].outlet).toBe('me');
-    // The mix is as long as the recording, or what was heard after it.
-    expect(sound.shots[0].clip.audio.length).toBe(24 * 6000);
+    // The mix is as long as the recording, or what was heard after it, without the half second before the first word.
+    expect(sound.shots[0].clip.audio.length).toBe(24 * 5500);
     sound.playedS = 1.25;
     frame();
     expect(head()!.style.getPropertyValue('--at')).toBe('1250');
@@ -485,6 +506,7 @@ describe('hearing a try', () => {
     const { recording } = made[0];
     set({ recordings: [{ ...recording, id: made[0].t.recordingId, pcm: new Int16Array(recording.pcm.length) }] });
     await hear();
+    // A recording without speech is played, and drawn, from its first sample.
     const { chunkMs } = made[0].t;
     expect(chunkMs).toBeGreaterThan(0);
     expect(sound.shots[0].clip.audio.findIndex((x) => x !== 0)).toBe(24 * (500 + chunkMs));
@@ -504,7 +526,7 @@ describe('hearing a try', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /^Waiting for more words/ })[0]);
     fireEvent.click(button('Hear from here'));
     await flush();
-    const whole = 24 * 6000;
+    const whole = 24 * (6000 - SILENT_MS);
     const fromMs = (whole - sound.shots[0].clip.audio.length) / 24;
     expect(fromMs).toBeGreaterThan(0);
     frame();

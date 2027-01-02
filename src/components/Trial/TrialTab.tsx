@@ -11,6 +11,7 @@ import type { Timeline as TrialTimeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { BlockDetail } from './BlockDetail';
 import { ListenButton, ListenNotes, useListen } from './Listen';
+import { leadOf, without } from './lead';
 import { NextStep, useNextStep } from './NextStep';
 import { Timeline } from './Timeline';
 import { BAR_MS, peaksOf } from './peaks';
@@ -18,7 +19,7 @@ import { endOf, itemsOf } from './timelineItems';
 import { TriesTable } from './TriesTable';
 import { Note, TrialControls, useKeptFocus } from './TrialControls';
 import { TrialNotice } from './TrialNotice';
-import { timelineOf, tryBefore, useShownTry, useTrialNow, useTrialSide, useTrialState, useTrialView } from './useTrial';
+import { numberOf, timelineOf, tryBefore, useShownTry, useTrialNow, useTrialSide, useTrialState, useTrialView } from './useTrial';
 import { useTimelineScale } from './useTimelineScale';
 import { seconds } from './words';
 import './Trial.scss';
@@ -63,15 +64,19 @@ function Cost() {
 }
 
 /** One try: its numbers, its timeline, and what was picked on it. */
-function TryView({ t: shown, running, timeline, said }: { t: Try; running: boolean; timeline: TrialTimeline; said: readonly number[] }) {
+function TryView({ t: shown, running, timeline: whole, said: recorded }: { t: Try; running: boolean; timeline: TrialTimeline; said: readonly number[] }) {
   const { t } = useTranslation();
   const { tries, recordings } = useTrialState();
   const picked = useTrialView((s) => s.picked);
   const scroller = useRef<HTMLDivElement>(null);
-  const items = useMemo(() => itemsOf(timeline), [timeline]);
+  // From here on 0 is where the speech begins.
+  const leadMs = useMemo(() => leadOf(whole), [whole]);
+  const timeline = useMemo(() => without(leadMs, whole), [leadMs, whole]);
+  const said = useMemo(() => recorded.slice(leadMs / BAR_MS), [leadMs, recorded]);
+  const items = useMemo(() => itemsOf(timeline, leadMs), [timeline, leadMs]);
   const last = tryBefore(shown, tries);
   const lastRecording = last && recordings.find((r) => r.id === last.recordingId);
-  const before = useMemo(() => (last && lastRecording ? { t: last, timeline: timelineOf(last, lastRecording) } : null), [last, lastRecording]);
+  const before = useMemo(() => (last && lastRecording ? { t: last, timeline: without(leadMs, timelineOf(last, lastRecording)) } : null), [last, lastRecording, leadMs]);
   const recordingMs = said.length * BAR_MS;
   const lengthMs = Math.max(running ? timeline.lengthMs : endOf(timeline, recordingMs), before ? endOf(before.timeline, recordingMs) : 0);
   const scale = useTimelineScale(scroller, lengthMs, running, useTrialView((s) => (s.zoom?.tryId === shown.id ? s.zoom.to : null)));
@@ -79,7 +84,7 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
   const key = picked?.tryId === shown.id ? picked.key : null;
   const item = items.find((i) => i.key === key) ?? null;
   const pick = useMemo(() => (next: string) => useTrialView.setState({ picked: { tryId: shown.id, key: next } }), [shown.id]);
-  const sound = useListen(shown);
+  const sound = useListen(shown, leadMs);
   // A try in which nothing was heard has nothing to hear.
   const listen = !running && shown.played?.length ? sound : null;
   return (
@@ -87,7 +92,7 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
       <div className="trial-head">
         {listen && <ListenButton listen={listen} />}
         <p className="trial-head__numbers" data-testid="trial-numbers">
-          <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
+          <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: numberOf(shown.id) }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
           <NumbersLine timeline={timeline} t={shown} running={running} />
         </p>
         {other && (
@@ -99,9 +104,9 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
       </div>
       {!running && <Doubts t={shown} />}
       {!running && <ListenNotes t={shown} listen={listen} />}
-      <Timeline t={shown} said={said} timeline={timeline} items={items} before={before}
+      <Timeline t={shown} leadMs={leadMs} said={said} timeline={timeline} items={items} before={before}
         lengthMs={lengthMs} scale={scale} scroller={scroller}
-        nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs : null} picked={key} onPick={pick} listen={listen} />
+        nowMs={running ? realClock.now() - shown.startedAt + shown.chunkMs - leadMs : null} picked={key} onPick={pick} listen={listen} />
       <Legend timeline={timeline} t={shown} />
       <BlockDetail t={shown} timeline={timeline} item={item} listen={listen} />
     </section>
