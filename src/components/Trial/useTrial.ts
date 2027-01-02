@@ -36,8 +36,8 @@ interface TrialView {
   side: LegName;
   /** The zoom the user chose for one try; any other opens as its length suggests. */
   zoom: { tryId: number; to: Zoom } | null;
-  /** Where the timeline of one try was scrolled to. */
-  place: { tryId: number | null; fromMs: number };
+  /** Where the timeline of one try was scrolled to, and the silence left out before it then (`lead.ts`). */
+  place: { tryId: number | null; fromMs: number; leadMs: number };
   /** The block or cut picked on a try, by its item's key. */
   picked: { tryId: number; key: string } | null;
   /** The try picked in the table, until one newer than `newest` comes. */
@@ -46,7 +46,7 @@ interface TrialView {
   applied: { tryId: number; setting: TunableSetting; to: TunableSetting['value']; undo(): void; stands(): boolean } | null;
 }
 
-const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0 }, picked: null, shown: null, applied: null };
+const START: TrialView = { side: 'speaker', zoom: null, place: { tryId: null, fromMs: 0, leadMs: 0 }, picked: null, shown: null, applied: null };
 
 /** Outside the tab, which is unmounted while another is open: the way to a setting and back loses nothing. */
 export const useTrialView = create<TrialView>(() => START);

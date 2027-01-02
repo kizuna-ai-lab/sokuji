@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Timeline } from '../../lib/trial/timeline';
 import { leadOf, without } from './lead';
+import { itemsOf } from './timelineItems';
 
 const timeline = (change: Partial<Timeline>): Timeline => ({ kind: 'cut', lanes: ['speech', 'heard'], blocks: [], cuts: [], held: [], speech: [], lengthMs: 9000, rows: [], ...change });
 
@@ -26,5 +27,11 @@ describe('the silence before the first word', () => {
       cuts: [{ atMs: 5200, about: false, kind: 'release', row: 1, midSentence: false }],
     }));
     expect(cut).toMatchObject({ speech: [{ startMs: 0, endMs: 2000 }], held: [{ startMs: 0, endMs: 2200 }], blocks: [{ fromMs: 3000, toMs: 4000, tickMs: 3500 }], cuts: [{ atMs: 2200 }], lengthMs: 6000 });
+  });
+
+  it('can change without a block losing its key, which is how it stays picked', () => {
+    const all = timeline({ blocks: [{ lane: 'heard', fromMs: 7100, toMs: 8000 }, { lane: 'polish', fromMs: 7100, toMs: 7300, row: 1 }] });
+    const keys = (leadMs: number) => itemsOf(without(leadMs, all), leadMs).map((i) => i.key);
+    expect(keys(200)).toEqual(keys(6000));
   });
 });

@@ -73,7 +73,7 @@ function TryView({ t: shown, running, timeline: whole, said: recorded }: { t: Tr
   const leadMs = useMemo(() => leadOf(whole), [whole]);
   const timeline = useMemo(() => without(leadMs, whole), [leadMs, whole]);
   const said = useMemo(() => recorded.slice(leadMs / BAR_MS), [leadMs, recorded]);
-  const items = useMemo(() => itemsOf(timeline), [timeline]);
+  const items = useMemo(() => itemsOf(timeline, leadMs), [timeline, leadMs]);
   const last = tryBefore(shown, tries);
   const lastRecording = last && recordings.find((r) => r.id === last.recordingId);
   const before = useMemo(() => (last && lastRecording ? { t: last, timeline: without(leadMs, timelineOf(last, lastRecording)) } : null), [last, lastRecording, leadMs]);

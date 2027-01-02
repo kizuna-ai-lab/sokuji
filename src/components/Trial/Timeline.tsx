@@ -159,20 +159,14 @@ export function Timeline({ t: shown, leadMs, said, timeline, items, before, nowM
     el.scrollLeft = Math.max(0, ms * pxPerMs);
     put.current = el.scrollLeft;
     // The whole has no place: the one the closer look was left at stays.
-    if (!whole) useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
-  }, [pxPerMs, shown.id, whole, scroller]);
+    if (!whole) useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs, leadMs } });
+  }, [pxPerMs, shown.id, leadMs, whole, scroller]);
   // Another try starts at its beginning; coming back to the tab, or another width, keeps the place.
+  // The silence before the first word goes once that word comes, in view or not: the place moves back with everything else.
   useLayoutEffect(() => { following.current = true; }, [shown.id, whole]);
   useLayoutEffect(() => {
     const { place: kept } = useTrialView.getState();
-    scrollTo(kept.tryId === shown.id && !whole ? kept.fromMs : 0);
-  }, [shown.id, whole, scrollTo]);
-  // The silence before the first word goes once that word comes: everything moves back by it, and so does the view.
-  const led = useRef({ tryId: shown.id, leadMs });
-  useLayoutEffect(() => {
-    const was = led.current;
-    led.current = { tryId: shown.id, leadMs };
-    if (was.tryId === shown.id && was.leadMs !== leadMs && !whole) scrollTo(useTrialView.getState().place.fromMs + was.leadMs - leadMs);
+    scrollTo(kept.tryId === shown.id && !whole ? kept.fromMs + kept.leadMs - leadMs : 0);
   }, [shown.id, leadMs, whole, scrollTo]);
   // A running try is followed, until the user looks at an earlier place.
   useLayoutEffect(() => {
@@ -185,7 +179,7 @@ export function Timeline({ t: shown, leadMs, said, timeline, items, before, nowM
     if (whole || Math.abs(el.scrollLeft - put.current) < 2) return;
     following.current = el.scrollLeft > put.current;
     withSound.current = false;
-    useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs } });
+    useTrialView.setState({ place: { tryId: shown.id, fromMs: el.scrollLeft / pxPerMs, leadMs } });
   };
   const onGo = useCallback((ms: number) => {
     following.current = false;

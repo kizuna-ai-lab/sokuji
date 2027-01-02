@@ -266,18 +266,23 @@ describe('recording and running', () => {
     expect(count()).toBeGreaterThan(0);
   });
 
-  it('when the first word comes after a long silence, the view goes back with it to the new start', () => {
+  it.each([
+    ['in view', () => {}, () => {}],
+    ['behind another tab', () => cleanup(), () => { render(<TrialTab />); }],
+    ['seen as a whole', () => fireEvent.click(button('Zoom out')), () => fireEvent.click(button('Zoom in'))],
+  ])('when the first word comes after a long silence, the view goes back with it to the new start: %s', (_, leave, comeBack) => {
     const f = fixture('soniox-cut');
     trial.soFar = { ...recordingWith([[60_000, 70_000]], 180_000), id: f.recording.id };
     const startedAt = realClock.now() - 59_500;
     const after = (ranMs: number) => ({ phase: 'finishing' as const, live: { ...f.try, startedAt, ranMs, trace: [], heard: [] } });
     render(<TrialTab />);
     set(after(59_500));
-    const scroller = screen.getByTestId('trial-scroll');
-    expect(scroller.scrollLeft).toBeGreaterThan(0);
+    expect(screen.getByTestId('trial-scroll').scrollLeft).toBeGreaterThan(0);
+    leave();
     set(after(61_000));
     act(() => { vi.advanceTimersByTime(1500); });
-    expect(scroller.scrollLeft).toBe(0);
+    comeBack();
+    expect(screen.getByTestId('trial-scroll').scrollLeft).toBe(0);
     expect(useTrialView.getState().place.fromMs).toBe(0);
   });
 

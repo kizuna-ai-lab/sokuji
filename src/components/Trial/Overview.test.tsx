@@ -6,7 +6,7 @@ import { useTrialView } from './useTrial';
 const initial = useTrialView.getState();
 
 function viewBox(fromMs: number, viewMs: number, lengthMs: number) {
-  useTrialView.setState({ place: { tryId: 1, fromMs } });
+  useTrialView.setState({ place: { tryId: 1, fromMs, leadMs: 0 } });
   const { container } = render(<Overview peaks={[]} lengthMs={lengthMs} viewMs={viewMs} items={[]} onGo={() => {}} onPick={() => {}} />);
   const { left, width } = container.querySelector<HTMLElement>('.trial-overview__view')!.style;
   return { left: parseFloat(left), width: parseFloat(width) };
