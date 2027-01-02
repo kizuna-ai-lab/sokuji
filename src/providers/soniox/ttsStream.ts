@@ -165,6 +165,9 @@ export function endsSentence(text: string): boolean {
   return SENTENCE_END.has(chars[i]);
 }
 
+/** The text may stop inside a number ("3." + "5", "1," + "000"), which would be read as two: it waits the default at least. */
+const MAY_GO_ON = /\p{Nd}[.．,，]?$/u;
+
 interface QueuedItem {
   kind: 'text' | 'end';
   text?: string;
@@ -420,10 +423,11 @@ export class SonioxTtsStream {
       return;
     }
     const id = this.activeStreamId;
+    const heldMs = this.options.heldMs ?? TTS_SEGMENT_TIMING.heldMs;
     this.heldTimer = this.clock.setTimeout(() => {
       this.heldTimer = null;
       if (this.activeStreamId === id && !this.activeHasAudio) this.endSegment();
-    }, this.options.heldMs ?? TTS_SEGMENT_TIMING.heldMs);
+    }, MAY_GO_ON.test(text) ? Math.max(heldMs, TTS_SEGMENT_TIMING.heldMs) : heldMs);
     this.idleTimer = this.clock.setTimeout(() => {
       this.idleTimer = null;
       if (this.activeStreamId === id) this.endSegment();

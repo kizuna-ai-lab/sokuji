@@ -353,6 +353,20 @@ describe('SonioxTtsStream segmenting', () => {
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
+  it.each([['It rose 3.', '5 percent'], ['It rose 3', '.5 percent'], ['It cost 1,', '000 yen']])('a number that may go on waits 0.4 s even at a wait of 0: %s|%s', async (first, rest) => {
+    const t = new SonioxTtsStream({ ...OPTS, heldMs: 0 });
+    const p = t.connect();
+    const ws = last(MockWebSocket.instances);
+    ws.open();
+    await p;
+    t.sendText(first, 'en');
+    vi.advanceTimersByTime(399);
+    expect(ended(ws)).toEqual([]);
+    t.sendText(rest, 'en');
+    vi.advanceTimersByTime(0);
+    expect(ended(ws)).toEqual(['utt-1-1']);
+  });
+
   it('new text restarts the 0.4 s wait, so one burst in several chunks stays one segment', async () => {
     const { t, ws } = await openTts();
     for (const text of ['We ', 'currently ', 'work ']) {
