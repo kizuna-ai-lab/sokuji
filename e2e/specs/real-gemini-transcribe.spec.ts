@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { baseStorage, forgetSecrets, mainAction, type Sokuji } from '../support/app';
 import { readHistory } from '../support/history';
+import { enterSecret } from '../support/keys';
 import { clip, heardAndTranslated, PAUSES_MS, say, SENTENCES } from '../support/speech';
 import { expect, test } from '../support/test';
 
@@ -41,7 +42,7 @@ async function addKey(page: Page): Promise<void> {
   await page.getByRole('navigation').getByRole('button', { name: /^Accounts and keys/ }).click();
   const group = page.getByRole('group', { name: 'Google Gemini', exact: true });
   await group.getByRole('button', { name: 'Add key' }).click();
-  await group.getByLabel('API key', { exact: true }).fill(KEY);
+  await enterSecret(group.getByLabel('API key', { exact: true }), KEY);
   await group.getByRole('button', { name: 'Validate' }).click();
   await page.keyboard.press('Escape');
 }
