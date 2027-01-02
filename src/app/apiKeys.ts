@@ -16,7 +16,7 @@ import { vaultBackend } from '../services/vault/backend';
 import { changeVault, entriesOf, entryOf, followUp, hasUnlanded, noteKeyChange, setRef, showRef, useKeyStore, type KeyStoreState } from '../stores/keyStore';
 import { useProviderStore } from '../stores/providerStore';
 import { currentAuth } from './currentAuth';
-import { currentRunPhase } from './runPhase';
+import { occupied } from './occupied';
 
 /**
  * `locked`: a session runs, or a preset is being applied or was since the user began; nothing changed. `declined`: the user kept the Soniox region;
@@ -50,7 +50,7 @@ interface Step {
   removed?: string;
 }
 
-const locked = () => currentRunPhase() !== 'idle' || usePresetStore.getState().busy || useKeyStore.getState().state === 'loading';
+const locked = () => occupied.get() !== null || usePresetStore.getState().busy || useKeyStore.getState().state === 'loading';
 const find = (place: string, id: string) => entriesOf(place).find((k) => k.id === id);
 
 /** The settings that go with a key of `p`, from `from`; one never stored is the default. */

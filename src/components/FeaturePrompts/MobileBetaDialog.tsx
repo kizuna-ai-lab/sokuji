@@ -2,12 +2,12 @@
 //
 // ⑤ The mobile beta's join dialog (spec 2026-12-01; desktop, the hosted service only): the join page's QR code, and one
 // block of steps for each platform that is open. It opens from the card's beta row or the idle hint, hides under another
-// dialog that opened by itself and during a session (still open, back at idle), and has no tester counts.
+// dialog that opened by itself and during a session or a latency trial's try (still open, back at idle), and has no tester counts.
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Check, Copy } from 'lucide-react';
 import { appTrack } from '../../app/appTrack';
-import { useRunPhase } from '../../app/useRun';
+import { useSessionLocked } from '../../app/useRun';
 import { describeCause, reportWarning } from '../../lib/diagnostics/report';
 import { sortedPlatforms } from '../../lib/prompts/coordinator';
 import { MOBILE_JOIN_PAGE } from '../../lib/prompts/mobileBeta';
@@ -24,9 +24,9 @@ const MobileBetaDialog: React.FC = () => {
   const facts = useFeaturePrompts((s) => s.facts);
   const closeBetaDialog = useFeaturePrompts((s) => s.closeBetaDialog);
   const markShown = useFeaturePrompts((s) => s.markShown);
-  const phase = useRunPhase();
+  const busy = useSessionLocked();
   const [copied, setCopied] = useState(false);
-  const drawn = isElectron() && open && facts !== null && facts.betaOffered && phase === 'idle' && !facts.covered;
+  const drawn = isElectron() && open && facts !== null && facts.betaOffered && !busy && !facts.covered;
 
   useEffect(() => {
     if (drawn) markShown('mobile_beta');

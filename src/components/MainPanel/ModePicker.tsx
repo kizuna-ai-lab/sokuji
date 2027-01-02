@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { FaceToFaceIcon } from '../FaceToFace/FaceToFaceIcon';
 import { SideMeIcon, SideOtherIcon, SideBothIcon } from '../Icons/SideIcons';
 import './ModePicker.scss';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 export type FooterMode = 'speaker' | 'participant' | 'both';
 
@@ -30,6 +31,7 @@ const SEGMENT_ICONS: Record<'speaker' | 'participant' | 'both', React.ComponentT
 
 const ModePicker: React.FC<ModePickerProps> = ({ mode, locked, missingDeviceForMode, onSegmentClick, faceToFace, faceToFaceOffered }) => {
   const { t } = useTranslation();
+  const lockWords = useLockWords();
   const faceToFaceTag = t('modePicker.faceToFaceTag', 'Face-to-face');
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
 
@@ -58,7 +60,7 @@ const ModePicker: React.FC<ModePickerProps> = ({ mode, locked, missingDeviceForM
       // segments are visually locked.
       return isActive
         ? `${desc}\n${t('modePicker.configureDevices', 'Click to configure devices.')}`
-        : `${desc}\n${t('modePicker.switchDisabled', 'Mode is locked during a session.')}`;
+        : `${desc}\n${lockWords.mode}`;
     }
     if (missingDeviceForMode === seg || (missingDeviceForMode === 'both' && (seg === 'speaker' || seg === 'participant'))) {
       return `${desc}\n${t('modePicker.missingDevice', 'Configure devices for this mode to start.')}`;

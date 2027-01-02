@@ -37,6 +37,7 @@ import { useNavigateToSettings, useSettingsStore } from '../../stores/settingsSt
 import { isVirtualDevice, type AudioDevice } from '../Settings/shared/hooks';
 import { describeDeviceOnHover } from '../../utils/audioDevices';
 import './ModeDevicePopover.scss';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 interface ModeDevicePopoverProps {
   mode: 'speaker' | 'participant' | 'both';
@@ -79,6 +80,7 @@ interface ChannelRowSpec {
 
 const ModeDevicePopover: React.FC<ModeDevicePopoverProps> = ({ mode, open, anchorEl, onClose, locked }) => {
   const { t } = useTranslation();
+  const { fixed: lockedByRun } = useLockWords();
   const navigateToSettings = useNavigateToSettings();
 
   const {
@@ -270,7 +272,7 @@ const ModeDevicePopover: React.FC<ModeDevicePopoverProps> = ({ mode, open, ancho
       // The twin of SpeechOutputSection's Translation I hear switch: keep the two in step.
       const on = runSpeech !== false && participantOffered && heard && speech !== 'never' && (speech === 'always' || (participantSpeech ?? false));
       const disabledReason = !heard ? blockedReason
-        : locked && runSpeech !== true ? t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.')
+        : locked && runSpeech !== true ? lockedByRun
         : !participantOffered ? t('audioPanel.iHearNotOffered', "This service does not speak the other side's translation.")
         : speech !== 'optional' ? (speech === 'always' ? t('audioPanel.otherHearsAlwaysSpeaks', 'This service always speaks.') : t('audioPanel.otherHearsNeverSpeaks', 'This service never speaks.'))
         : undefined;

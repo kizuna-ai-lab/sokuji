@@ -7,6 +7,7 @@
 import React, { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ALargeSmall, AudioLines, BookA, ChevronLeft, HardDrive, History, KeyRound, Lock, Search, Settings, type LucideIcon } from 'lucide-react';
+import { useLockWords } from '../Settings/shared/useLockWords';
 import { useSessionLocked } from '../../app/useRun';
 import useSettingsStore, { useNavigateToSettings, useSettingsNavigationTarget } from '../../stores/settingsStore';
 import { isExtension } from '../../utils/environment';
@@ -80,6 +81,7 @@ const isVisibleDialogOpen = (): boolean => {
 export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose(): void; bodies?: CategoryBodies }): React.JSX.Element {
   const { t } = useTranslation();
   const locked = useSessionLocked();
+  const lockWords = useLockWords();
   const root = useRef<HTMLDivElement>(null);
   const wide = useWideForm(root);
   const target = useSettingsNavigationTarget();
@@ -102,6 +104,12 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
   const heading = useRef<HTMLHeadingElement>(null);
   /** The category last open in the narrow form: Back returns the focus to its entry in the list. */
   const lastOpen = useRef<CategoryId | null>(null);
+  // The wide form shows the first category before any was picked; a window that gets narrower keeps what was on screen.
+  const [wasWide, setWasWide] = useState(wide);
+  if (wasWide !== wide) {
+    setWasWide(wide);
+    if (!wide && open === null && shown[0]) setOpenState(shown[0].id);
+  }
   const current: CategoryId | null = open ?? (wide ? shown[0]?.id ?? null : null);
 
   const title = (c: Category) => t(c.titleKey, TITLES[c.id]);
@@ -176,11 +184,7 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
     return () => document.removeEventListener('keydown', onKey);
   }, [wide, open, onClose]);
 
-  const lockNote = (c: Category) => (c.lockedInSession === 'open'
-    ? t('settingsPage.changeable', 'Changeable during a session')
-    : c.lockedInSession === 'locked'
-      ? t('settingsPage.lockedNote', 'Locked during a session')
-      : t('settingsPage.partlyLocked', 'Partly locked during a session'));
+  const lockNote = ({ lockedInSession }: Category) => lockWords.category[lockedInSession];
 
   const list = (
     <>
@@ -235,27 +239,23 @@ export function SettingsPage({ onClose, bodies = CATEGORY_BODIES }: { onClose():
     <div ref={root} className={`settings-page ${wide ? 'settings-page--wide' : 'settings-page--narrow'}`} data-testid="settings-page">
       {locked && (
         <div className="settings-page__locked" role="status">
-          {t('settingsPage.lockedLine', 'A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.')}
+          {lockWords.byTrial
+            ? t('trial.lockedLine', 'A trial is running. Languages, the line-up, the word list, models and keys are locked until it ends. Leaving Session and audio stops it.')
+            : t('settingsPage.lockedLine', 'A session is running. Languages, the line-up, the word list, models and keys are locked; audio, display and the rest can be changed.')}
         </div>
       )}
-      {wide ? (
-        <div className="settings-page__columns">
+      {/* One shape for both forms: the category goes on, with all it holds, when the window crosses from one to the other. */}
+      <div className="settings-page__columns">
+        {(wide || !current) && (
           <nav className="settings-page__nav" aria-label={t('settingsPage.title', 'Settings')}>
             <button type="button" className="settings-page__back" onClick={onClose}>
               <ChevronLeft size={14} aria-hidden="true" /> {t('settingsPage.back', 'Back to the session')}
             </button>
             {list}
           </nav>
-          {content}
-        </div>
-      ) : current ? content : (
-        <nav className="settings-page__nav" aria-label={t('settingsPage.title', 'Settings')}>
-          <button type="button" className="settings-page__back" onClick={onClose}>
-            <ChevronLeft size={14} aria-hidden="true" /> {t('settingsPage.back', 'Back to the session')}
-          </button>
-          {list}
-        </nav>
-      )}
+        )}
+        {content}
+      </div>
     </div>
   );
 }

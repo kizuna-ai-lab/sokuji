@@ -42,8 +42,9 @@ import { SettingsPage } from '../SettingsPage/SettingsPage';
 import { SubtitleTakeover } from '../Subtitle/SubtitleTakeover';
 import type { SubtitleControls } from '../Subtitle/SubtitleView';
 import { uiLanguage } from '../Subtitle/uiLanguage';
-import { configureAppSession, getAppSession, type LoadedAudio } from '../../app/session';
-import { useAppSessionBridges, useRunPhase } from '../../app/useAppSession';
+import { configureAppSession, getAppSession, type AppSession, type LoadedAudio } from '../../app/session';
+import { useAppSessionBridges } from '../../app/useAppSession';
+import { useSessionLocked } from '../../app/useRun';
 import { loadSessionStores } from '../../app/loadStores';
 import { SessionControls } from './SessionControls';
 import { tallied, type WireTally } from './wireTally';
@@ -147,6 +148,19 @@ configureAppSession({
   refuse: () => param('refuse') === '1',
   observeFrames: framesBridge,
 });
+
+/** `&autostart=1`: starts as soon as Start is offered (a provider's check may still run), unless someone started first. */
+function startOnceOffered(session: AppSession): void {
+  const offs: Array<() => void> = [];
+  const attempt = () => {
+    const idle = session.runner.state.getState().phase === 'idle';
+    if (idle && !session.subtitle.get().canStart) return;
+    for (const off of offs.splice(0)) off();
+    if (idle) void session.start();
+  };
+  offs.push(session.subtitle.subscribe(attempt), session.runner.state.subscribe(attempt));
+  attempt();
+}
 
 /** The new conversation list over the preview's view (plan 1d-1). Its copy is not localized. */
 function PreviewConversation({ view, karaoke, playback }: {
@@ -323,7 +337,6 @@ export function SpinePreview() {
   }, [providers]);
   const session = getAppSession();
   const { runner } = session;
-  const phase = useRunPhase();
   const turnMode = useTurnModeStore((s) => s.turnMode);
   // The plan a start would run, ready once the line-up and its providers' entries have loaded: the gate of the URL's
   // settings and of autostart.
@@ -343,14 +356,14 @@ export function SpinePreview() {
     };
   }, []);
   const subtitleControls: SubtitleControls = useMemo(() => ({
-    start: () => void runner.start(),
+    start: () => void session.start(),
     stop: () => void runner.stop(),
     press: () => runner.press(),
     release: () => runner.release(),
     clear: () => runner.clear(),
     // The preview has no subtitle mode to leave.
     exit: () => {},
-  }), [runner]);
+  }), [session, runner]);
 
   const [storesLoaded, setStoresLoaded] = useState(false);
   // What a run reads, loaded the way the app loads it (Home.tsx): the turn
@@ -495,13 +508,13 @@ export function SpinePreview() {
           }
         }
       }
-      void runner.start();
+      startOnceOffered(session);
     })();
-  }, [plan, audio, runner, providers, urlApplied]);
+  }, [plan, audio, session, providers, urlApplied]);
 
   const sealProbe = useSealProbe();
   const settingsMode = param('settings');
-  const locked = phase !== 'idle';
+  const locked = useSessionLocked();
 
   return (
     <AuthStandIn.Provider value={param('signedin') === '1' ? PREVIEW_SIGNED_IN : null}>
@@ -515,6 +528,7 @@ export function SpinePreview() {
           )}
           <SessionControls
             runner={runner}
+            start={() => void session.start()}
             turnMode={turnMode}
             audio={audio}
             capture={deviceCapture() ? () => ({ ...captured }) : undefined}

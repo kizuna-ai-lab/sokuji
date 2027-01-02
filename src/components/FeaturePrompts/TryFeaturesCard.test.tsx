@@ -11,8 +11,9 @@ vi.mock('../../utils/environment', async (importOriginal) => ({
   isElectron: () => env.electron,
 }));
 vi.mock('../../app/appTrack', () => ({ appTrack: vi.fn() }));
-const run = vi.hoisted(() => ({ phase: 'idle' as string }));
-vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase }));
+// `trial`: a latency trial's try occupies the app, while the session's own phase stays idle.
+const run = vi.hoisted(() => ({ phase: 'idle' as string, trial: false }));
+vi.mock('../../app/useRun', () => ({ useRunPhase: () => run.phase, useSessionLocked: () => run.phase !== 'idle' || run.trial }));
 vi.mock('../../utils/openExternalUrl', () => ({ openExternalUrl: vi.fn() }));
 const settings = vi.hoisted(() => {
   const stored = new Map<string, unknown>();
@@ -55,6 +56,7 @@ const calls = (event: string) => vi.mocked(appTrack).mock.calls.filter(([e]) => 
 beforeEach(() => {
   env.electron = true;
   run.phase = 'idle';
+  run.trial = false;
   settings.stored.clear();
   // Loaded and handed the app's state, as at a launch: closing the card works the facts out again from it.
   useFeaturePrompts.setState({ ...useFeaturePrompts.getInitialState(), loaded: true, platformsKnown: true, env: testEnv() }, true);
@@ -266,6 +268,18 @@ describe('the Try these features card', () => {
     render(<TryFeaturesCard />);
     expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
     expect(calls('prompt_shown')).toHaveLength(0);
+  });
+
+  it('waits for a latency trial to let go of the app, still open', () => {
+    run.trial = true;
+    open({}, {}, 'reopened');
+    const { rerender } = render(<TryFeaturesCard />);
+    expect(screen.queryByRole('dialog', { name: TITLE })).toBeNull();
+    expect(useFeaturePrompts.getState().card).toBe('reopened');
+    expect(calls('prompt_shown')).toHaveLength(0);
+    run.trial = false;
+    rerender(<TryFeaturesCard />);
+    expect(dialog()).toBeTruthy();
   });
 
   it('marks nothing seen when a session starts with no card open', () => {

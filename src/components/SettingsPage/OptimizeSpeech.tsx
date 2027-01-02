@@ -32,6 +32,7 @@ import '../Settings/sections/LocalSettingsControls.scss';
 import { providerTarget } from './accountRows';
 import { credentialsMissing } from './listedFor';
 import { useSessionSwitches } from './sessionSwitches';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 const SIGNED_OUT_AUTH = { signedIn: false, getToken: async () => null };
 
@@ -167,7 +168,8 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
   };
   const reasonId = useId();
   const title = t('settingsPage.lineup.stages.optimize', 'Polish');
-  const lockedByRun = locked ? t('audioPanel.rowLockedByRun', 'Fixed for this session; stop it to change.') : undefined;
+  const { fixed } = useLockWords();
+  const lockedByRun = locked ? fixed : undefined;
 
   if (!provider && !kizuna) {
     // Where it could not run there is nothing to add.

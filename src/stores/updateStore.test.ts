@@ -6,7 +6,7 @@ vi.mock('../utils/environment', async (importOriginal) => ({
   isElectron: () => true,
 }));
 
-import { registerRunPhase } from '../app/runPhase';
+import { occupiedBy } from '../app/occupied.testing';
 import useUpdateStore from './updateStore';
 
 describe('updateStore', () => {
@@ -151,7 +151,7 @@ describe('indeterminate download', () => {
 describe("the update's notes open when an update is found", () => {
   let status: (data: Record<string, unknown>) => void = () => {};
   beforeEach(() => {
-    registerRunPhase(() => 'idle');
+    occupiedBy(null);
     useUpdateStore.setState({ status: 'idle', dialogOpen: false, bannerDismissed: false, errorFrom: null, lastCheckBy: 'auto' });
     (window as unknown as { electron: unknown }).electron = {
       receive: vi.fn((channel: string, fn: (data: Record<string, unknown>) => void) => { if (channel === 'update-status') status = fn; }),
@@ -163,7 +163,7 @@ describe("the update's notes open when an update is found", () => {
   afterEach(() => {
     useUpdateStore.getState().cleanupListeners();
     delete (window as unknown as { electron?: unknown }).electron;
-    registerRunPhase(() => 'idle');
+    occupiedBy(null);
     vi.useRealTimers();
   });
 
@@ -173,10 +173,10 @@ describe("the update's notes open when an update is found", () => {
     expect(useUpdateStore.getState()).toMatchObject({ status: 'available', dialogOpen: true, lastCheckBy: 'auto' });
   });
 
-  it("leaves them closed for the app's own check while a session is starting, running or stopping", () => {
-    for (const phase of ['starting', 'running', 'stopping'] as const) {
+  it("leaves them closed for the app's own check while a session or a try is on", () => {
+    for (const what of ['session', 'trial'] as const) {
       useUpdateStore.setState({ status: 'idle', dialogOpen: false });
-      registerRunPhase(() => phase);
+      occupiedBy(what);
       status({ status: 'checking' });
       status({ status: 'available', version: '0.52.0' });
       expect(useUpdateStore.getState()).toMatchObject({ status: 'available', dialogOpen: false });
@@ -185,7 +185,7 @@ describe("the update's notes open when an update is found", () => {
 
   it('opens them for a check the user asked for, also during a session', () => {
     vi.useFakeTimers();
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     useUpdateStore.getState().checkForUpdates();
     expect(useUpdateStore.getState().lastCheckBy).toBe('user');
     // The main process announces the check it was asked for: still the user's.
@@ -198,7 +198,7 @@ describe("the update's notes open when an update is found", () => {
     vi.useFakeTimers();
     useUpdateStore.getState().checkForUpdates();
     status({ status: 'not-available' });
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     status({ status: 'available', version: '0.52.0' });
     expect(useUpdateStore.getState().dialogOpen).toBe(false);
   });
@@ -214,14 +214,14 @@ describe("the update's notes open when an update is found", () => {
     vi.useFakeTimers();
     useUpdateStore.getState().checkForUpdates();
     status({ status: 'not-available' });
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     status({ status: 'checking' });
     status({ status: 'available', version: '0.52.0' });
     expect(useUpdateStore.getState()).toMatchObject({ dialogOpen: false, lastCheckBy: 'auto' });
   });
 
   it("opens them during a session for a check the main process says the user asked for (the Help menu)", () => {
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     status({ status: 'checking', by: 'user' });
     expect(useUpdateStore.getState().lastCheckBy).toBe('user');
     // The check announcing itself afterwards does not make it the app's own.
@@ -232,7 +232,7 @@ describe("the update's notes open when an update is found", () => {
 
   it("an earlier check's timeout does not end a later check the user asked for", () => {
     vi.useFakeTimers();
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     useUpdateStore.getState().checkForUpdates();
     status({ status: 'not-available' });
     vi.advanceTimersByTime(10_000);
@@ -246,7 +246,7 @@ describe("the update's notes open when an update is found", () => {
 
   it("an earlier check's timeout does not end a later check asked for from the Help menu", () => {
     vi.useFakeTimers();
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     useUpdateStore.getState().checkForUpdates();
     status({ status: 'not-available' });
     vi.advanceTimersByTime(10_000);

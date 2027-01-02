@@ -27,7 +27,7 @@ import { saveTestKey } from '../../stores/keyStore.testing';
 import { usePresetStore } from '../../lib/presets/store';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { presentProviders } from '../../providers/registry';
 import type { KeyRegions } from '../../providers/soniox/keyRegion';
 import type { AnyProvider } from '../../lib/provider/types';
@@ -62,7 +62,7 @@ beforeEach(async () => {
   change.refuse = false;
   await given('us', {});
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); registerRunPhase(() => 'idle'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); occupiedBy(null); });
 
 /** A region search that answers only when the test says so. */
 function pending() {
@@ -176,7 +176,7 @@ describe("Soniox's key and its region", () => {
     mount(search.detect);
     paste('sk-new');
     save();
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     search.answer({ accepted: ['us'], unreachable: [] });
     await saveButton();
     expect(creds().apiKey).toBe('');

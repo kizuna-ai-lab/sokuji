@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import { createOccupancy, type Occupancy } from '../../app/occupied';
 import { driveReadiness, READINESS_DELAY_MS } from '../../app/readiness';
 import { createVirtualClock } from '../../lib/contract/clock';
 import type { NativeModelInfo } from '../../lib/local-inference/native/nativeProtocol';
@@ -47,8 +48,9 @@ const auth = { signedIn: false, getToken: async () => null };
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const realRefresh = useProviderStore.getState().refreshReadiness;
 
-function idleRunner(): { state: StoreApi<RunState> } {
-  return { state: createStore<RunState>(() => ({ phase: 'idle' })) };
+/** What a runner in this state makes of the app; idle unless the test drives the state. */
+function occupancyOf(state: StoreApi<RunState> = createStore<RunState>(() => ({ phase: 'idle' }))): Occupancy {
+  return createOccupancy({ state, settled: async () => {}, lingers: () => false });
 }
 
 /** The main process: the engine bundle in `state`, and a `native-host:start` that fails unless it is ready, as it does with no engine. */
@@ -121,7 +123,7 @@ describe('Local Native under the readiness driver', () => {
     useProviderStore.setState({ refreshReadiness: refresh });
     const clock = createVirtualClock(0);
     // Detached when the test ends, passed or failed: a driver left subscribed would react to the next test's stores.
-    onTestFinished(driveReadiness({ runner: idleRunner(), providers: () => [localNativeStub], plan: readinessPlan, auth: () => auth, clock }));
+    onTestFinished(driveReadiness({ occupied: occupancyOf(), providers: () => [localNativeStub], plan: readinessPlan, auth: () => auth, clock }));
 
     for (let i = 0; i < 12; i++) {
       clock.advance(READINESS_DELAY_MS);
@@ -143,7 +145,7 @@ describe('Local Native under the readiness driver', () => {
     useProviderStore.setState({ refreshReadiness: refresh });
     const clock = createVirtualClock(0);
     // Detached when the test ends, passed or failed: a driver left subscribed would react to the next test's stores.
-    onTestFinished(driveReadiness({ runner: idleRunner(), providers: () => [localNativeStub], plan: readinessPlan, auth: () => auth, clock }));
+    onTestFinished(driveReadiness({ occupied: occupancyOf(), providers: () => [localNativeStub], plan: readinessPlan, auth: () => auth, clock }));
 
     // The first check, and the one asr-a's status landing asks for.
     for (let i = 0; i < 4; i++) {

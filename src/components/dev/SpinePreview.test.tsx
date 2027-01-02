@@ -246,6 +246,33 @@ describe('SpinePreview', () => {
     await getAppSession().runner.settled();
   });
 
+  it('does not start over a try of the latency trial, by hand or from the URL, and starts from the URL once the app is free', async () => {
+    const before = window.location.href;
+    window.history.replaceState(null, '', '/?preview=spine&autostart=1');
+    const { occupancy, runner } = getAppSession();
+    const holds = vi.spyOn(occupancy, 'get').mockReturnValue('trial');
+    occupancy.recheck();
+    runnerStart.mockClear();
+    try {
+      render(<SpinePreview />);
+      await screen.findByRole('button', { name: 'Test tone' });
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+      expect(runnerStart).not.toHaveBeenCalled();
+      holds.mockRestore();
+      act(() => occupancy.recheck());
+      await waitFor(() => expect(runner.state.getState().phase).toBe('running'));
+      expect(runnerStart).toHaveBeenCalledTimes(1);
+      await act(() => runner.stop());
+      await runner.settled();
+      expect(runnerStart).toHaveBeenCalledTimes(1);
+    } finally {
+      holds.mockRestore();
+      occupancy.recheck();
+      window.history.replaceState(null, '', before);
+    }
+  });
+
   // Task 7, plan 1e-3b-1: `&subtitle=1` now mounts SubtitleTakeover, a thin
   // shell over the root session (SubtitleTakeover.test.tsx covers its wiring
   // in isolation) — its own Start action must still drive the root's runner.
@@ -350,6 +377,8 @@ describe('SpinePreview', () => {
   it('with &punctuation=1, downloads the punctuation pack before autostart when it is not ready', async () => {
     const before = window.location.href;
     window.history.replaceState(null, '', '/?preview=spine&autostart=1&punctuation=1');
+    // Start is offered only over a line-up that is ready; the tests before this one left another.
+    runsOn('fake');
     const download = vi.fn(async () => {
       useSegmentationStore.setState({ phase: 'ready' });
     });

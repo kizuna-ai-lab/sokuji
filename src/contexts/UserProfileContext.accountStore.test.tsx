@@ -33,7 +33,7 @@ vi.mock('../lib/analytics', () => ({ useAnalytics: () => ({ trackEvent: vi.fn() 
 // total and the root's graph reads it. Mutable so the interval test below can
 // move it between 'idle' and 'running'.
 let runPhase: 'idle' | 'starting' | 'running' | 'stopping' = 'idle';
-vi.mock('../app/useRun', () => ({ useRunPhase: () => runPhase }));
+vi.mock('../app/useRun', () => ({ useSessionLocked: () => runPhase !== 'idle' }));
 
 // Shaped to satisfy isWalletStatus: `frozen` is required, and one of the two
 // money-field spellings must be a finite number. A payload that fails the guard

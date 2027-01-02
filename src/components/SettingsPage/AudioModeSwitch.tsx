@@ -5,11 +5,13 @@
 // each can be seen at once. Like that picker, it switches only while no session runs.
 import { useTranslation } from 'react-i18next';
 import useAudioStore, { useMode, type AudioMode } from '../../stores/audioStore';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 const MODES: readonly AudioMode[] = ['speaker', 'participant', 'both'];
 
 export function AudioModeSwitch({ locked }: { locked: boolean }) {
   const { t } = useTranslation();
+  const lockWords = useLockWords();
   const mode = useMode();
   const label = (m: AudioMode) => (m === 'speaker' ? t('modePicker.modeYou', 'Me')
     : m === 'participant' ? t('modePicker.modeParticipants', 'Other') : t('modePicker.modeBoth', 'Both'));
@@ -27,7 +29,7 @@ export function AudioModeSwitch({ locked }: { locked: boolean }) {
           </button>
         ))}
       </span>
-      {locked && <span className="setting-description">{t('modePicker.switchDisabled', 'Mode is locked during a session.')}</span>}
+      {locked && <span className="setting-description">{lockWords.mode}</span>}
     </div>
   );
 }

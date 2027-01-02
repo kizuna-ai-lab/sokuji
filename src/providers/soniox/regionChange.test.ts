@@ -13,7 +13,7 @@ const reconcileSpy = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock('./voiceFieldReconcile', () => ({ reconcileSonioxVoiceField: reconcileSpy }));
 
 import { registerAuth } from '../../app/currentAuth';
-import { registerRunPhase } from '../../app/runPhase';
+import { occupiedBy } from '../../app/occupied.testing';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
 import { useRegionChangeStore } from '../../stores/regionChangeStore';
@@ -27,7 +27,7 @@ const settings = () => useProviderStore.getState().entries.kizunaai_soniox.setti
 
 beforeEach(async () => {
   reconcileSpy.mockClear();
-  registerRunPhase(() => 'idle');
+  occupiedBy(null);
   useRegionChangeStore.setState({ question: null });
   runsOn(null);
   useProviderStore.setState({ entries: {}, intent: undefined });
@@ -78,16 +78,16 @@ describe('requestSonioxRegionChange', () => {
   });
 
   it('refuses during a session, and when a session started while the question was open', async () => {
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     await expect(requestSonioxRegionChange(kizunaSonioxProvider, 'us', 'jp')).resolves.toBe(false);
     expect(useRegionChangeStore.getState().question).toBeNull();
     expect(settings().region).toBe('us');
 
-    registerRunPhase(() => 'idle');
+    occupiedBy(null);
     await useProviderStore.getState().updateSettings(kizunaSonioxProvider, { voice: 'uuid-us' });
     const pending = requestSonioxRegionChange(kizunaSonioxProvider, 'us', 'jp');
     expect(useRegionChangeStore.getState().question).not.toBeNull();
-    registerRunPhase(() => 'running');
+    occupiedBy('session');
     useRegionChangeStore.getState().answer(true);
     await expect(pending).resolves.toBe(false);
     expect(settings().region).toBe('us');

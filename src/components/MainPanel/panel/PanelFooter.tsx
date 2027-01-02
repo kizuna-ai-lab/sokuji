@@ -21,6 +21,8 @@ export interface PanelFooterProps {
   mode: AudioMode;
   /** Today's amber segment: 'speaker' when the speaker's leg has no microphone. */
   missingDevice: 'speaker' | null;
+  /** The mode cannot be switched: a run is live, or a try of the latency trial is. Absent: as the run says. */
+  locked?: boolean;
   canStart: boolean;
   /** A run is live under manual turns with the speaker leg live: the hold button shows. */
   holdToTalk: boolean;
@@ -133,6 +135,7 @@ function ControlFooter(props: PanelFooterProps) {
   if (held) holdLabel = t('mainPanel.release');
   else if (micMuted) holdLabel = t('mainPanel.inputDeviceOff');
   const isIdle = run.phase === 'idle';
+  const modeLocked = props.locked ?? !isIdle;
   // Checking a chosen screen area before the run starts reads as starting, with nothing to cancel yet.
   const isChecking = isIdle && !!props.preparing;
   const isStarting = run.phase === 'starting' || isChecking;
@@ -190,7 +193,7 @@ function ControlFooter(props: PanelFooterProps) {
         <span className={statusDotClass} />
         <ModePicker
           mode={mode}
-          locked={!isIdle}
+          locked={modeLocked}
           missingDeviceForMode={missingDevice}
           onSegmentClick={onModeSegment}
           faceToFace={faceToFace}
@@ -265,7 +268,7 @@ function ControlFooter(props: PanelFooterProps) {
 
       <ModePicker
         mode={mode}
-        locked={!isIdle}
+        locked={modeLocked}
         missingDeviceForMode={missingDevice}
         onSegmentClick={onModeSegment}
         faceToFace={faceToFace}

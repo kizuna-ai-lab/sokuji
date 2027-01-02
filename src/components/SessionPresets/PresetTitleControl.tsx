@@ -7,10 +7,12 @@ import { useLiveSummary, useSummaryText } from '../../lib/presets/summary';
 import { PresetMenu, type PresetAction } from './PresetMenu';
 import { PresetNamePopover, type PresetPanel } from './PresetNamePopover';
 import './SessionPresets.scss';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 /** The preset button in the title row of "Session and audio", "Word list and background" and "Accounts and keys". */
 export function PresetTitleControl() {
   const { t } = useTranslation();
+  const lockWords = useLockWords();
   const presets = usePresetStore((s) => s.presets);
   const current = usePresetStore((s) => s.current);
   const busy = usePresetStore((s) => s.busy);
@@ -94,7 +96,7 @@ export function PresetTitleControl() {
         aria-haspopup={presets.length === 0 ? 'dialog' : 'menu'}
         aria-expanded={presets.length === 0 ? panel !== null : menuOpen}
         disabled={disabled}
-        title={disabled ? t('sessionPresets.locked', "Presets can't be switched during a session.") : undefined}
+        title={disabled ? lockWords.presets : undefined}
         onClick={onClick}
       >
         {presets.length === 0 ? t('sessionPresets.saveAs', '+ Save as preset…') : currentPreset ? (

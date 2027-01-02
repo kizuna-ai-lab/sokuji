@@ -64,7 +64,7 @@ export const SEEN_FLAGS: PromptFlags = {
 export interface PromptEnv {
   /** The settings and the sign-in are loaded, and every rule below has answered. */
   ready: boolean;
-  /** No session: the run's phase is idle. */
+  /** Nothing occupies the app: no session, and no try of the latency trial. */
   idle: boolean;
   /** The conversation is on screen: no Settings page, no History, no subtitle mode. */
   mainScreen: boolean;

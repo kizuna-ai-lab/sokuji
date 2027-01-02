@@ -1,4 +1,5 @@
 import React from 'react';
+import { registerOccupied } from '../../../app/occupied';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { resolve } from 'node:path';
@@ -1014,6 +1015,22 @@ describe('SonioxVoiceSection', () => {
     confirmDelete();
     await waitFor(() => expectDialogAlert(deleteDialog(), /active session/i));
     expect(deleteMock).not.toHaveBeenCalled();
+  });
+
+  it('says that a trial uses the selected voice, when it is one', async () => {
+    registerOccupied({ get: () => 'trial', subscribe: () => () => {} });
+    try {
+      listMock.mockResolvedValue([cloned()]);
+      mount({ settings: { voice: 'uuid-1', apiKey: 'k', targetLanguage: 'ja' }, isSessionActive: true });
+      await waitFor(() => expect(listMock).toHaveBeenCalled());
+      openPicker();
+      await waitFor(() => expect(inGrid().getByRole('button', { name: 'Me' })).toBeInTheDocument());
+      confirmDelete();
+      await waitFor(() => expectDialogAlert(deleteDialog(), /^A trial is using this voice\./));
+      expect(deleteMock).not.toHaveBeenCalled();
+    } finally {
+      registerOccupied({ get: () => null, subscribe: () => () => {} });
+    }
   });
 
   it('surfaces a failed delete in the delete dialog, which stays open', async () => {

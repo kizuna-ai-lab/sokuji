@@ -17,7 +17,7 @@ import {
   useSetAccountPopoverRequested,
 } from '../../stores/settingsStore';
 import { payerDisplayBalance } from '../../lib/session/orgNotice';
-import { useRunState } from '../../app/useRun';
+import { useOccupyingRun } from '../../app/useRun';
 import { useShownPayer } from '../../app/useShownPayer';
 import type { AccountState, Payer } from '../../lib/run/types';
 import { useAccountStore } from '../../stores/accountStore';
@@ -46,7 +46,7 @@ const AccountButton: React.FC = () => {
   const account = useAccountStore((s) => s.account);
   // Which wallet the title bar shows: the same rule as Accounts and keys (useShownPayer).
   const payer = useShownPayer(account);
-  const run = useRunState();
+  const run = useOccupyingRun();
   const [open, setOpen] = useState(false);
   // The popover anchors to the button's own element, so the anchor never
   // travels between components. It is null on the first render and set by the

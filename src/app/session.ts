@@ -40,6 +40,7 @@ import { createLiveTally, type LiveTally } from '../lib/notes/live/tally';
 import { setAppTrack } from './appTrack';
 import type { AnalyticsPort, ControlMethod, FramePort, PlaybackPort } from '../lib/session/ports';
 import { createRunner, type Runner } from '../lib/session/runner';
+import type { RunEnd } from '../lib/session/types';
 import type { OpenSource } from '../lib/session/source';
 import { appSubtitleSession } from '../lib/subtitle/appSession';
 import type { SubtitleSession } from '../lib/subtitle/session';
@@ -61,6 +62,7 @@ import { getApiUrl, getEnvironment, isElectron } from '../utils/environment';
 import { trackBusy } from './busy';
 import { createAppPunctuation, type AppPunctuation } from './punctuation';
 import { createBrowserNetwork } from './network';
+import { createOccupancy, registerOccupied, type Occupancy } from './occupied';
 import { driveReadiness } from './readiness';
 import { registerAuth } from './currentAuth';
 import { prepareSpeechOptimize } from './loadStores';
@@ -117,6 +119,17 @@ export interface AppSessionOptions {
   } | null;
 }
 
+/** What the page's latency trial takes from the session it is built beside: the stand-ins and the account the two share. */
+export interface SharedWithTrial {
+  clock: Clock;
+  /** The preview refuses every start. */
+  refused(): boolean;
+  /** The preview's stand-in over a trial's own sources. */
+  capture(app: OpenSource): OpenSource;
+  newSessionId(): string;
+  refetchQuota(): void;
+}
+
 /** The page's playback with the legs' capture over it. */
 export interface LoadedAudio extends AppAudio {
   capture: AppCapture;
@@ -129,11 +142,14 @@ export interface AppSession {
   readonly subtitle: Readable<SubtitleSession>;
   readonly punctuation: AppPunctuation;
   readonly frames: FrameLog;
+  /** What occupies the app: this session's run, or a try of the trial that joined it. */
+  readonly occupancy: Occupancy;
+  readonly shared: SharedWithTrial;
   /** The page's playback and capture, loaded on the first call; a failed load is retried on the next. */
   audio(): Promise<LoadedAudio>;
   /**
    * The one start every surface calls (ruling 11): resolves without starting
-   * unless `subtitle.get().canStart`, and otherwise forwards to
+   * unless `subtitle.get().canStart`, which a running try holds back too, and otherwise forwards to
    * `runner.start(method)`. The runner re-checks at start what it can — the
    * start gate's refusal, the provider's entry, its readiness — and ends a
    * start it refuses with a notice; the microphone rule is the surfaces'
@@ -143,7 +159,7 @@ export interface AppSession {
   setBridges(next: Partial<AppBridges>): void;
   /** The live sign-in the surfaces last handed `setBridges`. */
   auth(): AuthContext;
-  /** Wires the page's lifetime into the session: legs on the audio mode, readiness for every kind, and the sign-in's flips (loading finished included), the provider held during a run, a source's end as an `audio_error`, a start the service refused on the wallet as a balance refetch, `pagehide`, the subtitle feed the extension overlay's publisher reads, and Electron's busy flag and close request. Returns the detach. */
+  /** Wires the page's lifetime into the session: legs on the audio mode, readiness for every kind, and the sign-in's flips (loading finished included), the provider held during a run, a source's end as an `audio_error`, a start the service refused on the wallet as a balance refetch, `pagehide`, the subtitle feed the extension overlay's publisher reads, and Electron's busy flag and close request. A try of the trial counts as a run for the lock, the busy flag, the close request and `pagehide`. Returns the detach. */
   attach(): () => void;
 }
 
@@ -167,6 +183,15 @@ export function readinessPlan(): RunPlan | null {
 export function readinessLegPlans(): Readonly<Partial<Record<LegName, RunPlan>>> | null {
   const found = planFromStores();
   return found.state === 'ready' ? found.legPlans : null;
+}
+
+/** Whether a run that never went live, or was ended by the service, ended on the wallet: what the page knows of it is stale. */
+export function walletStaleAfter(end: RunEnd | undefined): boolean {
+  const code = end?.notice?.code;
+  if (code === undefined) return false;
+  if (end?.reason === 'start-failed') return code === 'insufficient_balance' || code === 'wallet_frozen' || ORG_REFUSAL_CODES.has(code);
+  // A run the organization's wallet ended mid-session (frozen, removed, held, spent): its status is stale too.
+  return end?.reason === 'leg-failed' && ORG_REFUSAL_CODES.has(code);
 }
 
 export function createAppSession(options: AppSessionOptions = {}): AppSession {
@@ -204,6 +229,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
 
   // The recording hears what goes to recognition; the recorder takes it once History can encode it.
   const recordingTap: { recorder: HistoryRecorder | null } = { recorder: null };
+
+  const newSessionId = options.newSessionId ?? (() => crypto.randomUUID());
 
   const runner: Runner = createRunner({
     clock,
@@ -257,7 +284,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
     punctuationReady: () => punctuation.ready(),
     localModels,
     nativeModels,
-    newSessionId: options.newSessionId ?? (() => crypto.randomUUID()),
+    newSessionId,
     onRunEnded: async (legs) => {
       // The results of the auto-save are panel notes (spec 2026-10-05 §5): drawn
       // after the conversation, cleared by Clear and by the next start. The
@@ -562,9 +589,10 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   };
   /** A start choosing its screen, until its run has started: a second Start meanwhile is the same start, not a second picker. */
   let choosing: Promise<void> | null = null;
+  const occupancy = createOccupancy(runner, () => choosing !== null);
 
   const view = createConversationView(runner.conversation, appProjectionSettings(), clock);
-  const subtitle = appSubtitleSession(runner, view, { microphoneRequired: options.microphoneRequired ?? (() => true) });
+  const subtitle = appSubtitleSession(runner, view, { microphoneRequired: options.microphoneRequired ?? (() => true), occupancy });
 
   // Karaoke over the playback's queues, behind one identity: nothing lit until
   // the playback loads. The root bridges into the real karaoke only while the
@@ -629,11 +657,18 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
   }
 
   return {
-    runner, view, karaoke, subtitle, punctuation, frames,
+    runner, view, karaoke, subtitle, punctuation, frames, occupancy,
+    shared: {
+      clock,
+      refused: () => options.refuse?.() ?? false,
+      capture: (app) => options.capture?.(app) ?? app,
+      newSessionId,
+      refetchQuota,
+    },
     audio,
     start(method) {
       // A preset being switched to has half its settings applied: Start waits until the switch is done (the button is off then).
-      if (usePresetStore.getState().busy) return Promise.resolve();
+      if (usePresetStore.getState().busy || occupancy.get() === 'trial') return Promise.resolve();
       if (choosing) return choosing;
       if (!subtitle.get().canStart) return Promise.resolve();
       if (!screenContextWanted()) return runner.start(method);
@@ -656,7 +691,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           // finished opened the capture for another mode's legs (the extension's tab takes the other side's audio only
           // when they include it), or turned screen context off: this Start stops, and the capture is released as for
           // any start that does not go on. The picker's own Start without is the user's choice, and goes on.
-          if (usePresetStore.getState().busy) return;
+          if (usePresetStore.getState().busy || occupancy.get() === 'trial') return;
           if (!screenContextWanted() && !without) return;
           if ((readShapeFromStores(bridges.auth)?.legs ?? ['speaker']).join() !== legs.join()) return;
           await runner.start(method);
@@ -665,9 +700,11 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           // A start the runner refused without leaving idle (no provider, the last run still stopping) has no end to
           // release on; one that went anywhere is released by its own way back to idle.
           if (runner.state.getState().phase === 'idle') releaseScreenContext();
+          occupancy.recheck();
         }
       })();
       choosing = starting;
+      occupancy.recheck();
       return starting;
     },
     auth: () => bridges.auth,
@@ -705,7 +742,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
         // The languages on offer follow whether a start would speak (Stage 2 Volcengine AST2, choice 1).
         watchSpeechFromStores(),
         driveReadiness({
-          runner, providers: () => presentProviders(), plan: readinessPlan, legPlans: readinessLegPlans, auth: () => bridges.auth, clock,
+          occupied: occupancy, providers: () => presentProviders(), plan: readinessPlan, legPlans: readinessLegPlans, auth: () => bridges.auth, clock,
           watchSignIn: (fn) => { signInWatchers.add(fn); return () => { signInWatchers.delete(fn); }; },
         }),
         // A custom voice filed under the previous account is checked against the new one (voice reconcile).
@@ -719,12 +756,12 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           watchSignIn: (fn) => { signInWatchers.add(fn); return () => { signInWatchers.delete(fn); }; },
         }),
       ];
-      // The line-up store's own guard (plan 1e-3b-1 ruling 7): what runs is fixed while a run is not idle.
+      // The line-up store's own guard (plan 1e-3b-1 ruling 7): what runs is fixed while a run is not idle, and while a try runs.
       // So are the keys: one changed on another computer is read when the run ends.
       const setLocked = (locked: boolean) => { useLineUpStore.getState().setLocked(locked); setKeysLocked(locked); };
-      const lock = () => setLocked(runner.state.getState().phase !== 'idle');
+      const lock = () => setLocked(occupancy.get() !== null);
       lock();
-      offs.push(runner.state.subscribe(lock), () => setLocked(false));
+      offs.push(occupancy.subscribe(lock), () => setLocked(false));
       // The extension overlay's publisher reaches the session through this
       // leaf, for as long as the page is attached: the side panel's surface
       // class cannot import the root (plan 1e-4 ruling 1).
@@ -764,22 +801,20 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
       // `onRunEnded`.
       offs.push(runner.state.subscribe((now, before) => {
         if (now.phase !== 'idle' || before.phase === 'idle') return;
-        const reason = now.lastEnd?.reason;
-        const code = now.lastEnd?.notice?.code;
-        if (code === undefined) return;
-        if (reason === 'start-failed' && (code === 'insufficient_balance' || code === 'wallet_frozen' || ORG_REFUSAL_CODES.has(code))) refetchQuota();
-        // A run the organization's wallet ended mid-session (frozen, removed, held, spent): its status is stale too.
-        else if (reason === 'leg-failed' && ORG_REFUSAL_CODES.has(code)) refetchQuota();
+        if (walletStaleAfter(now.lastEnd)) refetchQuota();
       }));
       // A reload, the window or side panel closing, a page frozen into the
       // back/forward cache: close every leg and capture now; nothing is saved
       // (spec: "Stopping, and closing the window"; ruling 14).
-      const onPageHide = () => runner.abandon();
+      const onPageHide = () => {
+        runner.abandon();
+        occupancy.trial()?.abandon();
+      };
       window.addEventListener('pagehide', onPageHide);
       offs.push(() => window.removeEventListener('pagehide', onPageHide));
       const ipc = options.ipc === undefined ? (isElectron() ? window.electron : null) : options.ipc;
       if (ipc) {
-        // Busy while a run is live or notes are being written: either holds a close for the page to answer.
+        // Busy while a run or a try is live or notes are being written: either holds a close for the page to answer.
         const notes = notesRunner();
         let runBusy = false;
         const sendBusy = () => {
@@ -787,7 +822,7 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
           void ipc.invoke('app:session-busy', busy).catch((error: unknown) =>
             reportWarning('AppSession', `Telling the app the session is ${busy ? 'busy' : 'idle'} failed: ${describeCause(error)}`, { cause: error, dedupeKey: 'session:busy' }));
         };
-        offs.push(trackBusy(runner, (busy) => { runBusy = busy; sendBusy(); }));
+        offs.push(trackBusy(occupancy, (busy) => { runBusy = busy; sendBusy(); }));
         if (notes) offs.push(notes.subscribe(sendBusy));
         if (ipc.receive) {
           // Electron's window close and update install (one channel): end the run,
@@ -812,8 +847,8 @@ export function createAppSession(options: AppSessionOptions = {}): AppSession {
               // A session the app's closing ends gets no notes, now or later (spec §5.1).
               const live = runner.conversation.snapshot()[0]?.session;
               if (live) closedByApp.add(live);
-              await runner.stop('window');
-              await runner.settled();
+              await Promise.all([runner.stop('window'), occupancy.trial()?.stop()]);
+              await occupancy.settled();
               await historySettled();
               const still = notes?.running() ?? [];
               if (notes && still.length > 0) {
@@ -858,6 +893,7 @@ export function getAppSession(): AppSession {
     // The building call only: code outside React reads this session's phase from now on (ruling 5).
     registerRunPhase(() => session!.runner.state.getState().phase);
     registerAuth(() => session!.auth());
+    registerOccupied(session.occupancy);
   }
   return session;
 }

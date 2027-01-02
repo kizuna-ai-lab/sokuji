@@ -3,6 +3,7 @@ import { FaceToFaceIcon } from './FaceToFaceIcon';
 import { useTranslation } from 'react-i18next';
 import { useOtherSide, useSetOtherSide } from '../../stores/audioStore';
 import './OtherSideChoice.scss';
+import { useLockWords } from '../Settings/shared/useLockWords';
 
 interface OtherSideChoiceProps {
   /** A run is live, as the mode picker's `locked`: the run's side froze at Start, so the choice is locked too. */
@@ -17,6 +18,7 @@ interface OtherSideChoiceProps {
  */
 const OtherSideChoice: React.FC<OtherSideChoiceProps> = ({ locked, className }) => {
   const { t } = useTranslation();
+  const lockWords = useLockWords();
   const otherSide = useOtherSide();
   const setOtherSide = useSetOtherSide();
   const headingId = useId();
@@ -32,7 +34,7 @@ const OtherSideChoice: React.FC<OtherSideChoiceProps> = ({ locked, className }) 
           <label
             key={side}
             className={`other-side-choice__side${otherSide === side ? ' other-side-choice__side--active' : ''}`}
-            title={locked ? t('modePicker.switchDisabled', 'Mode is locked during a session.') : undefined}
+            title={locked ? lockWords.mode : undefined}
           >
             <input type="radio" name={headingId} checked={otherSide === side} disabled={locked} onChange={() => setOtherSide(side)} />
             <span className="other-side-choice__side-title">
