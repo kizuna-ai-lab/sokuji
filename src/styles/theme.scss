@@ -73,6 +73,8 @@ $dark: (
   'toolbar-icon': #8a8a8a,
   'waveform-speaker': #0099ff,
   'waveform-participant': #f59e0b,
+  // a wait a setting can change, filled; `overlay-bg` reads on it in both
+  'tunable-fill': #f59e0b,
   'waveform-output': #ff9900,
   // the desktop window's own edge (no system frame draws one): a black line, a faint light one inside it
   'window-edge': #000000,
@@ -139,6 +141,7 @@ $light: (
   'toolbar-icon': #6e6e6e,
   'waveform-speaker': #1a73e8,
   'waveform-participant': #b45309,
+  'tunable-fill': #eda100,
   'waveform-output': #b45309,
   // the desktop window's own edge: a grey line
   'window-edge': rgba(0, 0, 0, 0.28),

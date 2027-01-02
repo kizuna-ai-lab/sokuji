@@ -4,7 +4,8 @@ const { persistSetting } = vi.hoisted(() => ({ persistSetting: vi.fn(async () =>
 vi.mock('../../services/persistSetting', () => ({ persistSetting, persistSettings: vi.fn(async () => true), onSettingWritten: vi.fn(() => () => {}), settled: vi.fn(async () => {}) }));
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 
-vi.mock('react-i18next', () => ({
+vi.mock('react-i18next', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-i18next')>()),
   useTranslation: () => ({
     t: (_k: string, fb?: string, opts?: Record<string, unknown>) =>
       (fb ?? _k).replace(/\{\{(\w+)\}\}/g, (_m, n: string) => String(opts?.[n] ?? '')),

@@ -7,6 +7,7 @@ import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleHelp, RotateCcw, RotateCw, Trash2 } from 'lucide-react';
 import Tooltip from '../../Tooltip/Tooltip';
+import { TrialLink } from '../../Trial/TrialLink';
 import { formatBytes } from '../../../lib/local-inference/formatBytes';
 import { SMART_TURN_TOTAL_BYTES, useSmartTurnPhase, useSmartTurnStore } from '../../../stores/smartTurnStore';
 import { useTurnDetectionStore } from '../../../stores/turnDetectionStore';
@@ -227,6 +228,7 @@ export function TurnDetectionControls({ scope, disabled = false }: { scope: Turn
           </button>
         )}
       </h2>
+      <TrialLink />
       {scope.smartOffered && <EndOfTurn smart={smart} disabled={disabled} />}
       {smart && (
         <>

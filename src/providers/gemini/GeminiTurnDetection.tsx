@@ -1,8 +1,9 @@
 import { CircleHelp } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import Tooltip from '../../components/Tooltip/Tooltip';
+import { TrialLink } from '../../components/Trial/TrialLink';
 import type { SettingsProps } from '../../lib/provider/types';
-import { GEMINI_VAD_PREFIX_RANGE, GEMINI_VAD_SILENCE_RANGE, type GeminiSettings as S } from './settings';
+import { GEMINI_VAD_PREFIX_RANGE, GEMINI_VAD_SILENCE_RANGE, offersTranslate, type GeminiSettings as S } from './settings';
 
 const helpIcon = <CircleHelp className="tooltip-trigger" size={14} style={{ marginLeft: '8px' }} />;
 const inlineHelpIcon = <CircleHelp className="tooltip-trigger" size={14} style={{ marginLeft: '4px', display: 'inline-block', verticalAlign: 'middle' }} />;
@@ -49,6 +50,8 @@ export function GeminiTurnDetectionControls({ settings, update, disabled = false
         {t('settings.vadSettings', 'VAD Settings')}
         <Tooltip content={t('settings.vadSettingsTooltip', VAD_TOOLTIP)} position="top">{helpIcon}</Tooltip>
       </h2>
+      {/* The translate models take these settings and ignore them: there is nothing to try. */}
+      {!offersTranslate(settings) && <TrialLink />}
       <div className="setting-item">
         <div className="setting-label">
           <span>

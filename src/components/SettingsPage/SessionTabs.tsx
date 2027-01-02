@@ -1,6 +1,6 @@
 // src/components/SettingsPage/SessionTabs.tsx
 //
-// The two tabs under the session's sentence (owner, 2026-12-08): the line-up of services, and the audio. The look is the
+// The tabs under the session's sentence (owner, 2026-12-08): the line-up of services, the audio, and the latency trial. The look is the
 // Models page's tabs; the keys are TabBar's.
 import { useTranslation } from 'react-i18next';
 import { useTabKeys } from '../Settings/shared/useTabKeys';
@@ -9,6 +9,7 @@ import type { SessionTab } from './categories';
 const TABS: ReadonlyArray<{ id: SessionTab; key: string; fallback: string }> = [
   { id: 'lineup', key: 'settingsPage.lineup.title', fallback: 'Line-up' },
   { id: 'audio', key: 'settingsPage.categories.audio', fallback: 'Audio' },
+  { id: 'trial', key: 'trial.title', fallback: 'Trial' },
 ];
 
 export function SessionTabs({ tab, onTab }: { tab: SessionTab; onTab(tab: SessionTab): void }) {

@@ -17,6 +17,8 @@ export interface SettingRowProps {
   label: string;
   /** A short mark drawn right after the label — "Beta" on a feature still settling. */
   badge?: string;
+  /** A small control about the setting, right after its label: a link to where it is tried. */
+  beside?: React.ReactNode;
   tooltip: string;
   /**
    * A small control in the head, between the help and the switch, at the right:
@@ -49,7 +51,7 @@ export interface SettingRowProps {
  * and, at the right edge, the switch (an accessory just before it); under
  * them the control. A greyed row says why in its title and takes no input.
  */
-const SettingRow: React.FC<SettingRowProps> = ({ label, badge, tooltip, accessory, sub, greyed, switch: sw, children, footer, className = '', id, layout = 'stacked' }) => {
+const SettingRow: React.FC<SettingRowProps> = ({ label, badge, beside, tooltip, accessory, sub, greyed, switch: sw, children, footer, className = '', id, layout = 'stacked' }) => {
   const classes = ['setting-row', layout === 'inline' ? 'setting-row--inline' : '', sub ? 'setting-row--sub' : '', greyed ? 'setting-row--greyed' : '', className].filter(Boolean).join(' ');
   const toggle = sw && (
     <ToggleSwitch
@@ -70,6 +72,7 @@ const SettingRow: React.FC<SettingRowProps> = ({ label, badge, tooltip, accessor
         <div className="setting-row__text">
           <span className="setting-row__label">{label}</span>
           {badge && <span className="setting-row__badge">{badge}</span>}
+          {beside && <>{' '}{beside}</>}
           <small className="setting-row__desc">{tooltip}</small>
           {footer && !greyed && footer}
         </div>
@@ -86,6 +89,7 @@ const SettingRow: React.FC<SettingRowProps> = ({ label, badge, tooltip, accessor
       <div className="setting-row__head">
         <span className="setting-row__label">{label}</span>
         {badge && <span className="setting-row__badge">{badge}</span>}
+        {beside}
         <Tooltip content={tooltip} position="top" icon="help" maxWidth={300} />
         {accessory && !greyed && <span className="setting-row__accessory">{accessory}</span>}
         {toggle}

@@ -102,6 +102,8 @@ export async function launch(options: {
   fakeServices?: boolean;
   /** More environment for the app, over the runner's (`HF_HUB_OFFLINE: '1'` keeps the local engine off the network). */
   env?: Record<string, string>;
+  /** Everything the app plays is dropped before the computer's audio devices, its virtual microphone among them. Inside the app nothing changes. */
+  muted?: boolean;
 } = {}): Promise<Sokuji> {
   const main = path.join(REPO, 'dist-electron/main.js');
   if (!fs.existsSync(path.join(REPO, 'build/index.html')) || !fs.existsSync(main)) {
@@ -126,6 +128,7 @@ export async function launch(options: {
       `--user-data-dir=${userData}`,
       '--use-fake-device-for-media-stream',
       '--use-fake-ui-for-media-stream',
+      ...(options.muted ? ['--mute-audio'] : []),
       ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
       // The keys are kept as on a computer without a keyring: a run neither waits for this machine's keyring to be
       // unlocked nor writes to it. SOKUJI_E2E_KEYRING=1 uses the machine's own.

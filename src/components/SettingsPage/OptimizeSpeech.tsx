@@ -28,6 +28,7 @@ import { ProviderOption } from '../providers/ProviderOption';
 import { TextModelSettingsView } from '../providers/TextModelSettings';
 import { useAuthContext } from '../providers/useAuthContext';
 import Tooltip from '../Tooltip/Tooltip';
+import { TrialLink } from '../Trial/TrialLink';
 import '../Settings/sections/LocalSettingsControls.scss';
 import { providerTarget } from './accountRows';
 import { credentialsMissing } from './listedFor';
@@ -197,6 +198,7 @@ export function OptimizeSpeech({ locked }: { locked: boolean }) {
             <CircleHelp className="tooltip-trigger" size={14} />
           </Tooltip>
           <em className="lineup-stage__state is-unused">{t('simpleConfig.optimizeSpeechOptional', 'Optional')}</em>
+          <TrialLink />
         </div>
         <div className="lineup-optimize__choice">
           <select ref={selectRef} className="select-dropdown provider-select" value={chosenId} disabled={locked || Boolean(blocked || notTranslated)} title={lockedByRun}
