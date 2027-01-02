@@ -340,6 +340,36 @@ describe('SonioxTtsStream segmenting', () => {
     expect(ended(ws)).toEqual(['utt-1-1']);
   });
 
+  it('a wait of 0 hands over at once, and words that came together still stay one segment', async () => {
+    const t = new SonioxTtsStream({ ...OPTS, heldMs: 0 });
+    const p = t.connect();
+    const ws = last(MockWebSocket.instances);
+    ws.open();
+    await p;
+    t.sendText('We ', 'en');
+    t.sendText('currently', 'en');
+    expect(ended(ws)).toEqual([]);
+    vi.advanceTimersByTime(0);
+    expect(ended(ws)).toEqual(['utt-1-1']);
+  });
+
+  it.each([
+    [['It rose 3.'], '5 percent'], [['It rose 3'], '.5 percent'], [['It cost 1,'], '000 yen'],
+    [['It rose ', '3', '.'], '5 percent'], [['It cost ', '1', ','], '000 yen'],
+  ])('a number that may go on waits 0.4 s even at a wait of 0: %j, %s', async (begun, rest) => {
+    const t = new SonioxTtsStream({ ...OPTS, heldMs: 0 });
+    const p = t.connect();
+    const ws = last(MockWebSocket.instances);
+    ws.open();
+    await p;
+    for (const text of begun) t.sendText(text, 'en');
+    vi.advanceTimersByTime(399);
+    expect(ended(ws)).toEqual([]);
+    t.sendText(rest, 'en');
+    vi.advanceTimersByTime(0);
+    expect(ended(ws)).toEqual(['utt-1-1']);
+  });
+
   it('new text restarts the 0.4 s wait, so one burst in several chunks stays one segment', async () => {
     const { t, ws } = await openTts();
     for (const text of ['We ', 'currently ', 'work ']) {
