@@ -198,6 +198,8 @@ export class SonioxTtsStream {
   private activeStreamId: string | null = null;
   private activeLanguage: string | null = null;
   private activeHasAudio = false;       // has the server started speaking this segment?
+  /** The last characters the active segment was sent. */
+  private activeTail = '';
   private activeRef: number | undefined; // the ref of the text the active segment speaks
   private drainingStreamId: string | null = null; // ended segment, terminated pending
   /** Segments `drop()` let go: still draining on the server, heard from no more. */
@@ -418,7 +420,10 @@ export class SonioxTtsStream {
   private scheduleSegmentEnd(text: string): void {
     this.clearTimer('heldTimer');
     this.clearTimer('idleTimer');
-    if (endsSentence(text)) {
+    // A number can come in pieces ("3", ".", "5"): what came just before says whether this one goes on.
+    const end = this.activeTail + text;
+    this.activeTail = end.slice(-2);
+    if (endsSentence(end)) {
       this.endSegment();
       return;
     }
@@ -427,7 +432,7 @@ export class SonioxTtsStream {
     this.heldTimer = this.clock.setTimeout(() => {
       this.heldTimer = null;
       if (this.activeStreamId === id && !this.activeHasAudio) this.endSegment();
-    }, MAY_GO_ON.test(text) ? Math.max(heldMs, TTS_SEGMENT_TIMING.heldMs) : heldMs);
+    }, MAY_GO_ON.test(end) ? Math.max(heldMs, TTS_SEGMENT_TIMING.heldMs) : heldMs);
     this.idleTimer = this.clock.setTimeout(() => {
       this.idleTimer = null;
       if (this.activeStreamId === id) this.endSegment();
@@ -461,6 +466,7 @@ export class SonioxTtsStream {
     this.activeStreamId = streamId;
     this.activeLanguage = language;
     this.activeHasAudio = false;
+    this.activeTail = '';
     this.activeRef = ref;
     this.segments.set(streamId, { ref, ...(speed != null ? { speed } : {}), receivedAt, freeAt: this.clock.now() });
     // Rule 4. Counted from ARRIVAL: text that waited behind a draining segment
