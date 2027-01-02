@@ -9,7 +9,7 @@
  */
 import type { LegName } from '../conversation/types';
 import type { ClientDiagnosticCode } from '../diagnostics/clientDiagnostics';
-import type { AdapterFrame, EnginePacing, Ref, SessionContext, TextRange } from './adapter';
+import type { AdapterFrame, EnginePacing, Ref, SessionContext, SpeechPiece, TextRange } from './adapter';
 import type { Clock } from './clock';
 
 export interface SpeechStartRequest<C, K> {
@@ -33,6 +33,8 @@ export interface SpeechEvents {
    */
   audio(e: { pcm: Int16Array; ref: Ref; range?: TextRange; home?: LegName; speed?: number }): void;
   speechRanges(e: { ref: Ref; ranges: ReadonlyArray<{ index: number; range: TextRange }>; home?: LegName }): void;
+  /** One piece of text has ended, once per piece, whether or not it gave sound. `home`: as on `audio`. */
+  speechPiece?(e: Omit<SpeechPiece, 'voice'> & { home?: LegName }): void;
   /** Speech is degraded or gone; the session goes on. */
   degraded(e: { code: ClientDiagnosticCode; message: string; cause?: unknown; reason?: string; params?: Record<string, string | number> }): void;
   frame(e: AdapterFrame): void;

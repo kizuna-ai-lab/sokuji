@@ -112,6 +112,35 @@ export interface ProviderRefusal {
   params?: Record<string, string | number>;
 }
 
+/** What a setting that changes the delay decides: where speech is cut, how long a voice waits for words, how fast it speaks, how long the translation takes, and its polish after it. */
+export type LatencyGoverns = 'cut' | 'wait' | 'speed' | 'translate' | 'polish';
+
+/** One setting of a unit that changes the delay, described so that generic code can read it, step it and link to it. */
+export interface LatencySetting {
+  /** The setting's key in the provider's settings. */
+  key: string;
+  /** The member that holds the value, where the setting is stored as an object. Absent: the setting is the value. */
+  member?: string;
+  governs: LatencyGoverns;
+  /** Which way is sooner. */
+  faster: 'lower' | 'higher';
+  values:
+    | { kind: 'range'; min: number; max: number; step: number; unit: 'ms' | 's' | 'x' | '' }
+    | { kind: 'choice'; slowToFast: readonly (string | number | boolean)[] };
+  /**
+   * A `cut` setting that also works while a key is held to talk. `inside`: it cuts within a hold, and letting go cuts
+   * the rest at once. `release`: it also decides how soon what a release left open is cut. Absent: the key alone
+   * decides there, and the setting does nothing.
+   */
+  whileHeld?: 'inside' | 'release';
+  /** False: shown and linked, never hinted: its effect is not measured. */
+  suggest: boolean;
+  /** A `navigateToSettings` target. */
+  target: string;
+  /** The label the setting has on its own control. */
+  labelKey: string;
+}
+
 /**
  * What a unit can do under its settings, in the words generic code reads.
  * A member may be computed when read (a whole unit asks its parts each time), so generic code reads
@@ -130,6 +159,23 @@ export interface UnitCapabilities {
    * this. Absent: no limit. Slowing down is never limited.
    */
   speedLimit?: number;
+  /**
+   * The service translates while it listens and never cuts the speech. Apart from `boundaries`, which drives how the
+   * transcript is shown and may say `'silence'` of a model that does cut. Absent: `boundaries === 'silence'`.
+   */
+  streams?: boolean;
+  /**
+   * A unit that transcribes and translates: whether a run of both sides, when both ask for the same, goes over one
+   * connection, and so is paid for once. Absent: never, each side opens its own.
+   */
+  oneConnection?(faceToFace: boolean): boolean;
+  /** The settings in effect that change the delay, in the order to try them. Absent: none. */
+  latencySettings?: readonly LatencySetting[];
+  /**
+   * A unit that transcribes: whether the app's own turn detection (`SharedSettings.turnDetection`) cuts the speech of a
+   * leg in `direction`. Absent: never, the service cuts it.
+   */
+  appCuts?(direction: LanguagePair, shared: Pick<SharedSettings, 'lineUp' | 'localModels'>): boolean;
   /**
    * A unit that speaks: whether it has a voice for `language` (an app code). Absent: the unit speaks whatever its
    * provider translates into (a whole unit).
@@ -154,7 +200,8 @@ export interface UnitDefinition<S = any, K = any, C = any> {
    * Must not read the settings `s`: the line-up catalog is derived from it once, without settings.
    */
   occupies(s: S, want: ReadonlySet<RunStage>): readonly RunStage[] | null;
-  capabilities(s: S): UnitCapabilities;
+  /** `models`: what its provider's check listed, where the caller knows: the model that runs may not be the saved one. */
+  capabilities(s: S, models?: readonly ModelOption[]): UnitCapabilities;
   build(context: SessionContext, s: S, shared: SharedSettings): C | ProviderRefusal;
   describe(c: C): { asrModel?: string; translationModel?: string; ttsModel?: string };
   /**

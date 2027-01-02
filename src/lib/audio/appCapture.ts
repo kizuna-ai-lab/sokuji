@@ -104,18 +104,21 @@ export interface AppCaptureOptions {
   participantBeside?(): boolean;
 }
 
+/** A side's source alone, over the settings it follows: no passthrough, no meter, no echo watch. */
+export function openAppSource(leg: LegName, signal: AbortSignal, platform: Platform = getEnvironment()): Promise<Source> {
+  if (leg === 'speaker') return openMic(micSettings(), signal);
+  if (platform === 'electron') return openSystemAudio(systemAudioSettings(), signal);
+  if (platform === 'extension') return openTab(tabSettings(), signal);
+  return Promise.reject(new Error('This build has no participant source.'));
+}
+
 export function createAppCapture(playback: Playback, platform: Platform = getEnvironment(), options: AppCaptureOptions = {}): AppCapture {
   const { meterGate, participantBeside } = options;
   const echo = createEchoWatch(playback.ttsTap);
   const levels: Record<LegName, LevelMeter> = { speaker: createLevelMeter(), participant: createLevelMeter() };
 
-  const open = (leg: LegName, signal: AbortSignal): Promise<Source> => {
-    if (leg === 'speaker') return openMic(micSettings(), signal);
-    if (participantBeside?.()) return Promise.resolve(silentSource());
-    if (platform === 'electron') return openSystemAudio(systemAudioSettings(), signal);
-    if (platform === 'extension') return openTab(tabSettings(), signal);
-    return Promise.reject(new Error('This build has no participant source.'));
-  };
+  const open = (leg: LegName, signal: AbortSignal): Promise<Source> =>
+    (leg === 'participant' && participantBeside?.() ? Promise.resolve(silentSource()) : openAppSource(leg, signal, platform));
 
   return {
     echo,

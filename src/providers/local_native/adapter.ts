@@ -20,7 +20,7 @@ import type { NativeHost, NativeInitReport, NativeStage } from '../../lib/local-
 import { nativeEngines, type LocalNativeEngines, type NativeAsrLike, type NativeAsrReady, type NativeTranslationLike, type NativeTtsLike, type NativeTtsReady, type NativeTurnsLike } from './engines';
 import { appliedSpeed } from '../../lib/local-inference/native/speechTiming';
 import { speakNative } from './speech';
-import { ttsMissing } from '../../lib/local-inference/sessions/speech';
+import { SpokenPieces, ttsMissing } from '../../lib/local-inference/sessions/speech';
 import { heardIn, weightOfLetters, weightOfText, type HeardSpan } from '../../lib/local-inference/sessions/heardSpan';
 import type { LivePartial, SpeakerPiece } from '../../lib/local-inference/native/NativeAsrClient';
 import type { AsrRerunStats, VadMarkEvent } from '../../lib/local-inference/native/nativeProtocol';
@@ -106,6 +106,8 @@ class NativeSession implements AdapterSession {
   private translationUnavailableAnnounced = false;
   private readonly ttsDeath: Promise<void>;
   private ttsDeathSettle: () => void = () => {};
+  /** The pieces of the translation being spoken: a voice that dies ends the one being made. */
+  private pieces: SpokenPieces | null = null;
 
   private nextRef: Ref = 1;
   private utterances = 0;
@@ -847,6 +849,10 @@ class NativeSession implements AdapterSession {
     const { tts, ttsReady } = this;
     const ttsConfig = this.config.tts;
     if (!tts || !ttsReady || !ttsConfig || !this.request.context.speech) return;
+    const { clock } = this.request;
+    const pieces = new SpokenPieces(clock, clock.now(), (piece) => this.emit('speechPiece', { ref, ...piece }));
+    // Before the synthesis is asked for: an engine may die while it is.
+    this.pieces = pieces;
     const spoken = speakNative(
       tts,
       text,
@@ -864,9 +870,14 @@ class NativeSession implements AdapterSession {
         frame: (direction, type, payload) => this.frame(direction, type, payload),
       },
       () => this.ended || this.tts !== tts,
-      this.request.clock,
+      clock,
+      pieces,
     );
-    await Promise.race([spoken, this.ttsDeath]);
+    try {
+      await Promise.race([spoken, this.ttsDeath]);
+    } finally {
+      this.pieces = null;
+    }
   }
 
   private dropTts(tts: NativeTtsLike): void {
@@ -882,6 +893,8 @@ class NativeSession implements AdapterSession {
     const notice = { code: 'tts_degraded' as const, message: `Speech synthesis stopped: ${error}` };
     if (this.live) this.emit('degraded', notice);
     else this.notices.push(notice);
+    // The sentence being made ends here, whether or not its synthesis ever settles.
+    this.pieces?.end();
   }
 
   /** The session can no longer work: while opening, the start rejects; after, `failed`, and nothing more. */
@@ -900,10 +913,10 @@ class NativeSession implements AdapterSession {
     this.emit('frame', { direction, type, payload: framePayload(payload) });
   }
 
-  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
+  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<NonNullable<AdapterEvents[K]>>[0]): void {
     if (this.ended) return;
     // Kept as it reads, so that who spoke it can be said later.
     if (kind === 'segmentText') this.rows.text(payload as Parameters<AdapterEvents['segmentText']>[0]);
-    (this.events[kind] as (p: typeof payload) => void)(payload);
+    (this.events[kind] as ((p: typeof payload) => void) | undefined)?.(payload);
   }
 }

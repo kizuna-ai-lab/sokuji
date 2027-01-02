@@ -144,6 +144,15 @@ export function localModelsOf(shared: Pick<SharedSettings, 'localModels'>): Loca
   return shared.localModels;
 }
 
+/**
+ * Whether the app's turn detection cuts what this direction's recognition model hears; a model that ends its own
+ * turns reads none of it. No model, or no models to ask: nothing is cut.
+ */
+export function appCutsFor(direction: SessionContext['direction'], s: LocalInferenceSettings, stages: LocalStages, models: LocalModels | undefined): boolean {
+  const asr = models && resolveLocal(direction, s, stages, models).asr;
+  return !!asr && turnDetectionOf(getManifestEntry(asr.modelId)) === 'shared';
+}
+
 /** The voice a direction speaks in on `modelId`: each direction has its own (#619). */
 export function localTts(direction: SessionContext['direction'], s: LocalInferenceSettings, modelId: string, shared: Pick<SharedSettings, 'speed'>): LocalTtsConfig {
   const voice = directionVoice(s.voices, directionKey(direction.source, direction.target));

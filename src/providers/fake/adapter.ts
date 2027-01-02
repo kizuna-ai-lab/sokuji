@@ -165,9 +165,9 @@ class FakeSession implements AdapterSession {
     else if ('frame' in step) this.emit('frame', step.frame);
   }
 
-  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<AdapterEvents[K]>[0]): void {
+  private emit<K extends AdapterEventKind>(kind: K, payload: Parameters<NonNullable<AdapterEvents[K]>>[0]): void {
     if (this.ended) return;
-    (this.events[kind] as (p: typeof payload) => void)(payload);
+    (this.events[kind] as ((p: typeof payload) => void) | undefined)?.(payload);
   }
 }
 

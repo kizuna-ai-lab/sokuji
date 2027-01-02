@@ -712,3 +712,67 @@ describe("the local provider's speech unit", () => {
     });
   });
 });
+
+describe('the pieces the local voice reports', () => {
+  const piecesOf = (log: SpeechLog) => log.flatMap((e) => (e.kind === 'speechPiece' ? [e.payload] : []));
+  /** Synthesis that settles when told. */
+  async function held() {
+    const t = await setup();
+    t.tts.holdGenerate = true;
+    const settled = async (ms: number) => {
+      t.clock.advance(ms);
+      t.tts.release();
+      await flush();
+    };
+    return { ...t, settled };
+  }
+
+  it('reports one piece with its times', async () => {
+    const t = await held();
+    t.clock.advance(1000);
+    t.session.speak(4, 'Hello there.', [5, 17], 'en', 'participant');
+    await t.settled(300);
+    expect(piecesOf(t.log)).toEqual([{ ref: 4, range: [5, 17], receivedAt: 1000, freeAt: 1000, completeAt: 1000, firstAudioAt: 1300, home: 'participant' }]);
+    t.session.close();
+    expect(checkSpeech(t.log)).toEqual([]);
+  });
+
+  it('a piece queued behind another is free only when the other ended', async () => {
+    const t = await held();
+    t.session.speak(1, 'One.', [0, 4], 'en');
+    t.clock.advance(100);
+    t.session.speak(2, 'Two.', [0, 4], 'en');
+    await t.settled(400);
+    await t.settled(200);
+    expect(piecesOf(t.log)[1]).toEqual({ ref: 2, range: [0, 4], receivedAt: 100, freeAt: 500, completeAt: 500, firstAudioAt: 700 });
+    expect(checkSpeech(t.log)).toEqual([]);
+  });
+
+  it('a piece with no sound has no firstAudioAt', async () => {
+    const t = await setup();
+    t.tts.samplesPerSentence = 0;
+    t.session.speak(1, 'One.', [0, 4], 'en');
+    await flush();
+    expect(piecesOf(t.log)).toEqual([{ ref: 1, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+  });
+
+  it('a dropped piece is not reported', async () => {
+    const t = await held();
+    t.session.speak(1, 'One.', [0, 4], 'en');
+    t.session.setOn(false);
+    await t.settled(100);
+    expect(piecesOf(t.log)).toEqual([]);
+  });
+
+  it('a piece the engine died over is reported once, even when its synthesis never settles; what waited was never asked for', async () => {
+    const t = await held();
+    t.tts.holdPastDeath = true;
+    t.session.speak(1, 'One. Two.', [0, 9], 'en');
+    t.session.speak(2, 'Three.', [0, 6], 'en');
+    t.clock.advance(100);
+    t.tts.die();
+    await t.settled(100);
+    expect(piecesOf(t.log)).toEqual([{ ref: 1, range: [0, 4], receivedAt: 0, freeAt: 0, completeAt: 0 }]);
+    expect(checkSpeech(t.log)).toEqual([]);
+  });
+});

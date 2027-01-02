@@ -20,6 +20,7 @@ import { accountOf, capabilitiesOf, legTranslates, planForLeg, providersIn, tran
 import type { PlanConfigs, PlannedUnit } from '../plan/types';
 import { isMissing, readCredentials } from '../provider/credentials';
 import type { AnyProvider } from '../provider/types';
+import { isSilentPcm } from '../audio/silentPcm';
 import { SPEED_OFF, type PlaybackSpeed } from '../audio/speed/setting';
 import type { Budget, ModelOption, PlanAccount, Prepared, Resources, RunNotice, SharedSettings } from '../run/types';
 import { AgentTextFeed } from './agentText';
@@ -75,13 +76,6 @@ const REVIEW_TAIL_MS = 2_000;
  * began up to 5.4 s after its source.
  */
 const REVIEW_NEXT_MS = 10_000;
-/** RMS below which a clip no sentence owns is a stream's silence, not speech: OpenAI Translate's measured noise floor (`QUIET_RMS`). */
-const REVIEW_SILENCE_RMS = 0.002;
-const isSilence = (pcm: Int16Array): boolean => {
-  let sum = 0;
-  for (const sample of pcm) sum += sample * sample;
-  return Math.sqrt(sum / Math.max(1, pcm.length)) / 32768 < REVIEW_SILENCE_RMS;
-};
 const reviewKey = (leg: LegName, ref: number): string => `${leg}:${ref}`;
 const sameReviewItem = (a: SpeechReviewItem, b: SpeechReviewItem): boolean =>
   a.leg === b.leg && a.ref === b.ref && a.id === b.id && a.source === b.source && a.translation === b.translation && a.ready === b.ready;
@@ -731,18 +725,25 @@ export class Run {
     }
   }
 
-  /** `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec: "Stopping, and closing the window"). */
-  abandon(): void {
+  /**
+   * `pagehide`: decide nothing more, close an open turn, abort, fire every release now, finalize the legs (spec:
+   * "Stopping, and closing the window"). All of that before it returns; the promise resolves once the releases have
+   * finished, those of a leg that was still opening among them.
+   */
+  abandon(): Promise<void> {
     this.ending = true;
     this.endSpeechReview();
     if (this.turn?.close()) this.hold(false);
     this.cancellationCause ??= 'page-hidden';
     this.controller.abort(new Error('the page went away'));
-    this.stack.abandon();
+    const released = this.stack.abandon();
     // As `close()` does: a page restored from the back/forward cache must
     // not show a segment still open.
     for (const conversation of this.conversations.values()) conversation.finalizeAll();
     this.finished = true;
+    // What a leg still opening defers is released at once, after the releases above were started: ask the stack again.
+    // Without a bound of its own, as the stack: the runner has one.
+    return Promise.all([released, this.openingOver()]).then(() => this.stack.abandon());
   }
 
   /** A press (D14): opens a turn under manual turns once the run is live. */
@@ -932,7 +933,7 @@ export class Run {
    * never lets out words the user has not seen; when none comes, `settleUnowned` decides.
    */
   private holdUnowned(leg: LegName, payload: AudioPayload, facts: ClipFacts | undefined): void {
-    if (isSilence(payload.pcm)) return;
+    if (isSilentPcm(payload.pcm)) return;
     const after = this.reviewLatest.get(leg) ?? null;
     const unowned: UnownedReview = this.reviewUnowned.get(leg) ?? { after, clips: [], bytes: 0, cancel: null };
     unowned.clips.push({ payload, facts, entry: undefined, after, at: this.deps.clock.now() });
@@ -1361,6 +1362,9 @@ export class Run {
 
   private onEvent(leg: LegName, heard: AdapterEvent): void {
     if (this.finished) return;
+    this.deps.trace?.event(leg, heard, this.deps.clock.now());
+    // For the trace alone.
+    if (heard.kind === 'speechPiece') return;
     if (heard.kind === 'frame') {
       this.deps.frames?.frame(leg, heard.payload);
       return;
@@ -1662,9 +1666,7 @@ export class Run {
    * going to defer has had the chance to.
    */
   private awaitOpening(): Promise<void> {
-    const opening = this.opening;
-    if (!opening) return Promise.resolve();
-    const all = opening.then(() => undefined, () => undefined).then(() => Promise.allSettled(this.legOpens));
+    if (!this.opening) return Promise.resolve();
     return new Promise<void>((resolve) => {
       let settled = false;
       const finish = () => {
@@ -1673,7 +1675,13 @@ export class Run {
         resolve();
       };
       const cancel = this.deps.clock.setTimeout(finish, this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-      void all.then(() => { cancel(); finish(); });
+      void this.openingOver().then(() => { cancel(); finish(); });
     });
+  }
+
+  /** The same without the bound. */
+  private async openingOver(): Promise<void> {
+    await this.opening?.catch(() => {});
+    await Promise.allSettled(this.legOpens);
   }
 }

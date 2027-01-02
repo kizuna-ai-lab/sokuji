@@ -283,7 +283,7 @@ describe('run — the flood script through the runner, playback and the stretche
           return () => { if (!play.done) { play.done = true; onEnded(); } };
         },
       }),
-      playOnce: () => ({ ended: Promise.resolve(), stop: () => {} }),
+      playOnce: () => ({ ended: Promise.resolve(), playedS: () => 0, stop: () => {} }),
       route: () => {},
       setSinks: async () => {},
       ttsTap: createPcmTap(),

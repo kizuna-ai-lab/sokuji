@@ -7,7 +7,7 @@ import { checkQwen, detectEndpoint } from './check';
 import { buildQwen, describeQwen, type QwenConfig } from './config';
 import { QwenSettingsView, QwenVoiceSummary } from './QwenSettings';
 import { QwenTurnDetectionControls, QwenTurnDetectionSummary } from './QwenTurnDetection';
-import { migrateQwenSettings, QWEN_DEFAULTS, qwenCredentials, qwenLanguages, type QwenCredentials, type QwenSettings } from './settings';
+import { migrateQwenSettings, QWEN_DEFAULTS, QWEN_PAUSE, qwenCredentials, qwenLanguages, type QwenCredentials, type QwenSettings } from './settings';
 import { SP, TR, TR_TL } from '../../lib/lineup/types';
 
 const adapter = createQwenAdapter({ openHeaderSocket: platformHeaderSocket, detect: detectEndpoint });
@@ -54,6 +54,10 @@ export const qwenLiveTranslateProvider: Provider<QwenSettings, QwenCredentials, 
     // The server cuts each turn: on a change of speaker or 2.5 s of silence, or at a push-to-talk release.
     boundaries: () => 'provider',
     turns: () => ['auto', 'manual'],
+    latencySettings: () => [{
+      key: 'pauseMs', governs: 'cut', faster: 'lower', values: { kind: 'range', min: QWEN_PAUSE.min, max: QWEN_PAUSE.max, step: QWEN_PAUSE.step, unit: 'ms' },
+      suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.vadSilenceDuration',
+    }],
 
     build: buildQwen,
     describe: describeQwen,

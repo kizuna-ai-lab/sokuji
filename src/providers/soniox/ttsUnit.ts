@@ -16,7 +16,7 @@ import { sameStages } from '../../lib/plan/types';
 import type { UnitDefinition } from '../../lib/run/types';
 import { describeSonioxTts, sonioxTts, type SonioxTtsConfig } from './config';
 import { sonioxWire } from './languages';
-import type { SonioxSettings, SonioxVoiceCredentials } from './settings';
+import { SONIOX_WAIT_SETTING, type SonioxSettings, type SonioxVoiceCredentials } from './settings';
 import { nativeSocket, type OpenSocket } from './socket';
 import { LegSpeech, NO_TTS_KEY_MESSAGE } from './speech';
 
@@ -54,6 +54,7 @@ function legEvents(events: SpeechEvents, home?: LegName): AdapterEvents {
       if (ref !== undefined) events.audio({ pcm, ref, ...(range ? { range } : {}), ...(speed !== undefined ? { speed } : {}), ...at });
     },
     speechRanges: ({ ref, ranges }) => events.speechRanges({ ref, ranges, ...at }),
+    speechPiece: ({ voice: _voice, ...piece }) => events.speechPiece?.({ ...piece, ...at }),
     degraded: ({ code, message, cause, reason }) => events.degraded({ code, message, ...(cause === undefined ? {} : { cause }), ...(reason === undefined ? {} : { reason }) }),
     frame: (e) => events.frame(e),
     segmentOpened: stray('segmentOpened'),
@@ -176,6 +177,7 @@ export function createSonioxTtsUnit(deps: SonioxTtsUnitDeps = {}): SonioxTtsUnit
       faceToFace: true,
       participantSpeech,
       speedLimit: SONIOX_SPEED_LIMIT,
+      latencySettings: [SONIOX_WAIT_SETTING],
       speaks: sonioxSpeaks,
     }),
     build: (context, s, shared) => (context.speech ? sonioxTts(context, s, shared) : { ...sonioxTts(context, s, shared), off: true }),

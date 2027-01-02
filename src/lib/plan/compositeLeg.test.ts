@@ -195,6 +195,7 @@ describe('startComposite over a text unit and a speech unit: the text unit\'s ev
     await h.starting;
     h.emit().audio({ pcm: new Int16Array(4), ref: 2 });
     h.emit().speechRanges({ ref: 2, ranges: [] });
+    h.emit().speechPiece!({ ref: 2, receivedAt: 0, freeAt: 0, completeAt: 0 });
     h.emit().audio({ pcm: new Int16Array(4), ref: 2 });
     expect(h.rec.log).toEqual([{ kind: 'frame', payload: { direction: 'in', type: 'composite.unexpected_audio', payload: { event: 'audio' } } }]);
   });
@@ -253,6 +254,39 @@ describe('startComposite over a text unit and a speech unit: speech', () => {
     expect(audio).toHaveLength(2);
     expect(audio[0]).toMatchObject({ ref: 2, speed: 1.3 });
     expect(audio[1]).not.toHaveProperty('speed');
+  });
+
+  it("a voice's piece reaches the leg's events", async () => {
+    const h = leg();
+    await h.starting;
+    const piece = { ref: 2, range: [0, 6] as [number, number], receivedAt: 10, freeAt: 20, completeAt: 30, firstAudioAt: 40 };
+    h.voice.voices[0].events.speechPiece!(piece);
+    h.voice.voices[0].events.speechPiece!({ ...piece, home: 'speaker' });
+    expect(h.rec.log).toEqual([{ kind: 'speechPiece', payload: piece }, { kind: 'speechPiece', payload: piece }]);
+  });
+
+  it("a piece of the other leg's row goes to that leg with voice set", () => {
+    const calls: StubCalls = [];
+    const text = stubTextUnit(calls);
+    const voice = stubSpeechUnit(calls);
+    const request = { context: SPEAKS, config: new Map<PlannedUnit, unknown>(), credentials: () => ({}), clock: createVirtualClock(0), signal: new AbortController().signal };
+    const rec = { speaker: recordEvents(), participant: recordEvents() };
+    const participant = new CompositeLeg('participant', text.planned, voice.planned, request, rec.participant.events);
+    const speaker = new CompositeLeg('speaker', text.planned, voice.planned, request, rec.speaker.events, {
+      speak: () => {}, end: () => {}, leg: (name) => (name === 'participant' ? participant : undefined),
+    });
+    speaker.openVoice(new Map());
+    voice.voices[0].events.speechPiece!({ ref: 2, receivedAt: 10, freeAt: 20, completeAt: 30, home: 'participant' });
+    expect(rec.participant.log).toEqual([{ kind: 'speechPiece', payload: { ref: 2, receivedAt: 10, freeAt: 20, completeAt: 30, voice: 'speaker' } }]);
+    expect(rec.speaker.log).toEqual([]);
+  });
+
+  it('a piece after the voice closed is dropped', async () => {
+    const h = leg();
+    const session = await h.starting;
+    await session.stop();
+    h.voice.voices[0].events.speechPiece!({ ref: 2, receivedAt: 10, freeAt: 20, completeAt: 30 });
+    expect(h.rec.log).toEqual([]);
   });
 
   it("passes the speech session's frames on", async () => {

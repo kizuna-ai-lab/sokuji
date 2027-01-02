@@ -67,6 +67,8 @@ export function createNativeTranscriptionUnit(deps: { engines?: LocalNativeEngin
       textInput: true,
       faceToFace: false,
       participantSpeech: true,
+      // Whatever model the engine runs, the app's detector feeds it.
+      appCuts: () => true,
     }),
     build: buildNativeTranscription,
     describe: (c) => ({ asrModel: c.asr.modelId }),

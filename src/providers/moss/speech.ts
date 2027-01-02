@@ -47,7 +47,12 @@ const CODES: Readonly<Record<MossFailure, ClientDiagnosticCode>> = {
 interface Reading {
   sentence: Sentence;
   stop: AbortController;
-  started: boolean;
+  /** When the sentence was whole, clock ms. */
+  completeAt: number;
+  /** When its request went out; absent: not yet. */
+  freeAt?: number;
+  /** When its first audio was said; absent: none was. */
+  firstAudioAt?: number;
   /** Audio not said yet: too little of it, or the sentence before is still being read. */
   waiting: Int16Array[];
   /** What was said: its place among the row's audio, and its length. */
@@ -96,7 +101,7 @@ export class MossSpeech implements SpeechSession {
 
   speak(...[ref, text, span, language, home]: Parameters<SpeechSession['speak']>): void {
     if (this.over) return;
-    this.read(this.gatherer.add({ ref, text, span, language, ...(home === undefined ? {} : { home }) }));
+    this.read(this.gatherer.add({ ref, text, span, language, ...(home === undefined ? {} : { home }), receivedAt: this.request.clock.now() }));
   }
 
   endUtterance(): void {
@@ -142,15 +147,15 @@ export class MossSpeech implements SpeechSession {
         this.frame('out', 'tts.language_unsupported', { language: sentence.language });
         continue;
       }
-      this.queue.push({ sentence, stop: new AbortController(), started: false, waiting: [], said: [], samples: 0, reached: 0, ended: false });
+      this.queue.push({ sentence, stop: new AbortController(), completeAt: this.request.clock.now(), waiting: [], said: [], samples: 0, reached: 0, ended: false });
     }
     this.start();
   }
 
   private start(): void {
     for (const r of this.queue.slice(0, OPEN_LIMIT)) {
-      if (r.started) continue;
-      r.started = true;
+      if (r.freeAt !== undefined) continue;
+      r.freeAt = this.request.clock.now();
       void this.fetchSentence(r).then(
         () => this.arrived(r),
         (error: unknown) => {
@@ -269,6 +274,7 @@ export class MossSpeech implements SpeechSession {
     const index = counts.get(ref) ?? 0;
     counts.set(ref, index + 1);
     r.said.push({ index, samples: pcm.length });
+    r.firstAudioAt ??= this.request.clock.now();
     this.events.audio({ pcm, ref, ...(range ? { range } : {}), ...(home === undefined ? {} : { home }) });
   }
 
@@ -283,6 +289,19 @@ export class MossSpeech implements SpeechSession {
     });
   }
 
+  /** Says when the sentence was asked for and first heard, now that it has been read or has failed. */
+  private piece(r: Reading): void {
+    // A listener of its audio may have let it go.
+    if (!this.live(r) || r.freeAt === undefined) return;
+    const { ref, span, home, receivedAt } = r.sentence;
+    const { freeAt, completeAt, firstAudioAt } = r;
+    this.events.speechPiece?.({
+      ref, range: span, receivedAt, freeAt, completeAt,
+      ...(firstAudioAt === undefined ? {} : { firstAudioAt }),
+      ...(home === undefined ? {} : { home }),
+    });
+  }
+
   /** A sentence's request is over, well or not: those at the head that are done are finished, in order. */
   private arrived(r: Reading): void {
     if (!this.live(r)) return;
@@ -291,6 +310,7 @@ export class MossSpeech implements SpeechSession {
       const head = this.queue[0];
       this.say(head);
       this.fillIn(head);
+      this.piece(head);
       if (head.error === undefined) this.pace.learn(head.sentence.text, head.samples);
       else this.fail(head.error);
       // An event's listener, or a refused key, may have let everything go.

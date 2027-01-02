@@ -15,7 +15,7 @@ import { identityWire } from '../../lib/language/wire';
 import { englishLanguageName } from '../../lib/language/label';
 import { INSTRUCTION_LEGACY_KEYS, INSTRUCTIONS_DEFAULTS, migrateInstructions, type InstructionsSettings } from '../../lib/provider/instructions';
 import type { CredentialsMissing, LanguageOption, MigrationInputs, Provider } from '../../lib/provider/types';
-import type { ModelOption } from '../../lib/run/types';
+import type { LatencySetting, ModelOption } from '../../lib/run/types';
 import { distinctVoice } from '../../lib/provider/voices';
 
 /**
@@ -311,4 +311,25 @@ export function takesReasoning(model: string): boolean {
   if (!match) return false;
   const major = Number(match[1]);
   return major >= 2 && major < 1000;
+}
+
+/** What changes the delay under these settings: the mechanism's own knob, and the reasoning of a model that takes it. */
+export function realtimeLatencySettings(s: RealtimeSettings, models: readonly ModelOption[]): readonly LatencySetting[] {
+  const cut: LatencySetting = s.turnDetectionMode === 'Semantic'
+    ? {
+        key: 'semanticEagerness', governs: 'cut', faster: 'higher',
+        // For OpenAI, auto is medium: a step between the two would change nothing, so only the one in use is listed.
+        values: { kind: 'choice', slowToFast: ['Low', s.semanticEagerness === 'Auto' ? 'Auto' : 'Medium', 'High'] },
+        suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.eagerness',
+      }
+    : {
+        key: 'silenceDuration', governs: 'cut', faster: 'lower', values: { kind: 'range', ...REALTIME_SILENCE_RANGE, unit: 's' },
+        suggest: true, target: 'turn-detection-tuning', labelKey: 'settings.silenceDuration',
+      };
+  return takesReasoning(effectiveRealtimeModel(s, models))
+    ? [cut, {
+        key: 'reasoningEffort', governs: 'translate', faster: 'lower', values: { kind: 'choice', slowToFast: [...REASONING_EFFORTS].reverse() },
+        suggest: false, target: 'provider-options', labelKey: 'settings.reasoningEffort',
+      }]
+    : [cut];
 }

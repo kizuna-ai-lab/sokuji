@@ -50,6 +50,8 @@ export interface GraphDeps {
 export interface OneShot {
   /** Resolves when it has played out or been stopped. */
   readonly ended: Promise<void>;
+  /** How much of it has played, in seconds, on the clock that plays it: no more than its length. */
+  playedS(): number;
   stop(): void;
 }
 
@@ -544,14 +546,25 @@ export async function createAudioGraph(deps: GraphDeps): Promise<AudioGraph> {
     }),
 
     playOnce(audio, sampleRate) {
-      if (audio.length === 0) return { ended: Promise.resolve(), stop: () => {} };
+      if (audio.length === 0) return { ended: Promise.resolve(), playedS: () => 0, stop: () => {} };
       const { ctx, feeds } = current;
       const buffer = ctx.createBuffer(1, audio.length, sampleRate);
       buffer.getChannelData(0).set(audio);
       let resolve!: () => void;
       const ended = new Promise<void>((r) => { resolve = r; });
-      const stop = start(ctx, buffer, feeds.preview, ctx.currentTime, resolve);
-      return { ended, stop };
+      const from = ctx.currentTime;
+      const stop = start(ctx, buffer, feeds.preview, from, resolve);
+      const playedS = () => Math.min(audio.length / sampleRate, Math.max(0, ctx.currentTime - from));
+      /** How much had played when it was stopped. */
+      let stoppedS: number | null = null;
+      return {
+        ended,
+        playedS: () => stoppedS ?? playedS(),
+        stop: () => {
+          stoppedS ??= playedS();
+          stop();
+        },
+      };
     },
 
     route(next) {

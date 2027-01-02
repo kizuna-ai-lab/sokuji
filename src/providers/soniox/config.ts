@@ -11,7 +11,9 @@ import { reportWarning } from '../../lib/diagnostics/report';
 import { wordsFor } from '../../lib/words/forService';
 import type { SessionWords, SharedSettings } from '../../lib/run/types';
 import { SONIOX_TTS_MODEL } from '../../lib/soniox/ttsCatalog';
-import { SPEECH_WAIT_MS, participantVoiceFor, sonioxSharedBoth, sonioxSpeakerVoice, type SonioxSettings } from './settings';
+import {
+  ENDPOINT_LATENCY_LEVELS, ENDPOINT_MAX_DELAY_RANGE, ENDPOINT_SENSITIVITY_RANGE, SONIOX_DEFAULTS, SPEECH_WAIT_MS, participantVoiceFor, sonioxSharedBoth, sonioxSpeakerVoice, type SonioxSettings,
+} from './settings';
 import { SONIOX_STT_MODEL } from './sttStream';
 
 /** The STT config frame's `context`, wire-shaped. */
@@ -95,9 +97,9 @@ function configWith(wire: SonioxWireContext | undefined, context: SessionContext
     stt: {
       model: SONIOX_STT_MODEL,
       ...(wire ? { context: wire } : {}),
-      endpointSensitivity: clampNumber(s.endpointSensitivity, -1, 1, 0),
-      endpointLatencyAdjustmentLevel: Math.round(clampNumber(s.endpointLatencyAdjustmentLevel, 0, 3, 0)),
-      endpointMaxDelayMs: Math.round(clampNumber(s.endpointMaxDelayMs, 500, 3000, 2000)),
+      endpointSensitivity: clampNumber(s.endpointSensitivity, ENDPOINT_SENSITIVITY_RANGE.min, ENDPOINT_SENSITIVITY_RANGE.max, SONIOX_DEFAULTS.endpointSensitivity),
+      endpointLatencyAdjustmentLevel: Math.round(clampNumber(s.endpointLatencyAdjustmentLevel, ENDPOINT_LATENCY_LEVELS[0], ENDPOINT_LATENCY_LEVELS[ENDPOINT_LATENCY_LEVELS.length - 1], SONIOX_DEFAULTS.endpointLatencyAdjustmentLevel)),
+      endpointMaxDelayMs: Math.round(clampNumber(s.endpointMaxDelayMs, ENDPOINT_MAX_DELAY_RANGE.min, ENDPOINT_MAX_DELAY_RANGE.max, SONIOX_DEFAULTS.endpointMaxDelayMs)),
       ...(s.endpointsWhileHeld ? { endpointsWhileHeld: true as const } : {}),
       // The narrow rule (spec 2026-11-05 §4.3): the flag alone made Soniox drop talk-over turns when speech echoed into the microphone, so only with the setting on.
       ...(!shared.reversed(context.direction) && shared.speaks === true && s.agentText === true && shared.sidesDiffer !== true ? { agentText: true as const } : {}),

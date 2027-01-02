@@ -20,6 +20,7 @@ import { createVirtualClock } from '../../lib/contract/clock';
 import { recordEvents } from '../../lib/contract/events';
 import { planOf } from '../../lib/plan/testing';
 import { contextsFor } from '../../lib/session/shape';
+import type { ModelOption } from '../../lib/run/types';
 import type { RunShape } from '../../lib/session/types';
 import { useProviderStore } from '../../stores/providerStore';
 import { runsOn } from '../../stores/lineUpStore.testing';
@@ -79,6 +80,22 @@ describe('the Gemini definition', () => {
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: DIALOGUE }).textInput).toBe(true);
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: TRANSLATE }).textInput).toBe(false);
     expect(whole.capabilities({ ...GEMINI_DEFAULTS, model: '' }).textInput).toBe(false);
+  });
+
+  it('a dialogue model does not stream, Live Translate does', () => {
+    for (const [model, streams] of [[DIALOGUE, false], [TRANSLATE, true], ['', true]] as const) {
+      const caps = whole.capabilities({ ...GEMINI_DEFAULTS, model });
+      expect(caps.streams).toBe(streams);
+      expect(caps.boundaries).toBe('silence');
+    }
+  });
+
+  it('a saved model the key does not list: what it streams and is tuned by are those of the model that runs', () => {
+    const only = (id: string) => [{ id, label: id }] as unknown as readonly ModelOption[];
+    const dialogue = whole.capabilities({ ...GEMINI_DEFAULTS, model: '' }, only(DIALOGUE));
+    expect([dialogue.streams, dialogue.latencySettings?.length]).toEqual([false, 2]);
+    const translate = whole.capabilities({ ...GEMINI_DEFAULTS, model: DIALOGUE }, only(TRANSLATE));
+    expect([translate.streams, translate.latencySettings?.length]).toEqual([true, 0]);
   });
 
   it('sits after LocalInference (ruling 6)', () => {

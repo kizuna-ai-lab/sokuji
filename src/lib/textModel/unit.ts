@@ -8,11 +8,11 @@
 import type { SessionContext } from '../contract/adapter';
 import { TL } from '../lineup/types';
 import { sameStages } from '../plan/types';
-import type { ProviderRefusal, SharedSettings, UnitCapabilities, UnitDefinition } from '../run/types';
+import type { LatencySetting, ProviderRefusal, SharedSettings, UnitCapabilities, UnitDefinition } from '../run/types';
 import type { TextModelService } from './client';
 import {
   maxTokensFor, modelChoiceOf, modelToUse, reasoningAskOf, reasoningChoiceOf, translationTemperature, DEFAULT_MODEL_CHOICE, DEFAULT_NOTES_REASONING_CHOICE,
-  DEFAULT_REASONING_CHOICE,
+  DEFAULT_REASONING_CHOICE, type ReasoningLevel,
 } from './choice';
 import type { TextModelStageSettings } from './check';
 import { TEXT_MODEL_UNSET } from './check';
@@ -58,6 +58,16 @@ export function migrateTextModelSettings(stored: Readonly<Record<string, unknown
  */
 export const TEXT_MODEL_CHECK_READS = ['translationModel', 'translationReasoning'] as const;
 
+/** How much the model reasons, the lowest fastest. A value typed by hand replaces the list, and has no place in its order. */
+function reasoningSetting(s: TextModelSettings): readonly LatencySetting[] {
+  if (s.translationReasoning.typed.trim() !== '') return [];
+  return [{
+    key: 'translationReasoning', member: 'level', governs: 'translate', faster: 'lower',
+    values: { kind: 'choice', slowToFast: ['high', 'medium', 'low', 'off', 'lowest'] satisfies ReasoningLevel[] },
+    suggest: false, target: 'model-translation', labelKey: 'settings.reasoningEffort',
+  }];
+}
+
 /** A text model translates, and does nothing else a session asks of a unit. */
 export const TEXT_MODEL_CAPABILITIES: UnitCapabilities = {
   speech: 'never',
@@ -101,7 +111,7 @@ export function textModelTranslationUnit(
   return {
     id: 'translation',
     occupies: (_s, want) => (sameStages(TL, want) ? TL : null),
-    capabilities: () => TEXT_MODEL_CAPABILITIES,
+    capabilities: (s) => ({ ...TEXT_MODEL_CAPABILITIES, get latencySettings() { return reasoningSetting(s); } }),
     build: (context, s, shared) => buildTextModelTranslation(service, context, s, shared),
     describe: describeTextModelTranslation,
     startTranslation: start,

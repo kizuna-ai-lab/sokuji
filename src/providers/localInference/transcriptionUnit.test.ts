@@ -107,7 +107,7 @@ describe('what the local transcription unit declares', () => {
 
   it('never speaks, takes typed text, keeps both turn modes and its own boundaries, and has no face-to-face', () => {
     expect(localTranscriptionUnit.capabilities(SETTINGS)).toEqual({
-      speech: 'never', turns: ['auto', 'manual'], boundaries: 'provider', textInput: true, faceToFace: false, participantSpeech: true,
+      speech: 'never', turns: ['auto', 'manual'], boundaries: 'provider', textInput: true, faceToFace: false, participantSpeech: true, appCuts: expect.any(Function),
     });
   });
 

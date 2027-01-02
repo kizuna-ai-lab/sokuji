@@ -11,7 +11,7 @@ import type { RunStage } from '../lineup/types';
 import type { LegName } from '../conversation/types';
 import type { AnyProvider } from '../provider/types';
 import type { RunShape } from '../session/types';
-import type { PlanAccount, UnitCapabilities } from '../run/types';
+import type { ModelOption, PlanAccount, UnitCapabilities } from '../run/types';
 import type { PlannedUnit, RunPlan } from './types';
 
 /**
@@ -141,11 +141,12 @@ export function noSpeechCapabilities(of: UnitCapabilities): UnitCapabilities {
 
 /**
  * What the unit that serves `stage` can do, under its provider's settings in `accounts`. A stage the plan lacks
- * serves nothing: what a transcriber without translation or speech can do (`noSpeechCapabilities`).
+ * serves nothing: what a transcriber without translation or speech can do (`noSpeechCapabilities`). `models`: what each
+ * provider's check listed, for a capability that depends on the model that runs rather than the saved one.
  */
-export function capabilitiesOf(shape: Pick<RunShape, 'plan' | 'accounts'> & Partial<Pick<RunShape, 'legPlans'>>, stage: RunStage, leg?: LegName): UnitCapabilities {
+export function capabilitiesOf(shape: Pick<RunShape, 'plan' | 'accounts'> & Partial<Pick<RunShape, 'legPlans'>>, stage: RunStage, leg?: LegName, models: Readonly<Record<string, readonly ModelOption[] | undefined>> = {}): UnitCapabilities {
   const plan = leg === undefined ? shape.plan : planForLeg({ plan: shape.plan, ...(shape.legPlans ? { legPlans: shape.legPlans } : {}) }, leg);
   const planned = unitFor(plan, stage);
-  if (!planned) return noSpeechCapabilities(capabilitiesOf(shape, 'transcription', leg));
-  return planned.unit.capabilities(accountOf(shape, planned.provider).settings);
+  if (!planned) return noSpeechCapabilities(capabilitiesOf(shape, 'transcription', leg, models));
+  return planned.unit.capabilities(accountOf(shape, planned.provider).settings, models[planned.provider.id]);
 }

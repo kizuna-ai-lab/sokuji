@@ -16,6 +16,9 @@ const TTS: SonioxTtsOptions = {
   apiKey: 'k', region: 'us', voice: 'Adrian', model: 'tts-rt-v2', sampleRate: 24000,
 };
 
+/** The times of a segment that gave no audio, on a clock that stands at 0. */
+const AT_0 = { receivedAt: 0, freeAt: 0, completeAt: 0 };
+
 const pcm = (n: number) => btoa(String.fromCharCode(...new Uint8Array(new Int16Array(n).fill(7).buffer)));
 
 async function openTts() {
@@ -49,7 +52,7 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     // already draining before its terminated arrives.
     expect(sockets.last().sentJson()).toContainEqual({ stream_id: 'utt-1-1', text: '', text_end: true });
     receive(sockets, { stream_id: 'utt-1-1', terminated: true });
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 13], clean: true }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 13], clean: true, times: AT_0 }]);
   });
 
   it('a language change splits the span between two segments', async () => {
@@ -57,10 +60,10 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     t.sendText('Hola, ', 'es', { ref: 2, span: [0, 6] });
     t.sendText('hello.', 'en', { ref: 2, span: [6, 12] });
     receive(sockets, { stream_id: 'utt-1-1', terminated: true });
-    expect(ends[0]).toEqual({ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: true });
+    expect(ends[0]).toEqual({ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: true, times: AT_0 });
     expect(sockets.last().sentJson()).toContainEqual(expect.objectContaining({ stream_id: 'utt-1-2', language: 'en' }));
     receive(sockets, { stream_id: 'utt-1-2', terminated: true });
-    expect(ends[1]).toEqual({ streamId: 'utt-1-2', ref: 2, span: [6, 12], clean: true });
+    expect(ends[1]).toEqual({ streamId: 'utt-1-2', ref: 2, span: [6, 12], clean: true, times: AT_0 });
   });
 
   it('a new ref starts a new segment, even mid-clause', async () => {
@@ -88,14 +91,14 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     t.sendText('Hello.', 'en', { ref: 2, span: [0, 6] });
     receive(sockets, { stream_id: 'utt-1-1', error_code: 408, error_message: 'Request timeout' });
     receive(sockets, { stream_id: 'utt-1-1', terminated: true });
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: false }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: false, times: AT_0 }]);
   });
 
   it('an error other than a 408 naming the stream ends its segment unclean too, once', async () => {
     const { t, sockets, ends } = await openTts();
     t.sendText('Hello and', 'en', { ref: 2, span: [0, 9] }); // mid-segment: no sentence end, still active
     receive(sockets, { stream_id: 'utt-1-1', error_code: 400, error_message: 'Bad request' });
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 9], clean: false }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 9], clean: false, times: AT_0 }]);
     // The stream is gone: a terminated for it now reports nothing more.
     receive(sockets, { stream_id: 'utt-1-1', terminated: true });
     expect(ends).toHaveLength(1);
@@ -108,7 +111,7 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     expect(ends).toEqual([]);
     sockets.last().drop();
     await flush();
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: false }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 2, span: [0, 6], clean: false, times: AT_0 }]);
   });
 
   it('a socket that drops ends its live segments unclean; close() ends none', async () => {
@@ -116,7 +119,7 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     t.sendText('Hi', 'en', { ref: 1, span: [0, 2] }); // no sentence/clause end: stays active
     sockets.last().drop();
     await flush();
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 1, span: [0, 2], clean: false }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: 1, span: [0, 2], clean: false, times: AT_0 }]);
 
     // Reconnect (a second stream) and prove an intentional close() ends none.
     const p2 = t.connect();
@@ -133,7 +136,7 @@ describe('SonioxTtsStream — span tags and segment ends', () => {
     receive(sockets, { stream_id: 'utt-1-1', audio: pcm(4) });
     receive(sockets, { stream_id: 'utt-1-1', terminated: true });
     expect(audio).toEqual([[4, { streamId: 'utt-1-1', ref: undefined }]]);
-    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: undefined, span: undefined, clean: true }]);
+    expect(ends).toEqual([{ streamId: 'utt-1-1', ref: undefined, span: undefined, clean: true, times: { ...AT_0, firstAudioAt: 0 } }]);
   });
 });
 
