@@ -100,11 +100,12 @@ export function sharedSpans(a: readonly Span[], b: readonly Span[]): Span[] {
   return out;
 }
 
-/** Without a short sound long before the rest, a key or a knock on the microphone: nobody began to speak there. `wordsMs`: the first words, which make it speech after all. */
-function withoutKnock(spans: readonly Span[], wordsMs: number | null): readonly Span[] {
+/** Without a short sound long before the rest, a key or a knock on the microphone: nobody began to speak there. `words`: where the first were said, and when the first were written; either can make it speech after all. */
+function withoutKnock(spans: readonly Span[], { saidMs, writtenMs }: { saidMs: number | null; writtenMs: number | null }): readonly Span[] {
   let n = 0;
   while (n + 1 < spans.length && spans[n].endMs - spans[n].startMs < KNOCK_MS && spans[n + 1].startMs - spans[n].endMs >= KNOCK_ALONE_MS
-    && (wordsMs === null || wordsMs >= spans[n + 1].startMs - WRITTEN_MS)) n++;
+    && (saidMs ?? Infinity) >= spans[n + 1].startMs - WRITTEN_MS
+    && (writtenMs ?? Infinity) >= spans[n + 1].startMs + WRITTEN_MS) n++;
   return n === 0 ? spans : spans.slice(n);
 }
 
@@ -345,8 +346,11 @@ export function buildTimeline(t: Try, recording: Recording): Timeline {
 
   const reading = readTrace(t);
   const { rows, byRef } = pairRows(reading);
-  const wordsMs = first(rows.flatMap(({ source }) => [source?.firstMs ?? null, ...(source?.heard?.pieces.slice(0, 1) ?? []).map((p) => msOf(p.startAt))]));
-  const speech = withoutKnock(sharedSpans(spansOf(recording.pcm), manual ? held : said), wordsMs);
+  const words = {
+    saidMs: first(rows.map(({ source }) => (source?.heard?.pieces.length ? msOf(source.heard.pieces[0].startAt) : null))),
+    writtenMs: first(rows.map(({ source }) => source?.firstMs ?? null)),
+  };
+  const speech = withoutKnock(sharedSpans(spansOf(recording.pcm), manual ? held : said), words);
   const blocks: Block[] = [];
   const governs = (kind: LatencyGoverns): Pick<Block, 'governs'> => (plan.tunes.includes(kind) ? { governs: kind } : {});
   const wait = (lane: LaneId, fromMs: number, toMs: number, facts: Facts, more: Omit<Block, 'lane' | 'fromMs' | 'toMs'> = {}) => {

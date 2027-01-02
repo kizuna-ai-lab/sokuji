@@ -38,6 +38,7 @@ import { fixture, recordingWith, type FixtureName } from '../../lib/trial/fixtur
 import useAudioStore from '../../stores/audioStore';
 import useSettingsStore from '../../stores/settingsStore';
 import { useTurnModeStore } from '../../stores/turnModeStore';
+import { realClock } from '../../lib/contract/clock';
 import { TrialTab } from './TrialTab';
 import { openSitePage } from '../../lib/auth/openSitePage';
 import { resetTrialView, useTrialView } from './useTrial';
@@ -263,6 +264,21 @@ describe('recording and running', () => {
     expect(count()).toBe(0);
     act(() => { vi.advanceTimersByTime(500); });
     expect(count()).toBeGreaterThan(0);
+  });
+
+  it('when the first word comes after a long silence, the view goes back with it to the new start', () => {
+    const f = fixture('soniox-cut');
+    trial.soFar = { ...recordingWith([[60_000, 70_000]], 180_000), id: f.recording.id };
+    const startedAt = realClock.now() - 59_500;
+    const after = (ranMs: number) => ({ phase: 'finishing' as const, live: { ...f.try, startedAt, ranMs, trace: [], heard: [] } });
+    render(<TrialTab />);
+    set(after(59_500));
+    const scroller = screen.getByTestId('trial-scroll');
+    expect(scroller.scrollLeft).toBeGreaterThan(0);
+    set(after(61_000));
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(scroller.scrollLeft).toBe(0);
+    expect(useTrialView.getState().place.fromMs).toBe(0);
   });
 
   it('a running try is followed until the user looks at an earlier place, and another width changes nothing of that', () => {

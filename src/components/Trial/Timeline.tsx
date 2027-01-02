@@ -167,6 +167,13 @@ export function Timeline({ t: shown, leadMs, said, timeline, items, before, nowM
     const { place: kept } = useTrialView.getState();
     scrollTo(kept.tryId === shown.id && !whole ? kept.fromMs : 0);
   }, [shown.id, whole, scrollTo]);
+  // The silence before the first word goes once that word comes: everything moves back by it, and so does the view.
+  const led = useRef({ tryId: shown.id, leadMs });
+  useLayoutEffect(() => {
+    const was = led.current;
+    led.current = { tryId: shown.id, leadMs };
+    if (was.tryId === shown.id && was.leadMs !== leadMs && !whole) scrollTo(useTrialView.getState().place.fromMs + was.leadMs - leadMs);
+  }, [shown.id, leadMs, whole, scrollTo]);
   // A running try is followed, until the user looks at an earlier place.
   useLayoutEffect(() => {
     if (nowMs === null || whole || !following.current) return;

@@ -360,6 +360,9 @@ describe('buildTimeline — a knock before the first word', () => {
 
   it('a short sound that words came of was said', () => {
     expect(speechOf([[200, 300], [6000, 8000]], [opened(900, 1, 'source'), text(900, 1, 'Yes.')])).toHaveLength(2);
+    // Words need a moment: what comes just before the next sound, or as it begins, is not of it.
+    for (const ms of [5900, 6100]) expect(speechOf([[200, 300], [6000, 8000]], [opened(ms, 1, 'source'), text(ms, 1, 'Yes.')])).toHaveLength(2);
+    expect(speechOf([[200, 300], [6000, 8000]], [opened(7000, 1, 'source'), text(7000, 1, 'Well,')])).toEqual([[6000, 8000]]);
   });
 });
 
