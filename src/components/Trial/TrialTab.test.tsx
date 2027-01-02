@@ -523,6 +523,21 @@ describe('the timeline', () => {
     expect(Math.max(...numbers) * 1000).toBeGreaterThan(last - 2000);
   });
 
+  it('the silence before the first word is left out, and 0 is where the speech begins', () => {
+    const numbersAndBlocks = () => [screen.getByTestId('trial-numbers').textContent,
+      ...within(screen.getByRole('group', { name: 'Timeline' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))];
+    shown('soniox-cut');
+    const quick = numbersAndBlocks();
+    cleanup();
+    // The same try, had the user thought for seven more seconds first: the recording began that much earlier.
+    const f = fixture('soniox-cut');
+    const late = { ...f.recording, pcm: new Int16Array([...new Int16Array(24 * 7000), ...f.recording.pcm]) };
+    shown('soniox-cut', (t) => ({
+      startedAt: t.startedAt - 7000, ranMs: t.ranMs + 7000,
+    }), late);
+    expect(numbersAndBlocks()).toEqual(quick);
+  });
+
   it('each try opens at the view that fits it, whatever was picked on another', () => {
     const long = { ...recordingWith([[500, 2500], [50_000, 58_000]], 60_000), id: 1 };
     const { t } = shown('soniox-cut', () => ({ ranMs: 62_000, recordingId: long.id }), long);

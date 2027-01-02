@@ -345,6 +345,24 @@ describe('buildTimeline — time 0 is when the first sample was spoken, a chunk 
   });
 });
 
+describe('buildTimeline — a knock before the first word', () => {
+  const speechOf = (said: [number, number][], trace: TraceEntry[] = []) => over(trace, said).speech.map((s) => [s.startMs, s.endMs]);
+
+  it('a short sound long before the rest is no speech', () => {
+    expect(speechOf([[200, 300], [1500, 1620], [6000, 8000]])).toEqual([[6000, 8000]]);
+  });
+
+  it('a word, a sound soon before the rest, and one that stands alone are', () => {
+    expect(speechOf([[200, 600], [6000, 8000]])).toHaveLength(2);
+    expect(speechOf([[5200, 5300], [6000, 8000]])).toHaveLength(2);
+    expect(speechOf([[200, 300]])).toHaveLength(1);
+  });
+
+  it('a short sound that words came of was said', () => {
+    expect(speechOf([[200, 300], [6000, 8000]], [opened(900, 1, 'source'), text(900, 1, 'Yes.')])).toHaveLength(2);
+  });
+});
+
 describe('buildTimeline — waits', () => {
   it('gaps under 100 ms are not drawn', () => {
     // Its clip came at 3800 and played at 3850.

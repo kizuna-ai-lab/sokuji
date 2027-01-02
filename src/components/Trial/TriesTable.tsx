@@ -9,6 +9,7 @@ import { changesBetween } from '../../lib/trial/changes';
 import { numbersOf, type Numbers } from '../../lib/trial/numbers';
 import type { Timeline } from '../../lib/trial/timeline';
 import type { Recording, Try, TryPlan } from '../../lib/trial/types';
+import { leadOf } from './lead';
 import { Actions, type KeptFocus } from './TrialControls';
 import { forgetTries, letterOf, numberOf, timelineOf, useTrialState } from './useTrial';
 import { seconds, serviceName, valueName } from './words';
@@ -49,7 +50,7 @@ interface Row {
   letter: string;
   numbers: Numbers;
   /** It was cut short: the try before it of the same recording, as far as both ran, where that is less than one of them has. */
-  beside: { id: number; numbers: Numbers; untilMs: number; cutsOwn: boolean } | null;
+  beside: { id: number; numbers: Numbers; /** How long that stretch is, as the timeline counts it. */ firstMs: number; cutsOwn: boolean } | null;
 }
 
 /** How far along the timeline a try ran; one that ended by itself has nothing more to come. */
@@ -67,7 +68,7 @@ function rowOf(own: Try, i: number, tries: readonly Try[], recording: Recording)
     const its = timelineOf(before, recording);
     const untilMs = Math.min(ranTo(own), ranTo(before));
     const cutsOwn = goesPast(timeline, untilMs);
-    if (cutsOwn || goesPast(its, untilMs)) return { own, last, letter, numbers: numbersOf(timeline, untilMs), beside: { id: before.id, numbers: numbersOf(its, untilMs), untilMs, cutsOwn } };
+    if (cutsOwn || goesPast(its, untilMs)) return { own, last, letter, numbers: numbersOf(timeline, untilMs), beside: { id: before.id, numbers: numbersOf(its, untilMs), firstMs: untilMs - leadOf(timeline), cutsOwn } };
   }
   return { own, last, letter, numbers: numbersOf(timeline), beside: null };
 }
@@ -139,7 +140,7 @@ export function TriesTable({ shownId, onShow, focus }: { shownId: number | null;
               {rows.map(({ own, last, letter, numbers, beside }) => {
                 const changes = last && changesOf(t, i18n.language, last, own);
                 const changed = !changes ? '–' : changes.length > 0 ? changes.join(t('trial.numbers.separator', ', ')) : t('trial.tries.nothing', 'Nothing');
-                const first = beside && t('trial.seconds', '{{n}} s', { n: seconds(beside.untilMs, i18n.language) });
+                const first = beside && t('trial.seconds', '{{n}} s', { n: seconds(beside.firstMs, i18n.language) });
                 const mark = doubt(own);
                 const show = () => { if (idle) onShow(own.id); };
                 return (

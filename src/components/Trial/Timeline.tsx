@@ -4,7 +4,7 @@ import type { Block, Cut, LaneId, Timeline as TrialTimeline } from '../../lib/tr
 import type { Try } from '../../lib/trial/types';
 import type { Listening } from './Listen';
 import { Overview } from './Overview';
-import { BAR_MS, heardPeaks } from './peaks';
+import { BAR_MS, heardPeaks, type HeardPeaks } from './peaks';
 import { isArrival, isResult, MOMENT_MS, type Item } from './timelineItems';
 import type { Scale } from './useTimelineScale';
 import { useTrialView } from './useTrial';
@@ -108,8 +108,17 @@ function Playhead({ placeMs, onMove }: { placeMs(): number | null; onMove(ms: nu
   return <span ref={ref} className="trial-playhead" aria-hidden="true" />;
 }
 
+/** What was heard, without the silence before the first word. */
+function heardFrom(leadMs: number, t: Try): HeardPeaks | null {
+  const all = heardPeaks(t);
+  const bars = leadMs / BAR_MS;
+  return all && { translated: all.translated.slice(bars), original: all.original.slice(bars) };
+}
+
 export interface TimelineProps {
   t: Try;
+  /** The silence left out before all of this (`lead.ts`): what is given here is without it. */
+  leadMs: number;
   /** The recording as bars (`peaksOf`). */
   said: readonly number[];
   timeline: TrialTimeline;
@@ -130,12 +139,12 @@ export interface TimelineProps {
 }
 
 /** One try, top to bottom: what was said, who had it, what was heard. */
-export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengthMs, scale, scroller, picked, onPick, listen }: TimelineProps) {
+export function Timeline({ t: shown, leadMs, said, timeline, items, before, nowMs, lengthMs, scale, scroller, picked, onPick, listen }: TimelineProps) {
   const { t } = useTranslation();
   const { narrow, pxPerMs, viewMs, drawnMs } = scale;
   const whole = scale.zoom === 'whole';
   const { side, plan } = shown;
-  const heard = heardPeaks(shown);
+  const heard = useMemo(() => heardFrom(leadMs, shown), [leadMs, shown]);
   const step = [1, 2, 5, 10, 20].find((s) => s * BAR_MS * pxPerMs >= 1.9) ?? 50;
 
   // ---- Where it is scrolled to ----
@@ -250,7 +259,7 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
           ))}
           {before && (
             <Lane id="before" name={laneName(t, 'before', side)}>
-              <Before {...before} step={step} />
+              <Before {...before} leadMs={leadMs} step={step} />
             </Lane>
           )}
           <Axis drawnMs={drawnMs} pxPerMs={pxPerMs} />
@@ -262,8 +271,8 @@ export function Timeline({ t: shown, said, timeline, items, before, nowMs, lengt
 }
 
 /** What was heard, or shown, in the try before: a picture to compare with, which is looked at closely by showing that try. */
-function Before({ t: last, timeline, step }: { t: Try; timeline: TrialTimeline; step: number }) {
-  const heard = heardPeaks(last);
+function Before({ t: last, leadMs, timeline, step }: { t: Try; leadMs: number; timeline: TrialTimeline; step: number }) {
+  const heard = useMemo(() => heardFrom(leadMs, last), [leadMs, last]);
   if (heard) return <Waveform peaks={heard.translated} step={step} className="trial-wave--before" />;
   const lane = timeline.lanes.includes('heard') ? 'heard' : 'shown';
   return timeline.blocks.filter((b) => b.lane === lane && !b.original).map((b, i) => <span key={i} className="trial-block trial-block--before" style={place(b.fromMs, b.toMs)} />);

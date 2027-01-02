@@ -18,7 +18,7 @@ export interface Listening {
   failed: boolean;
   /** Why it cannot be heard now. */
   refusal: 'session' | 'trial' | null;
-  /** Plays from this place on the timeline, also while it plays. */
+  /** Plays from this place on the timeline shown, also while it plays. */
   start(fromMs?: number): void;
   stop(): void;
   /** Where the sound is on the timeline, by its own clock; null while there is none. */
@@ -28,13 +28,14 @@ export interface Listening {
 /** One press of the button, or one place clicked. */
 interface Shot { fromMs: number; playback: Playback | null }
 
-/** What `t` sounded like, from its recording's first sample: the 0 of its timeline. */
+/** What `t` sounded like, from its recording's first sample: the 0 of its whole timeline. */
 function mixOf(t: Try): PreviewClip {
   const recording = getAppTrial().state.getState().recordings.find((r) => r.id === t.recordingId);
   return mixForListening(recording?.pcm ?? new Int16Array(0), t.startedAt - t.chunkMs, t.played ?? []);
 }
 
-export function useListen(t: Try): Listening {
+/** `leadMs`: the silence the timeline leaves out (`lead.ts`), which is not played either. */
+export function useListen(t: Try, leadMs: number): Listening {
   const refusal = useHeld();
   const [state, setState] = useState<'idle' | 'playing' | 'failed'>('idle');
   const current = useRef<Shot | null>(null);
@@ -67,14 +68,14 @@ export function useListen(t: Try): Listening {
       const { playback } = await getAppAudio();
       if (current.current !== shot) return;
       const { audio, sampleRate } = (mix.current ??= mixOf(t));
-      const ended = playback.preview({ audio: audio.subarray(Math.round((fromMs * sampleRate) / 1000)), sampleRate }, 'me');
+      const ended = playback.preview({ audio: audio.subarray(Math.round(((leadMs + fromMs) * sampleRate) / 1000)), sampleRate }, 'me');
       shot.playback = playback;
       await ended;
     })().then(() => end('idle'), (error: unknown) => {
       if (current.current === shot) reportError('Trial', `A try could not be played: ${describeCause(error)}`, { cause: error });
       end('failed');
     });
-  }, [refusal, t]);
+  }, [refusal, t, leadMs]);
 
   // Another try on screen, or the tab left: its sound goes with it.
   useEffect(() => () => { stop(); setState('idle'); }, [t.id, stop]);
