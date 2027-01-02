@@ -65,10 +65,19 @@ export function letterOf(recordingId: number): string {
   return at < 26 ? letter : `${letter}${Math.floor(at / 26) + 1}`;
 }
 
+/** The tries there were, oldest first. An id is no number to show: ids go on after Delete, and a start that failed uses one up. */
+const numbered: number[] = [];
+export function numberOf(tryId: number): number {
+  for (const { id } of getAppTrial().state.getState().tries) if (!numbered.includes(id)) numbered.push(id);
+  if (!numbered.includes(tryId)) numbered.push(tryId);
+  return numbered.indexOf(tryId) + 1;
+}
+
 /** Once every try was deleted. The side stays as it was chosen. */
 export function forgetTries(): void {
   hints.clear();
   lettered.length = 0;
+  numbered.length = 0;
   useTrialView.setState(({ side }) => ({ ...START, side }), true);
 }
 

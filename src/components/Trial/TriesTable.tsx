@@ -10,7 +10,7 @@ import { numbersOf, type Numbers } from '../../lib/trial/numbers';
 import type { Timeline } from '../../lib/trial/timeline';
 import type { Recording, Try, TryPlan } from '../../lib/trial/types';
 import { Actions, type KeptFocus } from './TrialControls';
-import { forgetTries, letterOf, timelineOf, useTrialState } from './useTrial';
+import { forgetTries, letterOf, numberOf, timelineOf, useTrialState } from './useTrial';
 import { seconds, serviceName, valueName } from './words';
 
 const POLISH = 'shared.optimizeSpeechProvider';
@@ -146,7 +146,7 @@ export function TriesTable({ shownId, onShow, focus }: { shownId: number | null;
                   <Fragment key={own.id}>
                     <tr className={own.id === shownId ? 'is-shown' : undefined} onClick={show}>
                       <td>
-                        <button type="button" className="trial-link" aria-pressed={own.id === shownId} disabled={!idle}>{t('trial.tries.nth', 'Try {{n}}', { n: own.id })}</button>
+                        <button type="button" className="trial-link" aria-pressed={own.id === shownId} disabled={!idle}>{t('trial.tries.nth', 'Try {{n}}', { n: numberOf(own.id) })}</button>
                         {mark && <span className="trial-tries__mark">{mark}</span>}
                         {beside?.cutsOwn && <span className="trial-tries__mark">{t('trial.tries.stretch', 'first {{time}}', { time: first })}</span>}
                       </td>
@@ -160,7 +160,7 @@ export function TriesTable({ shownId, onShow, focus }: { shownId: number | null;
                     )}
                     {beside && (
                       <tr className="trial-tries__beside">
-                        <td colSpan={2}>{t('trial.tries.beside', 'Try {{n}} over the same first {{time}}', { n: beside.id, time: first })}</td>
+                        <td colSpan={2}>{t('trial.tries.beside', 'Try {{n}} over the same first {{time}}', { n: numberOf(beside.id), time: first })}</td>
                         <td className="trial-tries__changed" />
                         {figures(tries.find(({ id }) => id === beside.id)!.plan, beside.numbers, false)}
                       </tr>

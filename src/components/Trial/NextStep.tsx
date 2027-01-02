@@ -12,7 +12,7 @@ import type { Timeline } from '../../lib/trial/timeline';
 import type { Try } from '../../lib/trial/types';
 import { useNavigateToSettings } from '../../stores/settingsStore';
 import { Actions, AgainButton, onlyAboutRecording, useKeptFocus, type KeptFocus } from './TrialControls';
-import { hintAfter, keepHint, timelineOf, useHeld, useTrialNow, useTrialRefusal, useTrialSide, useTrialState, useTrialView } from './useTrial';
+import { hintAfter, keepHint, numberOf, timelineOf, useHeld, useTrialNow, useTrialRefusal, useTrialSide, useTrialState, useTrialView } from './useTrial';
 import { laneName, seconds, valueName } from './words';
 
 interface Applied { setting: TunableSetting; to: TunableSetting['value']; undo(): void }
@@ -70,7 +70,7 @@ export function NextStep({ next, other, focus }: { next: Next; other: boolean; f
   // From a hint's buttons the focus goes to those after it, here; once this is gone, to those at the top.
   const own = useKeptFocus();
   useLayoutEffect(() => () => focus.leave(section), [focus]);
-  const title = other ? t('trial.next.titleOf', 'Next step after try {{n}}', { n: shown.id }) : t('trial.next.title', 'Next step');
+  const title = other ? t('trial.next.titleOf', 'Next step after try {{n}}', { n: numberOf(shown.id) }) : t('trial.next.title', 'Next step');
   return (
     <section ref={section} className="trial-next" aria-label={title}>
       <h3 className="trial-title">{title}</h3>

@@ -18,7 +18,7 @@ import { endOf, itemsOf } from './timelineItems';
 import { TriesTable } from './TriesTable';
 import { Note, TrialControls, useKeptFocus } from './TrialControls';
 import { TrialNotice } from './TrialNotice';
-import { timelineOf, tryBefore, useShownTry, useTrialNow, useTrialSide, useTrialState, useTrialView } from './useTrial';
+import { numberOf, timelineOf, tryBefore, useShownTry, useTrialNow, useTrialSide, useTrialState, useTrialView } from './useTrial';
 import { useTimelineScale } from './useTimelineScale';
 import { seconds } from './words';
 import './Trial.scss';
@@ -87,7 +87,7 @@ function TryView({ t: shown, running, timeline, said }: { t: Try; running: boole
       <div className="trial-head">
         {listen && <ListenButton listen={listen} />}
         <p className="trial-head__numbers" data-testid="trial-numbers">
-          <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: shown.id }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
+          <strong>{running ? t('trial.numbers.soFar', 'So far:') : tries.length > 1 ? t('trial.numbers.try', 'Try {{n}}:', { n: numberOf(shown.id) }) : t('trial.numbers.this', 'This try:')}</strong>{' '}
           <NumbersLine timeline={timeline} t={shown} running={running} />
         </p>
         {other && (

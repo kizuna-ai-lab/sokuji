@@ -430,6 +430,25 @@ describe('the tries beside each other', () => {
     expect(screen.getByTestId('trial-numbers')).toHaveTextContent(/^Try 3/);
   });
 
+  it('after Delete the tries count from 1 again, and the recordings from A', () => {
+    shown({}, {});
+    fireEvent.click(button('Delete'));
+    // The ids go on, and one is used up by a start that failed.
+    const [third, fifth] = [make(3), make(5)];
+    set({ recording: third.recording, recordings: [third.recording], tries: [third.t, { ...fifth.t, recordingId: third.recording.id }] });
+    const names = within(screen.getByRole('table')).getAllByRole('button').map((b) => b.textContent);
+    expect(names).toEqual(['Try 2', 'Try 1']);
+    expect(screen.getByTestId('trial-numbers')).toHaveTextContent(/^Try 2/);
+    fireEvent.click(button(/^Try 1/));
+    expect(screen.getByRole('region', { name: 'Next step after try 2' })).toBeTruthy();
+  });
+
+  it('a try keeps its number when an older one goes', () => {
+    shown({}, {});
+    set({ tries: trial.state.getState().tries.slice(1) });
+    expect(button(/^Try 2/)).toBeTruthy();
+  });
+
   it('Delete clears everything', () => {
     shown({}, {});
     act(() => { useTrialView.setState({ side: 'participant' }); });
